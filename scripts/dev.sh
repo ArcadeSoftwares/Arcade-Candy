@@ -13,10 +13,11 @@ Arcade Crystal Automation CLI
 Usage: ./scripts/dev.sh <command>
 
 Commands:
-  build    Build all Arcade Crystal packages and update Arcade-OS/local-repo
-  test     Launch a nested Hyprland session for fast local testing
-  iso      Build Crystal packages, then run Arcade-OS/build.sh --clean
-  status   Show git status and packages currently in arcade-local
+  build      Build all Arcade Crystal packages and update Arcade-OS/local-repo
+  test       Launch a nested Hyprland session for fast local testing
+  hotreload  Build Crystal packages, then run Arcade-OS/build.sh --hotreload (~60s)
+  iso        Build Crystal packages, then run Arcade-OS/build.sh --clean
+  status     Show git status and packages currently in arcade-local
 EOF
 }
 
@@ -44,6 +45,13 @@ cmd_build() {
     echo "==> Build complete."
 }
 
+cmd_hotreload() {
+    cmd_build
+    echo "==> Hot-reloading Arcade-OS ISO..."
+    cd "${ARCADE_OS_DIR}"
+    exec ./build.sh --hotreload
+}
+
 cmd_iso() {
     cmd_build
     echo "==> Building Arcade-OS ISO..."
@@ -60,9 +68,10 @@ cmd_status() {
 }
 
 case "${1:-}" in
-    build)  cmd_build ;;
-    test)   exec "${SCRIPT_DIR}/test-nested.sh" ;;
-    iso)    cmd_iso ;;
+    build)     cmd_build ;;
+    test)      exec "${SCRIPT_DIR}/test-nested.sh" ;;
+    hotreload) cmd_hotreload ;;
+    iso)       cmd_iso ;;
     status) cmd_status ;;
     *)      usage; exit 1 ;;
 esac
