@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-greeter
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Arcade Crystal graphical login greeter configuration (greetd + regreet)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
