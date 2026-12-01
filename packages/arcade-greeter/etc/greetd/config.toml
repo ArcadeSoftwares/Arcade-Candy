@@ -1,6 +1,10 @@
 [terminal]
 vt = 1
 
+[initial_session]
+command = "arcade-session"
+user = "arcade"
+
 [default_session]
 command = "cage -s -- quickshell -p /etc/arcade-crystal/greetd/shell.qml"
 user = "greeter"

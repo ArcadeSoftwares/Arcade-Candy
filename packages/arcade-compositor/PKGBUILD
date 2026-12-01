@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Arcade Crystal Wayland compositor configuration and session (Hyprland)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
