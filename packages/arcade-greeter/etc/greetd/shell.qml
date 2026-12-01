@@ -8,6 +8,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Greetd
+import Quickshell.Services.UPower
 
 ShellRoot {
     id: root
@@ -28,6 +29,9 @@ ShellRoot {
     property bool launching: false
     property string pendingPassword: ""
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
+    readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
+    readonly property int batteryPercent: hasBattery ? Math.round(UPower.displayDevice.percentage) : -1
+    readonly property string powerStatus: hasBattery ? (UPower.onBattery ? "On battery" : "Charging / AC") : "AC power"
 
     signal loginFailed()
 
@@ -107,7 +111,7 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // Smooth 2-stage morph: 0 = tiny lock badge, 1 = expanded Caelestia card
+            // The greeter contracts into a lock badge while greetd hands off to the desktop.
             property real morphP: 0
             property real badgeFade: 0
             readonly property real targetMorph: root.launching ? 0 : 1
@@ -187,8 +191,8 @@ ShellRoot {
                 visible: win.isPrimary
                 anchors.centerIn: parent
 
-                readonly property real fullW: Math.min(860, win.width - 64)
-                readonly property real fullH: Math.min(440, win.height - 64)
+                readonly property real fullW: Math.min(960, win.width - 64)
+                readonly property real fullH: Math.min(540, win.height - 64)
 
                 width: 132 + (fullW - 132) * win.morphP
                 height: 132 + (fullH - 132) * win.morphP
@@ -223,7 +227,7 @@ ShellRoot {
                     id: glassSurface
                     anchors.fill: parent
                     radius: 34 - 4 * win.morphP
-                    color: "#D8EBF0F7"
+                    color: "#DDF5F3F7"
                     border.width: 1.5
                     border.color: "#EEFFFFFF"
                 }
@@ -278,15 +282,38 @@ ShellRoot {
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 26
-                    spacing: 22
+                    spacing: 18
                     opacity: Math.max(0, (win.morphP - 0.55) / 0.45)
                     visible: opacity > 0.01
 
                     // LEFT COLUMN: System & Session Info Cards
                     ColumnLayout {
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: 230
                         Layout.fillHeight: true
                         spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 142
+                            radius: 24
+                            color: "#BFFFFFFF"
+                            border.width: 1
+                            border.color: "#CFFFFFFF"
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.leftMargin: 24
+                                anchors.topMargin: 20
+                                spacing: 7
+                                Text { text: "Power"; color: "#596170"; font.family: root.uiFont; font.pixelSize: 15 }
+                                Row {
+                                    spacing: 10
+                                    Text { text: root.batteryPercent >= 0 ? root.batteryPercent + "%" : "—"; color: "#394B70"; font.family: root.uiFont; font.pixelSize: 38; font.weight: Font.Bold }
+                                    Text { text: "▰"; color: "#596170"; font.pixelSize: 30; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                Text { text: root.powerStatus; color: "#8A8E98"; font.family: root.uiFont; font.pixelSize: 11 }
+                            }
+                        }
 
                         // Brand & OS Card
                         Rectangle {
@@ -297,18 +324,26 @@ ShellRoot {
                             border.width: 1
                             border.color: "#B0FFFFFF"
 
-                            ColumnLayout {
+                            Column {
                                 anchors.fill: parent
                                 anchors.margins: 16
                                 spacing: 8
 
-                                RowLayout {
+                                Row {
                                     spacing: 10
-                                    Image {
+                                    Rectangle {
                                         width: 24
                                         height: 24
-                                        source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
-                                        fillMode: Image.PreserveAspectFit
+                                        radius: 8
+                                        color: "#4A638F"
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "A"
+                                            color: "#FFFFFF"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 14
+                                            font.weight: Font.Bold
+                                        }
                                     }
                                     Text {
                                         text: "Arcade OS"
@@ -320,7 +355,7 @@ ShellRoot {
                                 }
 
                                 Rectangle {
-                                    Layout.fillWidth: true
+                                    width: parent.width
                                     height: 1
                                     color: "#201B2432"
                                 }
@@ -346,14 +381,20 @@ ShellRoot {
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
-                                Item { Layout.fillHeight: true }
+                                Text {
+                                    text: "POWER: " + root.powerStatus
+                                    color: "#334155"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
                             }
                         }
 
-                        // Greeting Card
+                        // Media status, without invented track metadata.
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 96
+                            Layout.preferredHeight: 112
                             radius: 20
                             color: "#80FFFFFF"
                             border.width: 1
@@ -372,7 +413,7 @@ ShellRoot {
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: root.passwordless ? "Guest session ready" : "Enter credentials"
+                                    text: root.passwordless ? "Guest session ready" : "Sign in to continue"
                                     color: "#64748B"
                                     font.family: root.uiFont
                                     font.pixelSize: 12
@@ -381,11 +422,13 @@ ShellRoot {
                         }
                     }
 
-                    // CENTER COLUMN: Clock (no animation), Avatar, Username, Material Password Pill
+                    // CENTER COLUMN: large clock, account, and login controls
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 12
+                        spacing: 14
+
+                        Item { Layout.fillHeight: true }
 
                         // Clock & Date (static, no animation)
                         Column {
@@ -397,7 +440,7 @@ ShellRoot {
                                 text: Qt.formatTime(clock.date, "hh:mm AP")
                                 color: "#1E293B"
                                 font.family: root.uiFont
-                                font.pixelSize: 44
+                                font.pixelSize: 62
                                 font.weight: Font.Bold
                                 font.letterSpacing: -1
                             }
@@ -416,20 +459,20 @@ ShellRoot {
                         // Circular Avatar
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            width: 96
-                            height: 96
-                            radius: 48
+                            width: 116
+                            height: 116
+                            radius: 58
                             color: "#CCFFFFFF"
                             border.width: 2
                             border.color: "#4A7BD0"
 
-                            Image {
+                            Text {
                                 anchors.centerIn: parent
-                                width: 58
-                                height: 58
-                                source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
+                                text: root.selectedUser.trim().length ? root.selectedUser.trim().charAt(0).toUpperCase() : "?"
+                                color: "#465574"
+                                font.family: root.uiFont
+                                font.pixelSize: 48
+                                font.weight: Font.Medium
                             }
                         }
 
@@ -559,19 +602,23 @@ ShellRoot {
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: root.errorText.length > 0 ? root.errorText : (root.busy ? "Signing in…" : "Num lock ready")
+                            text: root.errorText.length > 0 ? root.errorText : (root.busy ? "Signing in…" : "Enter to sign in")
                             color: root.errorText.length > 0 ? "#DC2626" : "#64748B"
                             font.family: root.uiFont
                             font.pixelSize: 11
                             font.weight: Font.Medium
                         }
+
+                        Item { Layout.fillHeight: true }
                     }
 
                     // RIGHT COLUMN: Power & Session Controls
                     ColumnLayout {
-                        Layout.preferredWidth: 200
+                        Layout.preferredWidth: 230
                         Layout.fillHeight: true
                         spacing: 12
+
+                        Item { Layout.preferredHeight: 66 }
 
                         Rectangle {
                             Layout.fillWidth: true
@@ -587,7 +634,7 @@ ShellRoot {
                                 spacing: 10
 
                                 Text {
-                                    text: "System Actions"
+                                    text: "Session"
                                     color: "#1B2432"
                                     font.family: root.uiFont
                                     font.pixelSize: 14
@@ -600,44 +647,37 @@ ShellRoot {
                                     color: "#201B2432"
                                 }
 
-                                Repeater {
-                                    model: [
-                                        { label: "Restart", cmd: ["systemctl", "reboot"] },
-                                        { label: "Shut Down", cmd: ["systemctl", "poweroff"] }
-                                    ]
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 40
-                                        radius: 14
-                                        color: pwrMouse.containsMouse ? "#CCFFFFFF" : "#80FFFFFF"
-                                        border.width: 1
-                                        border.color: "#B0FFFFFF"
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: modelData.label
-                                            color: "#1E293B"
-                                            font.family: root.uiFont
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-
-                                        MouseArea {
-                                            id: pwrMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                powerProc.command = modelData.cmd;
-                                                powerProc.running = true;
-                                            }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 58
+                                    radius: 14
+                                    color: "#A7E9EAF2"
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 8
+                                        Text { text: "◉"; color: "#52627E"; font.pixelSize: 20 }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Text { text: root.selectedUser; color: "#404858"; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                            Text { text: root.passwordless ? "Guest session" : "Password required"; color: "#697180"; font.family: root.uiFont; font.pixelSize: 11; elide: Text.ElideRight }
                                         }
                                     }
                                 }
-
                                 Item { Layout.fillHeight: true }
+                                Repeater {
+                                    model: [ { label: "Restart", cmd: ["systemctl", "reboot"] }, { label: "Shut Down", cmd: ["systemctl", "poweroff"] } ]
+                                    delegate: Text {
+                                        required property var modelData
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: modelData.label
+                                        color: "#727987"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 11
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { powerProc.command = modelData.cmd; powerProc.running = true } }
+                                    }
+                                }
                             }
                         }
                     }

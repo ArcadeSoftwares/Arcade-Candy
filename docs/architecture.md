@@ -24,3 +24,4 @@ Arcade Crystal owns 100% of the user-facing desktop experience while delegating 
 - **Portals:** `xdg-desktop-portal-hyprland`, `xdg-desktop-portal-gtk`
 - **Audio:** `pipewire`, `wireplumber`
 - **Network / Auth:** `networkmanager`, `polkit` authentication agent
+- **Session lock:** Quickshell `WlSessionLock` (`SUPER + L`) with PAM authentication via `/etc/pam.d/arcade-lock`.

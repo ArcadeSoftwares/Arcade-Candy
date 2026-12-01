@@ -37,7 +37,7 @@
 - [ ] **Milestone 3 — System Controls & Polish:**
   - [ ] Control Center (`control-center/`): Wi-Fi, Bluetooth, volume, brightness, power menu.
   - [ ] OSD & Notifications (`osd/`, `notifications/`).
-  - [ ] Post-login `WlSessionLock` screen (`SUPER + L`) reusing the `shell.qml` design.
+  - [x] Post-login `WlSessionLock` screen (`SUPER + L`) with PAM password authentication and an animated wallpaper-backed unlock.
 - [ ] **Milestone 4 — Installed System Parity:**
   - [ ] Verify Calamares installs `arcade-compositor`, `arcade-shell`, `arcade-greeter`, and configures `greetd` (without `[initial_session]` if password login is desired) cleanly on the target disk.
 

@@ -13,6 +13,12 @@ hl.config({
     },
 })
 
+hl.env("HYPRCURSOR_THEME", "Adwaita")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("XCURSOR_THEME", "Adwaita")
+hl.env("XCURSOR_SIZE", "24")
+
 hl.on("hyprland.start", function()
+    hl.exec_cmd("hyprctl setcursor Adwaita 24")
     hl.exec_cmd("sh -c \"quickshell -p /etc/arcade-crystal/greetd/shell.qml; hyprctl dispatch 'hl.dsp.exit()'\"")
 end)
