@@ -6,5 +6,5 @@ command = "arcade-session"
 user = "arcade"
 
 [default_session]
-command = "cage -s -- quickshell -p /etc/arcade-crystal/greetd/shell.qml"
+command = "Hyprland --config /etc/arcade-crystal/greetd/hypr-greeter.conf"
 user = "greeter"
