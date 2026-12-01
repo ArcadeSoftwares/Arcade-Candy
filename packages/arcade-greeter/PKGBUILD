@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-greeter
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Arcade Crystal graphical login greeter configuration (greetd + regreet)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
@@ -13,15 +13,16 @@ depends=(
     'noto-fonts'
 )
 backup=(
-    'etc/greetd/config.toml'
-    'etc/greetd/regreet.toml'
-    'etc/greetd/regreet.css'
+    'etc/arcade-crystal/greetd/config.toml'
+    'etc/arcade-crystal/greetd/regreet.toml'
+    'etc/arcade-crystal/greetd/regreet.css'
 )
-source=()
-sha256sums=()
+source=('arcade-crystal.conf')
+sha256sums=('SKIP')
 
 package() {
-    install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/greetd/config.toml"
-    install -Dm644 "${startdir}/etc/greetd/regreet.toml" "${pkgdir}/etc/greetd/regreet.toml"
-    install -Dm644 "${startdir}/etc/greetd/regreet.css" "${pkgdir}/etc/greetd/regreet.css"
+    install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/arcade-crystal/greetd/config.toml"
+    install -Dm644 "${startdir}/etc/greetd/regreet.toml" "${pkgdir}/etc/arcade-crystal/greetd/regreet.toml"
+    install -Dm644 "${startdir}/etc/greetd/regreet.css" "${pkgdir}/etc/arcade-crystal/greetd/regreet.css"
+    install -Dm644 "${srcdir}/arcade-crystal.conf" "${pkgdir}/usr/lib/systemd/system/greetd.service.d/arcade-crystal.conf"
 }
