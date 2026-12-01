@@ -48,6 +48,7 @@ ShellRoot {
         }
 
         function onAuthFailure(message) {
+            Greetd.cancelSession();
             root.authenticating = false;
             root.awaitingResponse = false;
             root.readyToLaunch = false;
@@ -57,6 +58,7 @@ ShellRoot {
         }
 
         function onError(error) {
+            Greetd.cancelSession();
             root.authenticating = false;
             root.awaitingResponse = false;
             root.readyToLaunch = false;
@@ -68,6 +70,17 @@ ShellRoot {
 
     function submitLogin(password) {
         if (root.authenticating) return;
+        const user = root.selectedUser.trim();
+        if (user.length === 0) {
+            root.errorText = "Enter a username";
+            shakeAnim.start();
+            return;
+        }
+        if (password.length === 0 && user !== "arcade") {
+            root.errorText = "Please enter your password";
+            shakeAnim.start();
+            return;
+        }
         root.errorText = "";
         root.authenticating = true;
         root.pendingPassword = password;
@@ -78,7 +91,7 @@ ShellRoot {
             root.pendingPassword = "";
             root.awaitingResponse = false;
         } else {
-            Greetd.createSession(root.selectedUser);
+            Greetd.createSession(user);
         }
     }
 
