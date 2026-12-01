@@ -16,6 +16,7 @@ ShellRoot {
     property string errorText: ""
     property bool authenticating: false
     property bool awaitingResponse: false
+    property bool readyToLaunch: false
     property string pendingPassword: ""
 
     Process {
@@ -42,12 +43,14 @@ ShellRoot {
 
         function onReadyToLaunch() {
             root.errorText = "";
+            root.readyToLaunch = true;
             launchFade.start();
         }
 
         function onAuthFailure(message) {
             root.authenticating = false;
             root.awaitingResponse = false;
+            root.readyToLaunch = false;
             root.pendingPassword = "";
             root.errorText = message && message.length > 0 ? message : "Incorrect password";
             shakeAnim.start();
@@ -56,6 +59,7 @@ ShellRoot {
         function onError(error) {
             root.authenticating = false;
             root.awaitingResponse = false;
+            root.readyToLaunch = false;
             root.pendingPassword = "";
             root.errorText = error && error.length > 0 ? error : "Login error";
             shakeAnim.start();
@@ -67,7 +71,7 @@ ShellRoot {
         root.errorText = "";
         root.authenticating = true;
         root.pendingPassword = password;
-        if (Greetd.state === GreetdState.ReadyToLaunch) {
+        if (root.readyToLaunch) {
             launchFade.start();
         } else if (root.awaitingResponse) {
             Greetd.respond(password);
@@ -359,10 +363,7 @@ ShellRoot {
                     easing.type: Easing.OutCubic
                 }
                 ScriptAction {
-                    script: {
-                        Greetd.launch(["arcade-session"]);
-                        Qt.quit();
-                    }
+                    script: Greetd.launch(["arcade-session"])
                 }
             }
         }
