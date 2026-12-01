@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CRYSTAL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ARCADE_OS_DIR="${CRYSTAL_DIR}/../Arcade-OS"
+REPO_DIR="${ARCADE_OS_DIR}/local-repo"
+
+usage() {
+    cat <<EOF
+Arcade Crystal Automation CLI
+
+Usage: ./scripts/dev.sh <command>
+
+Commands:
+  build    Build all Arcade Crystal packages and update Arcade-OS/local-repo
+  test     Launch a nested Hyprland session for fast local testing
+  iso      Build Crystal packages, then run Arcade-OS/build.sh --clean
+  status   Show git status and packages currently in arcade-local
+EOF
+}
+
+cmd_build() {
+    mkdir -p "${REPO_DIR}"
+    # Remove old Crystal package tarballs before building fresh ones
+    rm -f "${REPO_DIR}"/arcade-compositor-*.pkg.tar.zst \
+          "${REPO_DIR}"/arcade-greeter-*.pkg.tar.zst \
+          "${REPO_DIR}"/arcade-shell-*.pkg.tar.zst
+
+    for pkg_dir in "${CRYSTAL_DIR}"/packages/*; do
+        [[ -f "${pkg_dir}/PKGBUILD" ]] || continue
+        echo "==> Building $(basename "${pkg_dir}")..."
+        (
+            cd "${pkg_dir}"
+            rm -f ./*.pkg.tar.zst
+            makepkg -sf --noconfirm --nodeps
+            cp -f ./*.pkg.tar.zst "${REPO_DIR}/"
+        )
+    done
+
+    echo "==> Rebuilding arcade-local database..."
+    rm -f "${REPO_DIR}"/arcade-local.db* "${REPO_DIR}"/arcade-local.files*
+    repo-add "${REPO_DIR}/arcade-local.db.tar.gz" "${REPO_DIR}"/*.pkg.tar.zst
+    echo "==> Build complete."
+}
+
+cmd_iso() {
+    cmd_build
+    echo "==> Building Arcade-OS ISO..."
+    cd "${ARCADE_OS_DIR}"
+    exec ./build.sh --clean
+}
+
+cmd_status() {
+    echo "==> Arcade-Crystal git status:"
+    git -C "${CRYSTAL_DIR}" status -s
+    echo ""
+    echo "==> Packages in ${REPO_DIR}:"
+    ls -lh "${REPO_DIR}"/*.pkg.tar.zst 2>/dev/null || echo "  (none)"
+}
+
+case "${1:-}" in
+    build)  cmd_build ;;
+    test)   exec "${SCRIPT_DIR}/test-nested.sh" ;;
+    iso)    cmd_iso ;;
+    status) cmd_status ;;
+    *)      usage; exit 1 ;;
+esac
