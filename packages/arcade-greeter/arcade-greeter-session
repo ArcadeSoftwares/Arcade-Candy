@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec /usr/bin/start-hyprland -- --config /etc/arcade-crystal/greetd/hypr-greeter.lua >/tmp/arcade-greeter.log 2>&1

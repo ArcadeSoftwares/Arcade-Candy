@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-greeter
 pkgver=0.1.0
-pkgrel=12
+pkgrel=13
 pkgdesc="Arcade Crystal Apple-style Liquid Glass login greeter (greetd + Hyprland + Quickshell)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
@@ -17,10 +17,11 @@ backup=(
     'etc/arcade-crystal/greetd/hypr-greeter.lua'
     'etc/arcade-crystal/greetd/shell.qml'
 )
-source=('arcade-crystal.conf')
-sha256sums=('SKIP')
+source=('arcade-crystal.conf' 'arcade-greeter-session')
+sha256sums=('SKIP' 'SKIP')
 
 package() {
+    install -Dm755 "${srcdir}/arcade-greeter-session" "${pkgdir}/usr/bin/arcade-greeter-session"
     install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/arcade-crystal/greetd/config.toml"
     install -Dm644 "${startdir}/etc/greetd/hypr-greeter.lua" "${pkgdir}/etc/arcade-crystal/greetd/hypr-greeter.lua"
     install -Dm644 "${startdir}/etc/greetd/shell.qml" "${pkgdir}/etc/arcade-crystal/greetd/shell.qml"

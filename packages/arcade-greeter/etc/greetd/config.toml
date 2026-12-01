@@ -6,5 +6,5 @@ command = "arcade-session"
 user = "arcade"
 
 [default_session]
-command = "start-hyprland -- --config /etc/arcade-crystal/greetd/hypr-greeter.lua"
+command = "arcade-greeter-session"
 user = "greeter"
