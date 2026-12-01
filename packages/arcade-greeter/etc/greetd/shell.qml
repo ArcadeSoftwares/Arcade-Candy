@@ -26,11 +26,11 @@ ShellRoot {
         target: Greetd
 
         function onAuthMessage(message, error, responseRequired, echoResponse) {
-            if (error && message.length > 0) {
+            if (error && message && message.length > 0) {
                 root.errorText = message;
             }
             if (responseRequired) {
-                if (root.pendingPassword.length > 0 || root.authenticating) {
+                if (root.authenticating) {
                     Greetd.respond(root.pendingPassword);
                     root.pendingPassword = "";
                     root.awaitingResponse = false;
@@ -49,7 +49,15 @@ ShellRoot {
             root.authenticating = false;
             root.awaitingResponse = false;
             root.pendingPassword = "";
-            root.errorText = message && message.length > 0 ? message : "Authentication failed";
+            root.errorText = message && message.length > 0 ? message : "Incorrect password";
+            shakeAnim.start();
+        }
+
+        function onError(error) {
+            root.authenticating = false;
+            root.awaitingResponse = false;
+            root.pendingPassword = "";
+            root.errorText = error && error.length > 0 ? error : "Login error";
             shakeAnim.start();
         }
     }
@@ -59,7 +67,9 @@ ShellRoot {
         root.errorText = "";
         root.authenticating = true;
         root.pendingPassword = password;
-        if (root.awaitingResponse) {
+        if (Greetd.state === GreetdState.ReadyToLaunch) {
+            launchFade.start();
+        } else if (root.awaitingResponse) {
             Greetd.respond(password);
             root.pendingPassword = "";
             root.awaitingResponse = false;
@@ -88,7 +98,7 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen blurred wallpaper (Apple / Caelestia Liquid Glass backdrop)
+            // Fullscreen blurred wallpaper (macOS Sonoma / Caelestia style)
             Item {
                 id: backdrop
                 anchors.fill: parent
@@ -112,23 +122,28 @@ ShellRoot {
                     anchors.fill: parent
                     source: wallpaper
                     blurEnabled: true
-                    blur: 0.85
-                    blurMax: 48
+                    blur: 0.55
+                    blurMax: 36
                     autoPaddingEnabled: false
                 }
 
+                // Subtle top-to-bottom gradient scrim for crisp typography contrast
                 Rectangle {
                     anchors.fill: parent
-                    color: "#55080A10"
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#4405070D" }
+                        GradientStop { position: 0.5; color: "#2205070D" }
+                        GradientStop { position: 1.0; color: "#7705070D" }
+                    }
                 }
             }
 
-            // macOS-style top lockscreen clock
+            // Large Apple-style lockscreen clock at top
             Column {
                 anchors.top: parent.top
-                anchors.topMargin: 64
+                anchors.topMargin: 76
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 4
+                spacing: 2
 
                 property date now: new Date()
                 Timer {
@@ -141,187 +156,159 @@ ShellRoot {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatDate(parent.now, "dddd, MMMM d")
-                    color: "#D8E0EA"
+                    color: "#E2E8F0"
                     font.family: "Noto Sans"
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     font.weight: Font.Medium
                 }
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatTime(parent.now, "HH:mm")
-                    color: "#F8FAFC"
+                    color: "#FFFFFF"
                     font.family: "Noto Sans"
-                    font.pixelSize: 64
-                    font.weight: Font.Light
+                    font.pixelSize: 96
+                    font.weight: Font.DemiBold
                 }
             }
 
-            // Center Liquid Glass login card
-            Item {
-                id: cardContainer
-                width: 340
-                height: 310
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: 24
-                scale: 0.92
+            // macOS-style bottom-center user avatar + pill input (no boxy card)
+            ColumnLayout {
+                id: loginCluster
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 84
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
                 opacity: 0
 
-                ParallelAnimation {
+                NumberAnimation on opacity {
+                    from: 0; to: 1; duration: 380
+                    easing.type: Easing.OutCubic
                     running: true
-                    NumberAnimation {
-                        target: cardContainer; property: "scale"
-                        from: 0.92; to: 1.0; duration: 380
-                        easing.type: Easing.OutCubic
-                    }
-                    NumberAnimation {
-                        target: cardContainer; property: "opacity"
-                        from: 0; to: 1; duration: 320
-                        easing.type: Easing.OutCubic
-                    }
                 }
 
                 SequentialAnimation {
                     id: shakeAnim
-                    NumberAnimation { target: cardContainer; property: "anchors.horizontalCenterOffset"; to: -10; duration: 55 }
-                    NumberAnimation { target: cardContainer; property: "anchors.horizontalCenterOffset"; to: 10; duration: 55 }
-                    NumberAnimation { target: cardContainer; property: "anchors.horizontalCenterOffset"; to: -6; duration: 55 }
-                    NumberAnimation { target: cardContainer; property: "anchors.horizontalCenterOffset"; to: 0; duration: 55 }
+                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: -10; duration: 50 }
+                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: 10; duration: 50 }
+                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: -6; duration: 50 }
+                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: 0; duration: 50 }
                 }
 
+                // Circular avatar with frosted glass ring
                 Rectangle {
-                    id: glassCard
-                    anchors.fill: parent
-                    radius: 26
-                    color: "#A812141E"
-                    border.width: 1
-                    border.color: "#30FFFFFF"
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 68
+                    height: 68
+                    radius: 34
+                    color: "#28FFFFFF"
+                    border.width: 1.5
+                    border.color: "#44FFFFFF"
 
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        shadowEnabled: true
-                        blurMax: 24
-                        shadowColor: "#99000000"
+                    Image {
+                        anchors.centerIn: parent
+                        width: 42
+                        height: 42
+                        source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
                     }
                 }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 28
-                    spacing: 14
-
-                    // User avatar circle
-                    Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 76
-                        height: 76
-                        radius: 38
-                        color: "#1FFFFFFF"
-                        border.width: 1
-                        border.color: "#38FFFFFF"
-
-                        Image {
-                            anchors.centerIn: parent
-                            width: 48
-                            height: 48
-                            source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                        }
+                // Username
+                TextField {
+                    id: userField
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 200
+                    Layout.preferredHeight: 30
+                    text: root.selectedUser
+                    horizontalAlignment: Text.AlignHCenter
+                    color: "#FFFFFF"
+                    font.family: "Noto Sans"
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                    onTextChanged: root.selectedUser = text
+                    background: Rectangle {
+                        radius: 15
+                        color: userField.activeFocus ? "#22FFFFFF" : "transparent"
+                        border.width: userField.activeFocus ? 1 : 0
+                        border.color: "#55FFFFFF"
                     }
+                }
 
-                    // Username field
-                    TextField {
-                        id: userField
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        text: root.selectedUser
-                        horizontalAlignment: Text.AlignHCenter
-                        color: "#F8FAFC"
-                        font.family: "Noto Sans"
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
-                        onTextChanged: root.selectedUser = text
-                        background: Rectangle {
-                            radius: 19
-                            color: userField.activeFocus ? "#22FFFFFF" : "transparent"
-                            border.width: userField.activeFocus ? 1 : 0
-                            border.color: "#00E5FF"
+                // Frosted pill password bar
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 256
+                    Layout.preferredHeight: 38
+                    radius: 19
+                    color: "#2EFFFFFF"
+                    border.width: 1
+                    border.color: passField.activeFocus ? "#77FFFFFF" : "#38FFFFFF"
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 5
+                        spacing: 4
+
+                        TextField {
+                            id: passField
+                            Layout.fillWidth: true
+                            echoMode: TextInput.Password
+                            placeholderText: "Enter Password"
+                            placeholderTextColor: "#B0CBD5E1"
+                            color: "#FFFFFF"
+                            font.family: "Noto Sans"
+                            font.pixelSize: 13
+                            focus: true
+                            background: Item {}
+                            Keys.onReturnPressed: root.submitLogin(passField.text)
+                            Keys.onEnterPressed: root.submitLogin(passField.text)
                         }
-                    }
 
-                    // Pill password input + submit arrow
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 42
-                        radius: 21
-                        color: "#1CFFFFFF"
-                        border.width: 1
-                        border.color: passField.activeFocus ? "#00E5FF" : "#2CFFFFFF"
+                        Rectangle {
+                            width: 28
+                            height: 28
+                            radius: 14
+                            color: submitMouse.containsMouse ? "#FFFFFFFF" : "#CCFFFFFF"
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 6
-                            spacing: 6
-
-                            TextField {
-                                id: passField
-                                Layout.fillWidth: true
-                                echoMode: TextInput.Password
-                                placeholderText: "Enter Password (or Enter)"
-                                placeholderTextColor: "#889CA3AF"
-                                color: "#FFFFFF"
-                                font.family: "Noto Sans"
-                                font.pixelSize: 13
-                                focus: true
-                                background: Item {}
-                                Keys.onReturnPressed: root.submitLogin(passField.text)
-                                Keys.onEnterPressed: root.submitLogin(passField.text)
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.authenticating ? "…" : "→"
+                                color: "#0B0E14"
+                                font.pixelSize: 14
+                                font.bold: true
                             }
 
-                            Rectangle {
-                                width: 30
-                                height: 30
-                                radius: 15
-                                color: submitMouse.containsMouse ? "#FFFFFF" : "#DDF5F7FA"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.authenticating ? "…" : "→"
-                                    color: "#0A0C12"
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-
-                                MouseArea {
-                                    id: submitMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.submitLogin(passField.text)
-                                }
+                            MouseArea {
+                                id: submitMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.submitLogin(passField.text)
                             }
                         }
                     }
+                }
 
-                    // Error / session label
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.errorText.length > 0 ? root.errorText : "Arcade Crystal  ·  Hyprland"
-                        color: root.errorText.length > 0 ? "#FF2D55" : "#9CA3AF"
-                        font.family: "Noto Sans"
-                        font.pixelSize: 12
-                    }
+                // Subtle hint / error text
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: root.errorText.length > 0 ? root.errorText : "Press Enter to unlock  ·  Arcade Crystal"
+                    color: root.errorText.length > 0 ? "#FF5C7C" : "#B0E2E8F0"
+                    font.family: "Noto Sans"
+                    font.pixelSize: 12
                 }
             }
 
-            // Bottom power controls
+            // Minimal bottom-right power controls
             Row {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 32
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
+                anchors.bottomMargin: 28
+                anchors.right: parent.right
+                anchors.rightMargin: 32
+                spacing: 10
 
                 Repeater {
                     model: [
@@ -331,10 +318,10 @@ ShellRoot {
 
                     delegate: Rectangle {
                         required property var modelData
-                        width: btnLabel.implicitWidth + 28
-                        height: 34
-                        radius: 17
-                        color: btnMouse.containsMouse ? "#28FFFFFF" : "#16FFFFFF"
+                        width: btnLabel.implicitWidth + 24
+                        height: 30
+                        radius: 15
+                        color: btnMouse.containsMouse ? "#30FFFFFF" : "#1AFFFFFF"
                         border.width: 1
                         border.color: "#28FFFFFF"
 
@@ -342,7 +329,7 @@ ShellRoot {
                             id: btnLabel
                             anchors.centerIn: parent
                             text: modelData.label
-                            color: "#E5E7EB"
+                            color: "#F1F5F9"
                             font.family: "Noto Sans"
                             font.pixelSize: 12
                             font.weight: Font.Medium
@@ -373,7 +360,7 @@ ShellRoot {
                 }
                 ScriptAction {
                     script: {
-                        Greetd.launch(["sh", "-c", "exec /usr/bin/start-hyprland -- --config /etc/xdg/hypr/hyprland.lua >/tmp/arcade-hyprland.log 2>&1"]);
+                        Greetd.launch(["arcade-session"]);
                         Qt.quit();
                     }
                 }
