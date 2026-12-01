@@ -133,15 +133,24 @@ ShellRoot {
 
             // Animation progress values (0 to 1). Everything on screen derives from these.
             property real wallP: 0
+            property real badgeP: 0
             property real clockP: 0
             property real clusterP: 0
             property real launchP: root.launching ? 1 : 0
 
             NumberAnimation on wallP { from: 0; to: 1; duration: 900; easing.type: Easing.OutCubic }
-            NumberAnimation on clockP { from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
-            SequentialAnimation on clusterP {
+            SequentialAnimation on badgeP {
+                NumberAnimation { from: 0; to: 1; duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
                 PauseAnimation { duration: 140 }
-                NumberAnimation { from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
+                NumberAnimation { from: 1; to: 0; duration: 240; easing.type: Easing.InCubic }
+            }
+            SequentialAnimation on clockP {
+                PauseAnimation { duration: 340 }
+                NumberAnimation { from: 0; to: 1; duration: 600; easing.type: Easing.OutCubic }
+            }
+            SequentialAnimation on clusterP {
+                PauseAnimation { duration: 420 }
+                NumberAnimation { from: 0; to: 1; duration: 620; easing.type: Easing.OutCubic }
             }
             Behavior on launchP {
                 NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
@@ -213,6 +222,82 @@ ShellRoot {
                         GradientStop { position: 0.0; color: "#40000000" }
                         GradientStop { position: 0.5; color: "#1F000000" }
                         GradientStop { position: 1.0; color: "#70000000" }
+                    }
+                }
+            }
+
+            // Caelestia-style rotating lock badge morphing into the login UI
+            Item {
+                id: lockBadge
+                visible: win.isPrimary && (win.badgeP > 0.01)
+                anchors.centerIn: parent
+                width: 132
+                height: 132
+                opacity: win.badgeP
+                scale: 0.4 + 0.6 * win.badgeP
+                rotation: 180 + 180 * win.badgeP
+
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: "#000000"
+                    shadowOpacity: 0.35
+                    shadowBlur: 0.9
+                    shadowVerticalOffset: 8
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 34
+                    color: "#EEF2F6FC"
+                    border.width: 1
+                    border.color: "#FFFFFFFF"
+                }
+
+                // Padlock icon (arch + body + play/keyhole triangle)
+                Item {
+                    anchors.centerIn: parent
+                    width: 64
+                    height: 64
+
+                    // Shackle
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 6
+                        width: 28
+                        height: 26
+                        radius: 14
+                        color: "transparent"
+                        border.width: 6
+                        border.color: "#2C333F"
+                    }
+
+                    // Lock body
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 22
+                        width: 44
+                        height: 34
+                        radius: 10
+                        color: "#2C333F"
+
+                        // Inner white triangle/play accent (matching Caelestia badge)
+                        Canvas {
+                            anchors.centerIn: parent
+                            width: 16
+                            height: 16
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "#F2F6FC";
+                                ctx.beginPath();
+                                ctx.moveTo(4, 2);
+                                ctx.lineTo(14, 8);
+                                ctx.lineTo(4, 14);
+                                ctx.closePath();
+                                ctx.fill();
+                            }
+                        }
                     }
                 }
             }
