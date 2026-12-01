@@ -14,5 +14,5 @@ hl.config({
 })
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("quickshell -p /etc/arcade-crystal/greetd/shell.qml")
+    hl.exec_cmd("sh -c \"quickshell -p /etc/arcade-crystal/greetd/shell.qml; hyprctl dispatch 'hl.dsp.exit()'\"")
 end)

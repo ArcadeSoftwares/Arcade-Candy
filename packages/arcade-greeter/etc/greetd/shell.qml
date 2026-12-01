@@ -372,7 +372,10 @@ ShellRoot {
                     easing.type: Easing.OutCubic
                 }
                 ScriptAction {
-                    script: Greetd.launch(["start-hyprland", "--", "--config", "/etc/xdg/hypr/hyprland.lua"])
+                    script: {
+                        Greetd.launch(["sh", "-c", "exec /usr/bin/start-hyprland -- --config /etc/xdg/hypr/hyprland.lua >/tmp/arcade-hyprland.log 2>&1"]);
+                        Qt.quit();
+                    }
                 }
             }
         }

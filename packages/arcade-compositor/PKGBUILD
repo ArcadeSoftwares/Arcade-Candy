@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Arcade Crystal Wayland compositor configuration and session (Hyprland)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
@@ -9,7 +9,7 @@ license=('GPL-3.0-or-later')
 depends=(
     'hyprland'
     'xdg-desktop-portal-hyprland'
-    'foot'
+    'gnome-console'
     'swaybg'
     'qt6-wayland'
     'polkit'

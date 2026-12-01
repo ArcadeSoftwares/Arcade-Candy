@@ -2,9 +2,9 @@
 vt = 1
 
 [initial_session]
-command = "start-hyprland -- --config /etc/xdg/hypr/hyprland.lua"
+command = "sh -c 'exec /usr/bin/start-hyprland -- --config /etc/xdg/hypr/hyprland.lua >/tmp/arcade-hyprland.log 2>&1'"
 user = "arcade"
 
 [default_session]
-command = "start-hyprland -- --config /etc/arcade-crystal/greetd/hypr-greeter.lua"
+command = "sh -c 'exec /usr/bin/start-hyprland -- --config /etc/arcade-crystal/greetd/hypr-greeter.lua >/tmp/arcade-greeter.log 2>&1'"
 user = "greeter"

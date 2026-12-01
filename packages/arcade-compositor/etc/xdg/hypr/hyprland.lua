@@ -17,8 +17,9 @@ hl.env("MOZ_ENABLE_WAYLAND", "1")
 -- Startup
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
     hl.exec_cmd("swaybg -i /usr/share/wallpapers/Arcade/contents/images/3840x2160.png -m fill")
-    hl.exec_cmd("foot")
+    hl.exec_cmd("kgx")
     hl.exec_cmd("bash -c 'if [ -d /run/archiso ]; then sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi'")
 end)
 
@@ -90,7 +91,7 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 4, bezier = "crystal
 -- Keybinds
 local mainMod = "SUPER"
 
-hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("foot"))
+hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kgx"))
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares"))
 hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
 hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen({ mode = 0 }))
