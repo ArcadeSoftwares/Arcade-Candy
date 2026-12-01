@@ -1,0 +1,15 @@
+# Arch makepkg build artifacts
+*.pkg.tar.zst
+*.pkg.tar.zst.sig
+*.pkg.tar.xz
+packages/*/src/
+packages/*/pkg/
+build/
+dist/
+
+# Editor / OS junk
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
