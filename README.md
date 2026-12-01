@@ -24,3 +24,4 @@ Arcade-Crystal/
 1. Read [docs/architecture.md](docs/architecture.md) and [docs/design-system.md](docs/design-system.md).
 2. Build packages into `../Arcade-OS/local-repo` (`arcade-local`) following [docs/integration.md](docs/integration.md).
 3. Test UI changes locally in a nested Wayland session before rebuilding the full `Arcade-OS` ISO.
+# Arcade-Crystal
