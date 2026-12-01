@@ -12,86 +12,112 @@ import Quickshell.Services.Greetd
 ShellRoot {
     id: root
 
+    // This account may sign in with an empty password.
+    readonly property string passwordlessUser: "arcade"
+    // First installed family wins, so the UI never falls back to a random font
+    readonly property string uiFont: {
+        const installed = Qt.fontFamilies();
+        for (const f of ["SF Pro Display", "Inter", "Noto Sans"]) {
+            if (installed.indexOf(f) >= 0)
+                return f;
+        }
+        return "sans-serif";
+    }
+
     property string selectedUser: "arcade"
     property string errorText: ""
-    property bool authenticating: false
-    property bool awaitingResponse: false
-    property bool readyToLaunch: false
+    property string lastError: ""      // keeps the text alive while the error pill fades out
+    property bool busy: false          // a login attempt is in flight (spinner)
+    property bool launching: false     // login succeeded, UI is animating out
     property string pendingPassword: ""
+
+    readonly property bool passwordless: selectedUser.trim() === passwordlessUser
+
+    // Fired on every failed attempt so each screen can shake and clear its field.
+    signal loginFailed()
+
+    onErrorTextChanged: {
+        if (errorText.length > 0)
+            lastError = errorText;
+    }
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+    }
 
     Process {
         id: powerProc
+    }
+
+    // Let the exit animation play before greetd hands over to the session.
+    Timer {
+        id: launchTimer
+        interval: 460
+        onTriggered: Greetd.launch(["arcade-session"])
+    }
+
+    function showError(text) {
+        root.errorText = text;
+        root.loginFailed();
+    }
+
+    function resetAttempt(text) {
+        Greetd.cancelSession();
+        launchTimer.stop();
+        root.busy = false;
+        root.launching = false;
+        root.pendingPassword = "";
+        root.showError(text);
+    }
+
+    function beginLaunch() {
+        root.errorText = "";
+        root.launching = true;
+        launchTimer.restart();
+    }
+
+    // An empty password is allowed on purpose. For the passwordless account PAM
+    // goes straight to readyToLaunch. For any other account PAM rejects the empty
+    // password and the normal "Incorrect password" path runs.
+    function submitLogin(password) {
+        if (root.busy) return;
+        const user = root.selectedUser.trim();
+        if (user.length === 0) {
+            root.showError("Enter a username");
+            return;
+        }
+        root.errorText = "";
+        root.busy = true;
+        root.pendingPassword = password;
+        Greetd.createSession(user);
     }
 
     Connections {
         target: Greetd
 
         function onAuthMessage(message, error, responseRequired, echoResponse) {
-            if (error && message && message.length > 0) {
-                root.errorText = message;
-            }
-            if (responseRequired) {
-                if (root.authenticating) {
-                    Greetd.respond(root.pendingPassword);
-                    root.pendingPassword = "";
-                    root.awaitingResponse = false;
-                } else {
-                    root.awaitingResponse = true;
-                }
-            }
+            if (error && message && message.length > 0)
+                console.warn("greetd:", message);
+            if (!responseRequired || !root.busy) return;
+            Greetd.respond(root.pendingPassword);
+            root.pendingPassword = "";
         }
 
         function onReadyToLaunch() {
-            root.errorText = "";
-            root.readyToLaunch = true;
-            launchFade.start();
+            root.beginLaunch();
         }
 
         function onAuthFailure(message) {
-            Greetd.cancelSession();
-            root.authenticating = false;
-            root.awaitingResponse = false;
-            root.readyToLaunch = false;
-            root.pendingPassword = "";
-            root.errorText = message && message.length > 0 ? message : "Incorrect password";
-            shakeAnim.start();
+            if (message && message.length > 0)
+                console.warn("greetd auth failure:", message);
+            root.resetAttempt("Incorrect password");
         }
 
         function onError(error) {
-            Greetd.cancelSession();
-            root.authenticating = false;
-            root.awaitingResponse = false;
-            root.readyToLaunch = false;
-            root.pendingPassword = "";
-            root.errorText = error && error.length > 0 ? error : "Login error";
-            shakeAnim.start();
-        }
-    }
-
-    function submitLogin(password) {
-        if (root.authenticating) return;
-        const user = root.selectedUser.trim();
-        if (user.length === 0) {
-            root.errorText = "Enter a username";
-            shakeAnim.start();
-            return;
-        }
-        if (password.length === 0 && user !== "arcade") {
-            root.errorText = "Please enter your password";
-            shakeAnim.start();
-            return;
-        }
-        root.errorText = "";
-        root.authenticating = true;
-        root.pendingPassword = password;
-        if (root.readyToLaunch) {
-            launchFade.start();
-        } else if (root.awaitingResponse) {
-            Greetd.respond(password);
-            root.pendingPassword = "";
-            root.awaitingResponse = false;
-        } else {
-            Greetd.createSession(user);
+            if (error && error.length > 0)
+                console.warn("greetd error:", error);
+            root.resetAttempt("Something went wrong. Please try again.");
         }
     }
 
@@ -101,12 +127,31 @@ ShellRoot {
         PanelWindow {
             id: win
             required property var modelData
-            screen: modelData
 
+            // Only one screen takes input. The others show wallpaper and clock.
+            readonly property bool isPrimary: modelData === Quickshell.screens[0]
+
+            // Animation progress values (0 to 1). Everything on screen derives from these.
+            property real wallP: 0
+            property real clockP: 0
+            property real clusterP: 0
+            property real launchP: root.launching ? 1 : 0
+
+            NumberAnimation on wallP { from: 0; to: 1; duration: 900; easing.type: Easing.OutCubic }
+            NumberAnimation on clockP { from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
+            SequentialAnimation on clusterP {
+                PauseAnimation { duration: 140 }
+                NumberAnimation { from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
+            }
+            Behavior on launchP {
+                NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
+            }
+
+            screen: modelData
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: win.isPrimary ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             anchors {
                 top: true
@@ -115,16 +160,30 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen blurred wallpaper (macOS Sonoma / Caelestia style)
+            Component.onCompleted: {
+                if (win.isPrimary)
+                    passField.forceActiveFocus();
+            }
+
+            Connections {
+                target: root
+
+                function onLoginFailed() {
+                    shakeAnim.restart();
+                    passField.text = "";
+                    if (win.isPrimary)
+                        passField.forceActiveFocus();
+                }
+            }
+
+            // Wallpaper materializes: blur, scale and tone settle together
             Item {
                 id: backdrop
                 anchors.fill: parent
-                opacity: 0
 
-                NumberAnimation on opacity {
-                    from: 0; to: 1; duration: 450
-                    easing.type: Easing.OutCubic
-                    running: true
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#0B0E14"
                 }
 
                 Image {
@@ -138,170 +197,303 @@ ShellRoot {
                 MultiEffect {
                     anchors.fill: parent
                     source: wallpaper
-                    blurEnabled: true
-                    blur: 0.55
-                    blurMax: 36
                     autoPaddingEnabled: false
+                    blurEnabled: true
+                    blurMax: 40
+                    blur: 0.62 * win.wallP * (1 - win.launchP)
+                    saturation: 0.12 * win.wallP
+                    brightness: -0.05 * win.wallP
+                    scale: 1.05 - 0.05 * win.wallP + 0.03 * win.launchP
                 }
 
-                // Subtle top-to-bottom gradient scrim for crisp typography contrast
+                // Soft scrim keeps the type readable on any wallpaper
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#4405070D" }
-                        GradientStop { position: 0.5; color: "#2205070D" }
-                        GradientStop { position: 1.0; color: "#7705070D" }
+                        GradientStop { position: 0.0; color: "#40000000" }
+                        GradientStop { position: 0.5; color: "#1F000000" }
+                        GradientStop { position: 1.0; color: "#70000000" }
                     }
                 }
             }
 
-            // Large Apple-style lockscreen clock at top
+            // Lock screen clock
             Column {
+                id: clockBlock
                 anchors.top: parent.top
-                anchors.topMargin: 76
+                anchors.topMargin: 72
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 2
+                spacing: -2
+                opacity: win.clockP * (1 - win.launchP)
+                transform: Translate { y: (1 - win.clockP) * -14 - win.launchP * 8 }
 
-                property date now: new Date()
-                Timer {
-                    interval: 1000
-                    running: true
-                    repeat: true
-                    onTriggered: parent.now = new Date()
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: "#000000"
+                    shadowOpacity: 0.28
+                    shadowBlur: 0.8
+                    shadowVerticalOffset: 2
                 }
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatDate(parent.now, "dddd, MMMM d")
-                    color: "#E2E8F0"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 20
-                    font.weight: Font.Medium
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatTime(parent.now, "HH:mm")
-                    color: "#FFFFFF"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 96
+                    text: Qt.formatDate(clock.date, "dddd, MMMM d")
+                    color: "#D9FFFFFF"
+                    font.family: root.uiFont
+                    font.pixelSize: 22
                     font.weight: Font.DemiBold
+                    font.letterSpacing: 0.3
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Qt.formatTime(clock.date, "HH:mm")
+                    color: "#F5FFFFFF"
+                    font.family: root.uiFont
+                    font.pixelSize: 112
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -3
+                    lineHeight: 0.92
+                    lineHeightMode: Text.ProportionalHeight
                 }
             }
 
-            // macOS-style bottom-center user avatar + pill input (no boxy card)
+            // Avatar, name, password pill and feedback line
             ColumnLayout {
                 id: loginCluster
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 84
+                visible: win.isPrimary
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
-                opacity: 0
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: 110
+                spacing: 14
 
-                NumberAnimation on opacity {
-                    from: 0; to: 1; duration: 380
-                    easing.type: Easing.OutCubic
-                    running: true
+                opacity: win.clusterP * (1 - win.launchP)
+                scale: (0.96 + 0.04 * win.clusterP) * (1 - 0.05 * win.launchP)
+
+                // Damped sine shake: starts and ends at exactly 0, so it never jumps
+                property real shakeT: 1
+                readonly property real shakeX: 20 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
+                transform: Translate {
+                    x: loginCluster.shakeX
+                    y: (1 - win.clusterP) * 20 - win.launchP * 8
                 }
 
-                SequentialAnimation {
+                NumberAnimation {
                     id: shakeAnim
-                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: -10; duration: 50 }
-                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: 10; duration: 50 }
-                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: -6; duration: 50 }
-                    NumberAnimation { target: loginCluster; property: "anchors.horizontalCenterOffset"; to: 0; duration: 50 }
+                    target: loginCluster
+                    property: "shakeT"
+                    from: 0
+                    to: 1
+                    duration: 600
                 }
 
-                // Circular avatar with frosted glass ring
-                Rectangle {
+                // Frosted glass avatar
+                Item {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 68
-                    height: 68
-                    radius: 34
-                    color: "#28FFFFFF"
-                    border.width: 1.5
-                    border.color: "#44FFFFFF"
+                    Layout.preferredWidth: 96
+                    Layout.preferredHeight: 96
+
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        shadowEnabled: true
+                        shadowColor: "#000000"
+                        shadowOpacity: 0.35
+                        shadowBlur: 0.9
+                        shadowVerticalOffset: 6
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        border.width: 1
+                        border.color: "#55FFFFFF"
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#42FFFFFF" }
+                            GradientStop { position: 1.0; color: "#18FFFFFF" }
+                        }
+                    }
 
                     Image {
                         anchors.centerIn: parent
-                        width: 42
-                        height: 42
+                        width: 52
+                        height: 52
                         source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                     }
                 }
 
-                // Username
+                // Username (editable, so other accounts can still sign in)
                 TextField {
                     id: userField
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 200
-                    Layout.preferredHeight: 30
+                    Layout.preferredWidth: 240
+                    Layout.preferredHeight: 36
                     text: root.selectedUser
+                    readOnly: root.busy
+                    hoverEnabled: true
                     horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     color: "#FFFFFF"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 16
+                    selectionColor: "#55FFFFFF"
+                    selectedTextColor: "#FFFFFF"
+                    font.family: root.uiFont
+                    font.pixelSize: 22
                     font.weight: Font.DemiBold
-                    onTextChanged: root.selectedUser = text
+                    font.letterSpacing: -0.2
+                    KeyNavigation.tab: passField
+
+                    onTextEdited: {
+                        root.selectedUser = text;
+                        root.errorText = "";
+                    }
+                    onAccepted: {
+                        if (root.passwordless)
+                            root.submitLogin(passField.text);
+                        else
+                            passField.forceActiveFocus();
+                    }
+
                     background: Rectangle {
-                        radius: 15
-                        color: userField.activeFocus ? "#22FFFFFF" : "transparent"
-                        border.width: userField.activeFocus ? 1 : 0
-                        border.color: "#55FFFFFF"
+                        radius: height / 2
+                        color: userField.activeFocus ? "#24FFFFFF" : (userField.hovered ? "#14FFFFFF" : "transparent")
+                        Behavior on color { ColorAnimation { duration: 160 } }
                     }
                 }
 
-                // Frosted pill password bar
+                // Frosted password pill
                 Rectangle {
+                    id: passPill
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 256
-                    Layout.preferredHeight: 38
-                    radius: 19
-                    color: "#2EFFFFFF"
+                    Layout.preferredWidth: 280
+                    Layout.preferredHeight: 44
+                    radius: height / 2
+
+                    readonly property bool hasError: root.errorText.length > 0
+
+                    color: hasError ? "#40FF5C7C" : (passField.activeFocus ? "#3AFFFFFF" : "#2EFFFFFF")
                     border.width: 1
-                    border.color: passField.activeFocus ? "#77FFFFFF" : "#38FFFFFF"
+                    border.color: hasError ? "#CCFF6B81" : (passField.activeFocus ? "#88FFFFFF" : "#40FFFFFF")
+
+                    Behavior on color { ColorAnimation { duration: 180 } }
+                    Behavior on border.color { ColorAnimation { duration: 180 } }
+
+                    // Focus ring
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        radius: parent.radius + 4
+                        color: "transparent"
+                        border.width: 3
+                        border.color: passPill.hasError ? "#55FF5C7C" : "#2EFFFFFF"
+                        opacity: passField.activeFocus ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 5
-                        spacing: 4
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 6
+                        spacing: 6
 
                         TextField {
                             id: passField
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 0
                             echoMode: TextInput.Password
-                            placeholderText: "Enter Password"
-                            placeholderTextColor: "#B0CBD5E1"
+                            readOnly: root.busy
+                            focus: win.isPrimary
+                            placeholderText: root.passwordless ? "Press Enter to continue" : "Enter Password"
+                            placeholderTextColor: "#B3FFFFFF"
                             color: "#FFFFFF"
-                            font.family: "Noto Sans"
-                            font.pixelSize: 13
-                            focus: true
+                            selectionColor: "#55FFFFFF"
+                            selectedTextColor: "#FFFFFF"
+                            verticalAlignment: Text.AlignVCenter
+                            font.family: root.uiFont
+                            font.pixelSize: 15
+                            font.letterSpacing: 0.2
                             background: Item {}
-                            Keys.onReturnPressed: root.submitLogin(passField.text)
-                            Keys.onEnterPressed: root.submitLogin(passField.text)
+                            KeyNavigation.backtab: userField
+
+                            onTextEdited: root.errorText = ""
+                            onAccepted: root.submitLogin(passField.text)
                         }
 
+                        // Submit arrow. Shows once there is something to submit, or always for the passwordless account.
                         Rectangle {
-                            width: 28
-                            height: 28
-                            radius: 14
-                            color: submitMouse.containsMouse ? "#FFFFFFFF" : "#CCFFFFFF"
+                            id: submitBtn
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 16
 
-                            Text {
+                            readonly property bool armed: passField.text.length > 0 || root.passwordless
+
+                            color: submitMouse.containsMouse ? "#FFFFFFFF" : "#F0FFFFFF"
+                            opacity: (armed || root.busy) ? 1 : 0
+                            scale: submitMouse.pressed ? 0.86 : ((armed || root.busy) ? 1 : 0.6)
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on scale { SpringAnimation { spring: 5; damping: 0.55; epsilon: 0.001 } }
+
+                            Canvas {
+                                id: arrowIcon
                                 anchors.centerIn: parent
-                                text: root.authenticating ? "…" : "→"
-                                color: "#0B0E14"
-                                font.pixelSize: 14
-                                font.bold: true
+                                width: 14
+                                height: 14
+                                opacity: root.busy ? 0 : 1
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                onPaint: {
+                                    const ctx = getContext("2d");
+                                    ctx.clearRect(0, 0, width, height);
+                                    ctx.lineWidth = 2;
+                                    ctx.lineCap = "round";
+                                    ctx.lineJoin = "round";
+                                    ctx.strokeStyle = "#0B0E14";
+                                    ctx.beginPath();
+                                    ctx.moveTo(2, 7);
+                                    ctx.lineTo(12, 7);
+                                    ctx.moveTo(8, 3);
+                                    ctx.lineTo(12, 7);
+                                    ctx.lineTo(8, 11);
+                                    ctx.stroke();
+                                }
+                            }
+
+                            Canvas {
+                                id: spinner
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                opacity: root.busy ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                onPaint: {
+                                    const ctx = getContext("2d");
+                                    ctx.clearRect(0, 0, width, height);
+                                    ctx.lineWidth = 2;
+                                    ctx.lineCap = "round";
+                                    ctx.strokeStyle = "#0B0E14";
+                                    ctx.beginPath();
+                                    ctx.arc(8, 8, 6, 0, Math.PI * 1.5);
+                                    ctx.stroke();
+                                }
+                                RotationAnimator on rotation {
+                                    from: 0
+                                    to: 360
+                                    duration: 800
+                                    loops: Animation.Infinite
+                                    running: root.busy
+                                }
                             }
 
                             MouseArea {
                                 id: submitMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                enabled: submitBtn.armed && !root.busy
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.submitLogin(passField.text)
                             }
@@ -309,23 +501,83 @@ ShellRoot {
                     }
                 }
 
-                // Subtle hint / error text
-                Text {
+                // Feedback line: hint and error crossfade in a fixed slot so nothing jumps
+                Item {
                     Layout.alignment: Qt.AlignHCenter
-                    text: root.errorText.length > 0 ? root.errorText : "Press Enter to unlock  ·  Arcade Crystal"
-                    color: root.errorText.length > 0 ? "#FF5C7C" : "#B0E2E8F0"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 12
+                    Layout.preferredWidth: 280
+                    Layout.preferredHeight: 28
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Press Enter to unlock  ·  Arcade Crystal"
+                        color: "#B3FFFFFF"
+                        font.family: root.uiFont
+                        font.pixelSize: 12
+                        font.letterSpacing: 0.2
+                        opacity: passPill.hasError ? 0 : 1
+                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                    }
+
+                    Rectangle {
+                        id: errorPill
+                        anchors.centerIn: parent
+                        width: errorRow.implicitWidth + 24
+                        height: 26
+                        radius: 13
+                        color: "#66000000"
+                        border.width: 1
+                        border.color: "#33FF6B81"
+                        opacity: passPill.hasError ? 1 : 0
+
+                        property real dy: passPill.hasError ? 0 : -6
+                        transform: Translate { y: errorPill.dy }
+                        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on dy { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                        Row {
+                            id: errorRow
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: "#FF5C7C"
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "!"
+                                    color: "#1A0508"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.lastError
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                font.letterSpacing: 0.2
+                            }
+                        }
+                    }
                 }
             }
 
-            // Minimal bottom-right power controls
+            // Power controls
             Row {
+                visible: win.isPrimary
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 28
-                anchors.right: parent.right
-                anchors.rightMargin: 32
-                spacing: 10
+                anchors.bottomMargin: 36
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
+                opacity: win.clusterP * (1 - win.launchP)
 
                 Repeater {
                     model: [
@@ -334,22 +586,28 @@ ShellRoot {
                     ]
 
                     delegate: Rectangle {
+                        id: powerBtn
                         required property var modelData
-                        width: btnLabel.implicitWidth + 24
-                        height: 30
-                        radius: 15
-                        color: btnMouse.containsMouse ? "#30FFFFFF" : "#1AFFFFFF"
+                        width: btnLabel.implicitWidth + 28
+                        height: 32
+                        radius: 16
+                        color: btnMouse.pressed ? "#40FFFFFF" : (btnMouse.containsMouse ? "#30FFFFFF" : "#1AFFFFFF")
                         border.width: 1
-                        border.color: "#28FFFFFF"
+                        border.color: "#2EFFFFFF"
+                        scale: btnMouse.pressed ? 0.95 : 1
+
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on scale { SpringAnimation { spring: 5; damping: 0.55; epsilon: 0.001 } }
 
                         Text {
                             id: btnLabel
                             anchors.centerIn: parent
-                            text: modelData.label
+                            text: powerBtn.modelData.label
                             color: "#F1F5F9"
-                            font.family: "Noto Sans"
-                            font.pixelSize: 12
+                            font.family: root.uiFont
+                            font.pixelSize: 13
                             font.weight: Font.Medium
+                            font.letterSpacing: 0.2
                         }
 
                         MouseArea {
@@ -358,25 +616,11 @@ ShellRoot {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                powerProc.command = modelData.cmd;
+                                powerProc.command = powerBtn.modelData.cmd;
                                 powerProc.running = true;
                             }
                         }
                     }
-                }
-            }
-
-            SequentialAnimation {
-                id: launchFade
-                NumberAnimation {
-                    target: win
-                    property: "opacity"
-                    to: 0
-                    duration: 220
-                    easing.type: Easing.OutCubic
-                }
-                ScriptAction {
-                    script: Greetd.launch(["arcade-session"])
                 }
             }
         }
