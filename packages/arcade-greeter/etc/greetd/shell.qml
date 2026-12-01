@@ -372,7 +372,7 @@ ShellRoot {
                     easing.type: Easing.OutCubic
                 }
                 ScriptAction {
-                    script: Greetd.launch(["arcade-session"])
+                    script: Greetd.launch(["start-hyprland", "--", "--config", "/etc/xdg/hypr/hyprland.lua"])
                 }
             }
         }

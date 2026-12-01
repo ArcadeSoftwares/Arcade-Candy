@@ -7,4 +7,4 @@ export XDG_SESSION_DESKTOP=Hyprland
 export QT_QPA_PLATFORM=wayland
 export MOZ_ENABLE_WAYLAND=1
 
-exec Hyprland --config /etc/xdg/hypr/hyprland.conf
+exec /usr/bin/start-hyprland -- --config /etc/xdg/hypr/hyprland.lua

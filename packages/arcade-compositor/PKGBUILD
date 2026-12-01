@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Arcade Crystal Wayland compositor configuration and session (Hyprland)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
@@ -23,5 +23,5 @@ sha256sums=('SKIP' 'SKIP')
 package() {
     install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
-    install -Dm644 "${startdir}/etc/xdg/hypr/hyprland.conf" "${pkgdir}/etc/xdg/hypr/hyprland.conf"
+    install -Dm644 "${startdir}/etc/xdg/hypr/hyprland.lua" "${pkgdir}/etc/xdg/hypr/hyprland.lua"
 }

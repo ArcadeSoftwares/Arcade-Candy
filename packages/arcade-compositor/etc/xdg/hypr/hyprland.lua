@@ -1,0 +1,111 @@
+-- Arcade Crystal — Hyprland 0.57+ Lua Configuration
+
+hl.monitor({
+    output   = "",
+    mode     = "preferred",
+    position = "auto",
+    scale    = "auto",
+})
+
+-- Environment
+hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
+hl.env("XDG_SESSION_TYPE", "wayland")
+hl.env("XDG_SESSION_DESKTOP", "Hyprland")
+hl.env("QT_QPA_PLATFORM", "wayland")
+hl.env("MOZ_ENABLE_WAYLAND", "1")
+
+-- Startup
+hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    hl.exec_cmd("swaybg -i /usr/share/wallpapers/Arcade/contents/images/3840x2160.png -m fill")
+    hl.exec_cmd("foot")
+    hl.exec_cmd("bash -c 'if [ -d /run/archiso ]; then sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi'")
+end)
+
+-- Look & Feel (Liquid Glass)
+hl.config({
+    general = {
+        gaps_in     = 6,
+        gaps_out    = 10,
+        border_size = 1,
+        col = {
+            active_border   = "rgba(00e5ffaa)",
+            inactive_border = "rgba(ffffff24)",
+        },
+        layout = "dwindle",
+    },
+
+    decoration = {
+        rounding         = 14,
+        active_opacity   = 1.0,
+        inactive_opacity = 0.96,
+
+        blur = {
+            enabled           = true,
+            size              = 8,
+            passes            = 3,
+            vibrancy          = 0.20,
+            new_optimizations = true,
+        },
+
+        shadow = {
+            enabled      = true,
+            range        = 20,
+            render_power = 3,
+            color        = 0x66000000,
+        },
+    },
+
+    animations = {
+        enabled = true,
+    },
+
+    dwindle = {
+        preserve_split = true,
+    },
+
+    misc = {
+        force_default_wallpaper  = 0,
+        disable_hyprland_logo    = true,
+        disable_splash_rendering = true,
+    },
+
+    input = {
+        kb_layout    = "us",
+        follow_mouse = 1,
+        touchpad = {
+            natural_scroll = true,
+        },
+    },
+})
+
+-- Curves & Animations
+hl.curve("crystal", { type = "bezier", points = { {0.22, 1.0}, {0.36, 1.0} } })
+hl.animation({ leaf = "global",     enabled = true, speed = 4, bezier = "crystal" })
+hl.animation({ leaf = "windows",    enabled = true, speed = 4, bezier = "crystal", style = "slide" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 3, bezier = "crystal", style = "popin 85%" })
+hl.animation({ leaf = "fade",       enabled = true, speed = 4, bezier = "crystal" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4, bezier = "crystal", style = "slide" })
+
+-- Keybinds
+local mainMod = "SUPER"
+
+hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("foot"))
+hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares"))
+hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
+hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen({ mode = 0 }))
+hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.exit()'"))
+
+hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
+hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
+hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
+hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
+
+for i = 1, 5 do
+    hl.bind(mainMod .. " + " .. i,         hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
+end
+
+hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
