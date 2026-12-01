@@ -50,10 +50,10 @@ ShellRoot {
         id: powerProc
     }
 
-    // Let the exit animation play before greetd hands over to the session.
+    // Let the Material/Caelestia unlock animation play before greetd hands over to the session.
     Timer {
         id: launchTimer
-        interval: 460
+        interval: 560
         onTriggered: Greetd.launch(["arcade-session"])
     }
 
@@ -153,7 +153,7 @@ ShellRoot {
                 NumberAnimation { from: 0; to: 1; duration: 620; easing.type: Easing.OutCubic }
             }
             Behavior on launchP {
-                NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 520; easing.type: Easing.InOutCubic }
             }
 
             screen: modelData
@@ -226,35 +226,36 @@ ShellRoot {
                 }
             }
 
-            // Caelestia-style rotating lock badge morphing into the login UI
+            // Caelestia + Material 3 rotating lock badge on BOTH open (badgeP) and close/unlock (launchP)
             Item {
                 id: lockBadge
-                visible: win.isPrimary && (win.badgeP > 0.01)
+                readonly property real activeP: win.launchP > 0.01 ? Math.sin(win.launchP * Math.PI) : win.badgeP
+                visible: win.isPrimary && (activeP > 0.01)
                 anchors.centerIn: parent
                 width: 132
                 height: 132
-                opacity: win.badgeP
-                scale: 0.4 + 0.6 * win.badgeP
-                rotation: 180 + 180 * win.badgeP
+                opacity: activeP
+                scale: 0.45 + 0.55 * activeP
+                rotation: win.launchP > 0.01 ? (360 + 180 * win.launchP) : (180 + 180 * win.badgeP)
 
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: "#000000"
-                    shadowOpacity: 0.35
+                    shadowOpacity: 0.32
                     shadowBlur: 0.9
                     shadowVerticalOffset: 8
                 }
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 34
-                    color: "#EEF2F6FC"
-                    border.width: 1
-                    border.color: "#FFFFFFFF"
+                    radius: 36
+                    color: "#F2E9EFF8"
+                    border.width: 1.5
+                    border.color: "#CCA8C7FA"
                 }
 
-                // Padlock icon (arch + body + play/keyhole triangle)
+                // Padlock icon (arch + body + Material play/keyhole triangle)
                 Item {
                     anchors.centerIn: parent
                     width: 64
@@ -269,7 +270,7 @@ ShellRoot {
                         radius: 14
                         color: "transparent"
                         border.width: 6
-                        border.color: "#2C333F"
+                        border.color: "#1F2937"
                     }
 
                     // Lock body
@@ -278,10 +279,10 @@ ShellRoot {
                         y: 22
                         width: 44
                         height: 34
-                        radius: 10
-                        color: "#2C333F"
+                        radius: 11
+                        color: "#1F2937"
 
-                        // Inner white triangle/play accent (matching Caelestia badge)
+                        // Inner Material accent triangle
                         Canvas {
                             anchors.centerIn: parent
                             width: 16
@@ -289,7 +290,7 @@ ShellRoot {
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "#F2F6FC";
+                                ctx.fillStyle = "#E9EFF8";
                                 ctx.beginPath();
                                 ctx.moveTo(4, 2);
                                 ctx.lineTo(14, 8);
@@ -492,9 +493,10 @@ ShellRoot {
                             focus: win.isPrimary
                             placeholderText: root.passwordless ? "Press Enter to continue" : "Enter Password"
                             placeholderTextColor: "#B3FFFFFF"
-                            color: "#FFFFFF"
-                            selectionColor: "#55FFFFFF"
-                            selectedTextColor: "#FFFFFF"
+                            color: "transparent"
+                            cursorVisible: text.length === 0
+                            selectionColor: "#55A8C7FA"
+                            selectedTextColor: "transparent"
                             verticalAlignment: Text.AlignVCenter
                             font.family: root.uiFont
                             font.pixelSize: 15
@@ -504,9 +506,43 @@ ShellRoot {
 
                             onTextEdited: root.errorText = ""
                             onAccepted: root.submitLogin(passField.text)
+
+                            // Material 3 Expressive geometric password shapes
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                spacing: 7
+                                visible: passField.text.length > 0
+
+                                Repeater {
+                                    model: Math.min(passField.text.length, 16)
+
+                                    delegate: Item {
+                                        required property int index
+                                        width: 11
+                                        height: 11
+                                        scale: 0
+
+                                        NumberAnimation on scale {
+                                            from: 0; to: 1; duration: 180
+                                            easing.type: Easing.OutBack; easing.overshoot: 1.5
+                                            running: true
+                                        }
+
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: (index % 4 === 2) ? 9 : 10
+                                            height: (index % 4 === 2) ? 9 : 10
+                                            radius: (index % 4 === 0) ? 5 : (index % 4 === 1 ? 3 : 2)
+                                            rotation: (index % 4 === 2) ? 45 : 0
+                                            color: (index % 2 === 0) ? "#F8FAFC" : "#A8C7FA"
+                                        }
+                                    }
+                                }
+                            }
                         }
 
-                        // Submit arrow. Shows once there is something to submit, or always for the passwordless account.
+                        // Material 3 tonal submit button
                         Rectangle {
                             id: submitBtn
                             Layout.preferredWidth: 32
@@ -516,7 +552,7 @@ ShellRoot {
 
                             readonly property bool armed: passField.text.length > 0 || root.passwordless
 
-                            color: submitMouse.containsMouse ? "#FFFFFFFF" : "#F0FFFFFF"
+                            color: submitMouse.containsMouse ? "#C2DCFF" : "#A8C7FA"
                             opacity: (armed || root.busy) ? 1 : 0
                             scale: submitMouse.pressed ? 0.86 : ((armed || root.busy) ? 1 : 0.6)
 
