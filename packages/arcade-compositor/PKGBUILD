@@ -1,0 +1,27 @@
+# Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
+pkgname=arcade-compositor
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Arcade Crystal Wayland compositor configuration and session (Hyprland)"
+arch=('any')
+url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
+license=('GPL-3.0-or-later')
+depends=(
+    'hyprland'
+    'xdg-desktop-portal-hyprland'
+    'foot'
+    'swaybg'
+    'qt6-wayland'
+    'polkit'
+)
+source=(
+    'arcade.desktop'
+    'arcade-session'
+)
+sha256sums=('SKIP' 'SKIP')
+
+package() {
+    install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
+    install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
+    install -Dm644 "${startdir}/etc/xdg/hypr/hyprland.conf" "${pkgdir}/etc/xdg/hypr/hyprland.conf"
+}

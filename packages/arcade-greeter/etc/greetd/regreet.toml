@@ -1,0 +1,13 @@
+[background]
+path = "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+fit = "Cover"
+
+[GTK]
+application_prefer_dark_theme = true
+cursor_theme_name = "Adwaita"
+font_name = "Noto Sans 11"
+icon_theme_name = "Arcade-icons"
+
+[commands]
+reboot = ["systemctl", "reboot"]
+poweroff = ["systemctl", "poweroff"]

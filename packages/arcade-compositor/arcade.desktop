@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Arcade Crystal
+Comment=Arcade OS Wayland Desktop Environment
+Exec=arcade-session
+Type=Application
+DesktopNames=Hyprland

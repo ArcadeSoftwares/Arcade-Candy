@@ -1,0 +1,27 @@
+# Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
+pkgname=arcade-greeter
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Arcade Crystal graphical login greeter configuration (greetd + regreet)"
+arch=('any')
+url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
+license=('GPL-3.0-or-later')
+depends=(
+    'greetd'
+    'greetd-regreet'
+    'cage'
+    'noto-fonts'
+)
+backup=(
+    'etc/greetd/config.toml'
+    'etc/greetd/regreet.toml'
+    'etc/greetd/regreet.css'
+)
+source=()
+sha256sums=()
+
+package() {
+    install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/greetd/config.toml"
+    install -Dm644 "${startdir}/etc/greetd/regreet.toml" "${pkgdir}/etc/greetd/regreet.toml"
+    install -Dm644 "${startdir}/etc/greetd/regreet.css" "${pkgdir}/etc/greetd/regreet.css"
+}

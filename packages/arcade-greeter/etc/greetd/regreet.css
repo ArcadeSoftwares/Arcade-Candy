@@ -1,0 +1,41 @@
+/* Arcade Crystal — Liquid Glass Greeter Theme */
+
+window {
+    background-color: rgba(10, 12, 18, 0.55);
+    color: #F5F7FA;
+}
+
+frame,
+box.frame,
+.card {
+    background-color: rgba(16, 18, 26, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 20px;
+}
+
+entry,
+combobox button {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #F5F7FA;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 8px 12px;
+}
+
+entry:focus,
+combobox button:focus {
+    border-color: #00E5FF;
+}
+
+button.suggested-action {
+    background-color: #00E5FF;
+    color: #0A0C12;
+    font-weight: bold;
+    border-radius: 10px;
+    padding: 8px 18px;
+}
+
+button.suggested-action:hover {
+    background-color: #33ECFF;
+}
