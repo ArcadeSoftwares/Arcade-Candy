@@ -1,28 +1,26 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-greeter
 pkgver=0.1.0
-pkgrel=3
-pkgdesc="Arcade Crystal graphical login greeter configuration (greetd + regreet)"
+pkgrel=4
+pkgdesc="Arcade Crystal Apple-style Liquid Glass login greeter (greetd + Quickshell)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
 license=('GPL-3.0-or-later')
 depends=(
     'greetd'
-    'greetd-regreet'
+    'quickshell'
     'cage'
     'noto-fonts'
 )
 backup=(
     'etc/arcade-crystal/greetd/config.toml'
-    'etc/arcade-crystal/greetd/regreet.toml'
-    'etc/arcade-crystal/greetd/regreet.css'
+    'etc/arcade-crystal/greetd/shell.qml'
 )
 source=('arcade-crystal.conf')
 sha256sums=('SKIP')
 
 package() {
     install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/arcade-crystal/greetd/config.toml"
-    install -Dm644 "${startdir}/etc/greetd/regreet.toml" "${pkgdir}/etc/arcade-crystal/greetd/regreet.toml"
-    install -Dm644 "${startdir}/etc/greetd/regreet.css" "${pkgdir}/etc/arcade-crystal/greetd/regreet.css"
+    install -Dm644 "${startdir}/etc/greetd/shell.qml" "${pkgdir}/etc/arcade-crystal/greetd/shell.qml"
     install -Dm644 "${srcdir}/arcade-crystal.conf" "${pkgdir}/usr/lib/systemd/system/greetd.service.d/arcade-crystal.conf"
 }

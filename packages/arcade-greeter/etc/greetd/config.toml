@@ -2,5 +2,5 @@
 vt = 1
 
 [default_session]
-command = "cage -s -- regreet -c /etc/arcade-crystal/greetd/regreet.toml -s /etc/arcade-crystal/greetd/regreet.css"
+command = "cage -s -- quickshell -p /etc/arcade-crystal/greetd/shell.qml"
 user = "greeter"
