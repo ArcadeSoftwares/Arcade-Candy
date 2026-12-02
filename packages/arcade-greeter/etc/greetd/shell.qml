@@ -1028,61 +1028,133 @@ ShellRoot {
                 }
             }
 
-            // Bottom macOS-style Action Row on Password Screen
-            Row {
-                visible: win.isPrimary && opacity > 0.01
-                opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
-                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.94
+            // Bottom-edge attached Action Dock on Password Screen (grows seamlessly from the bottom border with S-curve fillets)
+            Item {
+                id: bottomActionDock
+                visible: win.isPrimary && height > 1
+                z: 29
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: Math.max(28, win.height * 0.045)
+                anchors.bottomMargin: 8
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 32
-                z: 15
+                width: bottomDockRow.implicitWidth + 24
+                height: (root.unlockOpen && !root.sessionPickerOpen) ? 56 : 0
+                opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
 
-                transform: Translate {
-                    x: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : win.width * 0.18
-                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 22
-                    Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
-                    Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+                // Smooth S-curve fillets where the dock meets the bottom page border
+                CornerFillet {
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.left
+                    filletSize: 14
+                    rotation: 180
+                    opacity: bottomActionDock.height > 10 ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                }
+                CornerFillet {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.right
+                    filletSize: 14
+                    rotation: 270
+                    opacity: bottomActionDock.height > 10 ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
                 }
 
-                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+                Item {
+                    anchors.fill: parent
+                    clip: true
 
-                MacActionBtn {
-                    label: "Shut Down"
-                    svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
-                    onClicked: {
-                        powerProc.command = ["systemctl", "poweroff"];
-                        powerProc.running = true;
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: -22
+                        radius: 22
+                        antialiasing: true
+                        color: root.themeSurface
                     }
-                }
 
-                MacActionBtn {
-                    label: "Restart"
-                    svgPath: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10"
-                    onClicked: {
-                        powerProc.command = ["systemctl", "reboot"];
-                        powerProc.running = true;
-                    }
-                }
+                    Row {
+                        id: bottomDockRow
+                        anchors.centerIn: parent
+                        spacing: 8
 
-                MacActionBtn {
-                    label: "Switch Session"
-                    svgPath: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87"
-                    onClicked: {
-                        root.newSessionMode = false;
-                        root.sessionPickerOpen = true;
-                    }
-                }
+                        Repeater {
+                            model: [
+                                { key: "power", label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", accent: true },
+                                { key: "restart", label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", accent: false },
+                                { key: "switch", label: "Switch Session", svg: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87", accent: false },
+                                { key: "cancel", label: "Cancel", svg: "M18 6 L6 18 M6 6 L18 18", accent: false }
+                            ]
+                            delegate: Rectangle {
+                                id: dockActionItem
+                                required property var modelData
+                                width: dockItemRow.implicitWidth + 24
+                                height: 38
+                                radius: 13
+                                antialiasing: true
+                                color: {
+                                    if (root.isDarkTheme)
+                                        return dockMouse.containsMouse ? (dockActionItem.modelData.accent ? "#3D2026" : "#252A36") : "#161922";
+                                    return dockMouse.containsMouse ? (dockActionItem.modelData.accent ? "#FEE2E2" : "#E8ECF2") : "#F4F5F7";
+                                }
 
-                MacActionBtn {
-                    label: "Cancel"
-                    svgPath: "M18 6 L6 18 M6 6 L18 18"
-                    onClicked: {
-                        passField.text = "";
-                        root.errorText = "";
-                        root.unlockOpen = false;
+                                Row {
+                                    id: dockItemRow
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    VectorIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        iconSize: 16
+                                        strokeColor: {
+                                            if (dockActionItem.modelData.accent && dockMouse.containsMouse)
+                                                return root.isDarkTheme ? "#FF7B8B" : "#DC2626";
+                                            return root.themeText;
+                                        }
+                                        svgPath: dockActionItem.modelData.svg
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: dockActionItem.modelData.label
+                                        color: {
+                                            if (dockActionItem.modelData.accent && dockMouse.containsMouse)
+                                                return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
+                                            return root.themeText;
+                                        }
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: dockMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (dockActionItem.modelData.key === "power") {
+                                            powerProc.command = ["systemctl", "poweroff"];
+                                            powerProc.running = true;
+                                        } else if (dockActionItem.modelData.key === "restart") {
+                                            powerProc.command = ["systemctl", "reboot"];
+                                            powerProc.running = true;
+                                        } else if (dockActionItem.modelData.key === "switch") {
+                                            root.newSessionMode = false;
+                                            root.sessionPickerOpen = true;
+                                        } else if (dockActionItem.modelData.key === "cancel") {
+                                            passField.text = "";
+                                            root.errorText = "";
+                                            root.unlockOpen = false;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
