@@ -122,21 +122,54 @@ ShellRoot {
     Process {
         id: sessionsProc
         running: true
-        command: ["sh", "-c", "for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do [ -f \"$f\" ] || continue; name=$(grep -m1 \"^Name=\" \"$f\" | cut -d= -f2-); exec_cmd=$(grep -m1 \"^Exec=\" \"$f\" | cut -d= -f2-); [ -n \"$name\" ] && [ -n \"$exec_cmd\" ] && printf \"%s\\t%s\\n\" \"$name\" \"$exec_cmd\"; done"]
+        command: [
+            "sh", "-c",
+            "for f in /usr/share/wayland-sessions/*.desktop /usr/local/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop /usr/local/share/xsessions/*.desktop; do " +
+            "  [ -f \"$f\" ] || continue; " +
+            "  grep -qi '^Hidden=true' \"$f\" && continue; " +
+            "  grep -qi '^NoDisplay=true' \"$f\" && continue; " +
+            "  name=$(grep -m1 '^Name=' \"$f\" | cut -d= -f2-); " +
+            "  exec_cmd=$(grep -m1 '^Exec=' \"$f\" | cut -d= -f2-); " +
+            "  try_exec=$(grep -m1 '^TryExec=' \"$f\" | cut -d= -f2-); " +
+            "  [ -n \"$name\" ] && [ -n \"$exec_cmd\" ] || continue; " +
+            "  if [ -n \"$try_exec\" ]; then command -v \"$try_exec\" >/dev/null 2>&1 || [ -x \"$try_exec\" ] || continue; fi; " +
+            "  bin=$(printf '%s' \"$exec_cmd\" | awk '{print $1}'); " +
+            "  command -v \"$bin\" >/dev/null 2>&1 || [ -x \"$bin\" ] || continue; " +
+            "  printf '%s\\t%s\\n' \"$name\" \"$exec_cmd\"; " +
+            "done"
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const lines = text.trim().split("\n");
                 const list = [];
+                const seen = {};
                 for (const line of lines) {
                     const parts = line.split("\t");
-                    if (parts.length >= 2 && parts[0].length > 0 && parts[1].length > 0) {
+                    if (parts.length >= 2 && parts[0].length > 0 && parts[1].length > 0 && !seen[parts[0]]) {
+                        seen[parts[0]] = true;
                         list.push({ name: parts[0], exec: parts[1] });
                     }
                 }
+                // Keep Arcade Crystal first when available
+                list.sort((a, b) => {
+                    if (a.name === "Arcade Crystal") return -1;
+                    if (b.name === "Arcade Crystal") return 1;
+                    return a.name.localeCompare(b.name);
+                });
                 if (list.length > 0) {
                     root.availableSessions = list;
-                    root.selectedSessionName = list[0].name;
-                    root.selectedSessionExec = list[0].exec;
+                    let stillValid = false;
+                    for (let i = 0; i < list.length; i++) {
+                        if (list[i].name === root.selectedSessionName) {
+                            root.selectedSessionExec = list[i].exec;
+                            stillValid = true;
+                            break;
+                        }
+                    }
+                    if (!stillValid) {
+                        root.selectedSessionName = list[0].name;
+                        root.selectedSessionExec = list[0].exec;
+                    }
                 }
             }
         }
@@ -465,6 +498,8 @@ ShellRoot {
                         keyCatcher.forceActiveFocus();
                 }
                 function onSessionPickerOpenChanged() {
+                    if (root.sessionPickerOpen && !sessionsProc.running)
+                        sessionsProc.running = true;
                     if (!root.sessionPickerOpen && root.unlockOpen && win.isPrimary)
                         passField.forceActiveFocus();
                 }
@@ -1390,6 +1425,7 @@ ShellRoot {
                         }
 
                         Rectangle {
+                            id: sessionBar
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: sessRow.implicitWidth + 12
                             height: 46
@@ -1399,30 +1435,70 @@ ShellRoot {
                             border.color: root.themePillBorder
                             antialiasing: true
 
+                            property real activePillX: 0
+                            property real activePillW: 0
+
+                            function syncActivePill() {
+                                for (let i = 0; i < sessRepeater.count; i++) {
+                                    const item = sessRepeater.itemAt(i);
+                                    if (item && item.objectName === root.selectedSessionName) {
+                                        activePillX = item.x + 6;
+                                        activePillW = item.width;
+                                        return;
+                                    }
+                                }
+                            }
+
+                            // Smoothly sliding active selection pill
+                            Rectangle {
+                                id: activeSessionPill
+                                visible: sessionBar.activePillW > 0
+                                x: sessionBar.activePillX
+                                y: 6
+                                width: sessionBar.activePillW
+                                height: 34
+                                radius: 17
+                                antialiasing: true
+                                color: root.isDarkTheme ? "#232938" : "#EEF2F7"
+
+                                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            }
+
                             Row {
                                 id: sessRow
                                 anchors.centerIn: parent
                                 spacing: 6
 
                                 Repeater {
+                                    id: sessRepeater
                                     model: root.availableSessions
+                                    onItemAdded: sessionBar.syncActivePill()
+                                    onItemRemoved: sessionBar.syncActivePill()
+
                                     delegate: Rectangle {
                                         id: sessItem
                                         required property var modelData
+                                        objectName: modelData.name
                                         readonly property bool active: root.selectedSessionName === modelData.name
                                         width: sessContentRow.implicitWidth + 24
                                         height: 34
                                         radius: 17
                                         antialiasing: true
-                                        color: {
-                                            if (sessItem.active)
-                                                return root.isDarkTheme ? "#232938" : "#EEF2F7";
-                                            if (sessMouse.containsMouse)
-                                                return root.isDarkTheme ? "#1B202C" : "#F5F7FA";
-                                            return "transparent";
+                                        color: (!sessItem.active && sessMouse.containsMouse)
+                                            ? (root.isDarkTheme ? "#1B202C" : "#F5F7FA")
+                                            : "transparent"
+
+                                        onActiveChanged: {
+                                            if (active)
+                                                sessionBar.syncActivePill();
+                                        }
+                                        Component.onCompleted: {
+                                            if (active)
+                                                sessionBar.syncActivePill();
                                         }
 
-                                        Behavior on color { ColorAnimation { duration: 140 } }
+                                        Behavior on color { ColorAnimation { duration: 160 } }
 
                                         Row {
                                             id: sessContentRow
@@ -1430,12 +1506,15 @@ ShellRoot {
                                             spacing: 7
 
                                             Rectangle {
-                                                visible: sessItem.active
-                                                width: 7
+                                                width: sessItem.active ? 7 : 0
                                                 height: 7
                                                 radius: 3.5
+                                                opacity: sessItem.active ? 1 : 0
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 color: "#00B8D4"
+
+                                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                                             }
 
                                             Text {
@@ -1445,6 +1524,8 @@ ShellRoot {
                                                 font.family: root.uiFont
                                                 font.pixelSize: 12
                                                 font.weight: sessItem.active ? Font.DemiBold : Font.Medium
+
+                                                Behavior on color { ColorAnimation { duration: 180 } }
                                             }
                                         }
 
@@ -1456,6 +1537,7 @@ ShellRoot {
                                             onClicked: {
                                                 root.selectedSessionName = sessItem.modelData.name;
                                                 root.selectedSessionExec = sessItem.modelData.exec;
+                                                sessionBar.syncActivePill();
                                             }
                                         }
                                     }
