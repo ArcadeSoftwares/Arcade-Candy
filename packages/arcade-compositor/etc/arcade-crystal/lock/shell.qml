@@ -183,11 +183,11 @@ ShellRoot {
         }
     }
 
-    // Solid white concave quarter-circle fillet for smooth curved inner corners
+    // Solid black concave quarter-circle fillet for smooth curved inner corners
     component CornerFillet: Item {
         id: filletRoot
         property real filletSize: 16
-        property color filletColor: "#FFFFFF"
+        property color filletColor: "#0B0D12"
         width: filletSize
         height: filletSize
 
@@ -489,7 +489,7 @@ ShellRoot {
                             height: parent.height + 18
                             radius: 18
                             antialiasing: true
-                            color: "#FFFFFF"
+                            color: "#0B0D12"
                         }
 
                         CornerFillet {
@@ -514,7 +514,7 @@ ShellRoot {
                             VectorIcon {
                                 visible: root.btPowered
                                 iconSize: 15
-                                strokeColor: "#1B212A"
+                                strokeColor: "#F5F7FA"
                                 anchors.verticalCenter: parent.verticalCenter
                                 svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                             }
@@ -525,7 +525,7 @@ ShellRoot {
 
                                 VectorIcon {
                                     iconSize: 15
-                                    strokeColor: root.wifiConnected ? "#1B212A" : "#7A8494"
+                                    strokeColor: root.wifiConnected ? "#F5F7FA" : "#8B95A5"
                                     anchors.verticalCenter: parent.verticalCenter
                                     svgPath: root.wifiConnected
                                         ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
@@ -535,7 +535,7 @@ ShellRoot {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.wifiConnected ? "Wi-Fi" : (root.ethConnected ? "Wired" : "Offline")
-                                    color: root.wifiConnected ? "#1B212A" : "#64748B"
+                                    color: root.wifiConnected ? "#F5F7FA" : "#9CA3AF"
                                     font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
@@ -545,7 +545,7 @@ ShellRoot {
                             VectorIcon {
                                 visible: root.hasAudioSink
                                 iconSize: 15
-                                strokeColor: "#1B212A"
+                                strokeColor: "#F5F7FA"
                                 anchors.verticalCenter: parent.verticalCenter
                                 svgPath: root.sinkMuted
                                     ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
@@ -560,7 +560,7 @@ ShellRoot {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.batteryPercent + "%"
-                                    color: "#1B212A"
+                                    color: "#F5F7FA"
                                     font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
@@ -573,16 +573,16 @@ ShellRoot {
                                         x: 0; y: 1; width: 20; height: 11; radius: 3
                                         color: "transparent"
                                         border.width: 1.4
-                                        border.color: "#1B212A"
+                                        border.color: "#F5F7FA"
                                         Rectangle {
                                             x: 2; y: 2; height: 7; radius: 1.2
                                             width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
-                                            color: root.batteryPercent <= 15 ? "#DC2626" : "#1B212A"
+                                            color: root.batteryPercent <= 15 ? "#EF4444" : "#F5F7FA"
                                         }
                                     }
                                     Rectangle {
                                         x: 21; y: 4; width: 2; height: 5; radius: 1
-                                        color: "#64748B"
+                                        color: "#9CA3AF"
                                     }
                                 }
                             }
@@ -591,7 +591,7 @@ ShellRoot {
                                 visible: root.unlockOpen
                                 width: 1
                                 height: 14
-                                color: "#24000000"
+                                color: "#38FFFFFF"
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
@@ -599,7 +599,7 @@ ShellRoot {
                                 visible: root.unlockOpen
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm")
-                                color: "#1B212A"
+                                color: "#F5F7FA"
                                 font.family: root.uiFont
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
@@ -1411,7 +1411,7 @@ ShellRoot {
                             }
                         }
                     }
-                    // Solid white outer page border frame with smooth curved inner corners
+                    // Solid black outer page border frame with smooth curved inner corners
                     Item {
                         visible: lockSurface.isPrimary
                         anchors.fill: parent
@@ -1422,7 +1422,7 @@ ShellRoot {
                             anchors.fill: parent
                             color: "transparent"
                             border.width: 8
-                            border.color: "#FFFFFF"
+                            border.color: "#0B0D12"
                         }
 
                         CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
