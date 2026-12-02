@@ -3,4 +3,4 @@ Name=Arcade Crystal
 Comment=Arcade OS Wayland Desktop Environment
 Exec=arcade-session
 Type=Application
-DesktopNames=labwc;wlroots
+DesktopNames=Arcade Crystal
