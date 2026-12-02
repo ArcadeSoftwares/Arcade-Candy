@@ -63,6 +63,16 @@ ShellRoot {
     property bool ethConnected: false
     property bool btPowered: false
     property bool capsLockOn: false
+    property bool isDarkTheme: false
+
+    // Theme tokens (all-dark when dark theme, all-light when light theme)
+    readonly property color themeSurface: isDarkTheme ? "#0B0D12" : "#FFFFFF"
+    readonly property color themePillBg: isDarkTheme ? "#14171F" : "#FFFFFF"
+    readonly property color themePillHover: isDarkTheme ? "#222733" : "#EEF1F5"
+    readonly property color themePillSubtle: isDarkTheme ? "#1B1F2A" : "#F4F5F7"
+    readonly property color themePillBorder: isDarkTheme ? "#28FFFFFF" : "#22000000"
+    readonly property color themeText: isDarkTheme ? "#F5F7FA" : "#1B212A"
+    readonly property color themeMutedText: isDarkTheme ? "#9CA3AF" : "#64748B"
 
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
@@ -134,16 +144,17 @@ ShellRoot {
 
     Process {
         id: statusProc
-        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; echo \"$wifi $has_wifi $eth $bt $caps\""]
+        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; dark=0; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi \"dark\"; then dark=1; fi; echo \"$wifi $has_wifi $eth $bt $caps $dark\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split(/\s+/);
-                if (parts.length >= 5) {
+                if (parts.length >= 6) {
                     root.wifiConnected = parts[0] === "1";
                     root.hasWifiHardware = parts[1] === "1";
                     root.ethConnected = parts[2] === "1";
                     root.btPowered = parts[3] === "1";
                     root.capsLockOn = parts[4] === "1";
+                    root.isDarkTheme = parts[5] === "1";
                 }
             }
         }
@@ -249,11 +260,11 @@ ShellRoot {
         }
     }
 
-    // Solid black concave quarter-circle fillet for smooth curved inner corners & edge S-curves
+    // Theme-aware concave quarter-circle fillet for smooth curved inner corners & edge S-curves
     component CornerFillet: Item {
         id: filletRoot
         property real filletSize: 16
-        property color filletColor: "#0B0D12"
+        property color filletColor: root.themeSurface
         width: filletSize
         height: filletSize
 
@@ -305,12 +316,12 @@ ShellRoot {
         }
     }
 
-    // Solid white clean pill surface (zero blur)
+    // Solid theme-aware pill surface (zero blur)
     component WhitePill: Rectangle {
-        color: "#FFFFFF"
+        color: root.themePillBg
         antialiasing: true
         border.width: 1
-        border.color: "#18000000"
+        border.color: root.themePillBorder
     }
 
     // Avatar badge: Arcade-OS logo for guest ("arcade"), crisp vector user silhouette for other accounts
@@ -376,12 +387,12 @@ ShellRoot {
             width: 44
             height: 44
             radius: 22
-            color: actionMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+            color: actionMouse.containsMouse ? root.themePillHover : root.themePillBg
 
             VectorIcon {
                 anchors.centerIn: parent
                 iconSize: 19
-                strokeColor: "#1B212A"
+                strokeColor: root.themeText
                 svgPath: actionBtnRoot.svgPath
             }
 
@@ -569,7 +580,7 @@ ShellRoot {
                     height: parent.height + 18
                     radius: 18
                     antialiasing: true
-                    color: "#0B0D12"
+                    color: root.themeSurface
                 }
 
                 CornerFillet {
@@ -594,7 +605,7 @@ ShellRoot {
                     VectorIcon {
                         visible: root.btPowered
                         iconSize: 15
-                        strokeColor: "#F5F7FA"
+                        strokeColor: root.themeText
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                     }
@@ -605,7 +616,7 @@ ShellRoot {
 
                         VectorIcon {
                             iconSize: 15
-                            strokeColor: root.wifiConnected ? "#F5F7FA" : "#8B95A5"
+                            strokeColor: root.wifiConnected ? root.themeText : root.themeMutedText
                             anchors.verticalCenter: parent.verticalCenter
                             svgPath: root.wifiConnected
                                 ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
@@ -615,7 +626,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.wifiConnected ? "Wi-Fi" : (root.ethConnected ? "Wired" : "Offline")
-                            color: root.wifiConnected ? "#F5F7FA" : "#9CA3AF"
+                            color: root.wifiConnected ? root.themeText : root.themeMutedText
                             font.family: root.uiFont
                             font.pixelSize: 11
                             font.weight: Font.Medium
@@ -625,7 +636,7 @@ ShellRoot {
                     VectorIcon {
                         visible: root.hasAudioSink
                         iconSize: 15
-                        strokeColor: "#F5F7FA"
+                        strokeColor: root.themeText
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: root.audioMuted
                             ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
@@ -640,7 +651,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.batteryPercent + "%"
-                            color: "#F5F7FA"
+                            color: root.themeText
                             font.family: root.uiFont
                             font.pixelSize: 11
                             font.weight: Font.Medium
@@ -653,16 +664,16 @@ ShellRoot {
                                 x: 0; y: 1; width: 20; height: 11; radius: 3
                                 color: "transparent"
                                 border.width: 1.4
-                                border.color: "#F5F7FA"
+                                border.color: root.themeText
                                 Rectangle {
                                     x: 2; y: 2; height: 7; radius: 1.2
                                     width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
-                                    color: root.batteryPercent <= 15 ? "#EF4444" : "#F5F7FA"
+                                    color: root.batteryPercent <= 15 ? "#EF4444" : root.themeText
                                 }
                             }
                             Rectangle {
                                 x: 21; y: 4; width: 2; height: 5; radius: 1
-                                color: "#9CA3AF"
+                                color: root.themeMutedText
                             }
                         }
                     }
@@ -671,7 +682,7 @@ ShellRoot {
                         visible: root.unlockOpen
                         width: 1
                         height: 14
-                        color: "#38FFFFFF"
+                        color: root.themePillBorder
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -679,7 +690,7 @@ ShellRoot {
                         visible: root.unlockOpen
                         anchors.verticalCenter: parent.verticalCenter
                         text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm")
-                        color: "#F5F7FA"
+                        color: root.themeText
                         font.family: root.uiFont
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
@@ -814,9 +825,9 @@ ShellRoot {
                         id: passPillBox
                         anchors.fill: parent
                         radius: 23
-                        color: root.errorText.length > 0 ? "#FEF2F2" : "#FFFFFF"
+                        color: root.errorText.length > 0 ? (root.isDarkTheme ? "#3B181E" : "#FEF2F2") : root.themePillBg
                         border.width: root.errorText.length > 0 ? 1.5 : 1
-                        border.color: root.errorText.length > 0 ? "#EF4444" : "#22000000"
+                        border.color: root.errorText.length > 0 ? "#EF4444" : root.themePillBorder
 
                         RowLayout {
                             anchors.fill: parent
@@ -832,10 +843,10 @@ ShellRoot {
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 readOnly: root.busy
                                 placeholderText: root.passwordless ? "Guest (optional)" : ""
-                                placeholderTextColor: "#64748B"
-                                color: root.showPassword ? "#1B212A" : "transparent"
+                                placeholderTextColor: root.themeMutedText
+                                color: root.showPassword ? root.themeText : "transparent"
                                 cursorVisible: root.showPassword || text.length === 0
-                                selectionColor: "#331B212A"
+                                selectionColor: root.isDarkTheme ? "#44FFFFFF" : "#331B212A"
                                 selectedTextColor: "transparent"
                                 font.family: root.uiFont
                                 font.pixelSize: 15
@@ -888,7 +899,7 @@ ShellRoot {
                                                     height: (shapeItem.index % 4 === 2) ? 7.5 : 8.5
                                                     radius: (shapeItem.index % 4 === 0) ? 4.25 : ((shapeItem.index % 4 === 1) ? 2 : 1.5)
                                                     rotation: (shapeItem.index % 4 === 2) ? 45 : 0
-                                                    color: "#1B212A"
+                                                    color: root.themeText
                                                     antialiasing: true
                                                 }
 
@@ -902,7 +913,7 @@ ShellRoot {
                                                     layer.samples: 4
                                                     ShapePath {
                                                         strokeColor: "transparent"
-                                                        fillColor: "#1B212A"
+                                                        fillColor: root.themeText
                                                         PathSvg { path: "M4.5 0.5 L9 8.5 L0 8.5 Z" }
                                                     }
                                                 }
@@ -919,7 +930,7 @@ ShellRoot {
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 18
-                                    strokeColor: "#334155"
+                                    strokeColor: root.themeMutedText
                                     svgPath: root.showPassword
                                         ? "M17.94 17.94 A10.07 10.07 0 0 1 12 20 C5 20 1 12 1 12 A18.45 18.45 0 0 1 6.06 6.06 M9.9 4.24 A9.12 9.12 0 0 1 12 4 C19 4 23 12 23 12 A18.5 18.5 0 0 1 20.84 15.19 M1 1 L23 23"
                                         : "M1 12 C4 6 8 4 12 4 C16 4 20 6 23 12 C20 18 16 20 12 20 C8 20 4 18 1 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9"
@@ -941,13 +952,13 @@ ShellRoot {
                         width: 46
                         height: 46
                         radius: 23
-                        color: submitMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+                        color: submitMouse.containsMouse ? root.themePillHover : root.themePillBg
 
                         VectorIcon {
                             anchors.centerIn: parent
                             visible: !root.busy
                             iconSize: 18
-                            strokeColor: "#1B212A"
+                            strokeColor: root.themeText
                             svgPath: "M9 18 L15 12 L9 6"
                         }
 
@@ -955,7 +966,7 @@ ShellRoot {
                             anchors.centerIn: parent
                             visible: root.busy
                             text: "…"
-                            color: "#1B212A"
+                            color: root.themeText
                             font.pixelSize: 16
                             font.weight: Font.DemiBold
                         }
@@ -1180,16 +1191,16 @@ ShellRoot {
                                     width: 80
                                     height: 80
                                     radius: 40
-                                    color: newSessMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+                                    color: newSessMouse.containsMouse ? root.themePillHover : root.themePillBg
                                     border.width: root.newSessionMode ? 2 : 1
-                                    border.color: root.newSessionMode ? "#1B212A" : "#22000000"
+                                    border.color: root.newSessionMode ? root.themeText : root.themePillBorder
                                     scale: newSessMouse.containsMouse ? 1.05 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                                     VectorIcon {
                                         anchors.centerIn: parent
                                         iconSize: 28
-                                        strokeColor: "#1B212A"
+                                        strokeColor: root.themeText
                                         svgPath: "M12 5 L12 19 M5 12 L19 12"
                                     }
                                 }
@@ -1241,8 +1252,8 @@ ShellRoot {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 placeholderText: "Enter username for new session"
-                                placeholderTextColor: "#64748B"
-                                color: "#1B212A"
+                                placeholderTextColor: root.themeMutedText
+                                color: root.themeText
                                 font.family: root.uiFont
                                 font.pixelSize: 13
                                 background: Item {}
@@ -1261,11 +1272,11 @@ ShellRoot {
                                 Layout.preferredWidth: 30
                                 Layout.preferredHeight: 30
                                 radius: 15
-                                color: newGoMouse.containsMouse ? "#DCE2EC" : "#EEF1F5"
+                                color: newGoMouse.containsMouse ? root.themePillHover : root.themePillSubtle
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 15
-                                    strokeColor: "#1B212A"
+                                    strokeColor: root.themeText
                                     svgPath: "M9 18 L15 12 L9 6"
                                 }
                                 MouseArea {
@@ -1308,15 +1319,15 @@ ShellRoot {
                                     width: sessLabel.implicitWidth + 28
                                     height: 34
                                     radius: 17
-                                    color: sessItem.active ? "#FFFFFF" : "#D8FFFFFF"
+                                    color: sessItem.active ? root.themePillBg : root.themePillSubtle
                                     border.width: sessItem.active ? 2 : 1
-                                    border.color: sessItem.active ? "#1B212A" : "#22000000"
+                                    border.color: sessItem.active ? root.themeText : root.themePillBorder
 
                                     Text {
                                         id: sessLabel
                                         anchors.centerIn: parent
                                         text: sessItem.modelData.name
-                                        color: "#1B212A"
+                                        color: root.themeText
                                         font.family: root.uiFont
                                         font.pixelSize: 12
                                         font.weight: sessItem.active ? Font.DemiBold : Font.Normal
@@ -1397,7 +1408,7 @@ ShellRoot {
                     width: 6 + 40 + 12 + idleUserName.implicitWidth + 20
                     height: 52
                     radius: 26
-                    color: userPillMouse.containsMouse ? "#F3F4F6" : "#FFFFFF"
+                    color: userPillMouse.containsMouse ? root.themePillHover : root.themePillBg
 
                     UserAvatar {
                         id: idleAvatar
@@ -1414,7 +1425,7 @@ ShellRoot {
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                        color: "#1B212A"
+                        color: root.themeText
                         font.family: root.uiFont
                         font.pixelSize: 16
                         font.weight: Font.Medium
@@ -1477,7 +1488,7 @@ ShellRoot {
 
                     VectorIcon {
                         iconSize: 13
-                        strokeColor: "#334155"
+                        strokeColor: root.themeMutedText
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17"
                     }
@@ -1485,7 +1496,7 @@ ShellRoot {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: win.currentCredit
-                        color: "#1B212A"
+                        color: root.themeText
                         font.family: root.uiFont
                         font.pixelSize: 11
                         font.weight: Font.Medium
@@ -1505,7 +1516,7 @@ ShellRoot {
                     anchors.fill: parent
                     color: "transparent"
                     border.width: 8
-                    border.color: "#0B0D12"
+                    border.color: root.themeSurface
                 }
 
                 CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
@@ -1567,14 +1578,14 @@ ShellRoot {
                         anchors.rightMargin: -22
                         radius: 22
                         antialiasing: true
-                        color: "#0B0D12"
+                        color: root.themeSurface
                     }
 
                     // Compact Bookmark Icon (visible when collapsed)
                     VectorIcon {
                         anchors.centerIn: parent
                         iconSize: 19
-                        strokeColor: "#F5F7FA"
+                        strokeColor: root.themeText
                         opacity: root.powerMenuOpen ? 0 : 1
                         visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -1606,9 +1617,11 @@ ShellRoot {
                                 Layout.fillHeight: true
                                 radius: 13
                                 antialiasing: true
-                                color: pItemMouse.containsMouse
-                                    ? (powerActionItem.modelData.accent ? "#3D2026" : "#252A36")
-                                    : "#161922"
+                                color: {
+                                    if (root.isDarkTheme)
+                                        return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#252A36") : "#161922";
+                                    return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#FEE2E2" : "#E8ECF2") : "#F4F5F7";
+                                }
 
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1619,14 +1632,22 @@ ShellRoot {
                                     VectorIcon {
                                         anchors.verticalCenter: parent.verticalCenter
                                         iconSize: 17
-                                        strokeColor: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA"
+                                        strokeColor: {
+                                            if (powerActionItem.modelData.accent && pItemMouse.containsMouse)
+                                                return root.isDarkTheme ? "#FF7B8B" : "#DC2626";
+                                            return root.themeText;
+                                        }
                                         svgPath: powerActionItem.modelData.svg
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: powerActionItem.modelData.label
-                                        color: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF8E9C" : "#F5F7FA"
+                                        color: {
+                                            if (powerActionItem.modelData.accent && pItemMouse.containsMouse)
+                                                return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
+                                            return root.themeText;
+                                        }
                                         font.family: root.uiFont
                                         font.pixelSize: 13
                                         font.weight: Font.Medium
