@@ -1,21 +1,94 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
+import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 
 ShellRoot {
     id: root
 
-    readonly property string username: Quickshell.env("USER") || ""
+    readonly property string username: Quickshell.env("USER") || "arcade"
+    readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    readonly property var unsplashWallpapers: [
+        "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85",
+        "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85"
+    ]
+    property string activeWallpaper: unsplashWallpapers[0]
+
+    readonly property string uiFont: {
+        const installed = Qt.fontFamilies();
+        for (const f of ["SF Pro Display", "Inter", "Noto Sans"]) {
+            if (installed.indexOf(f) >= 0)
+                return f;
+        }
+        return "sans-serif";
+    }
+
     property bool unlocking: false
-    property string statusText: "Arcade Crystal is locked"
+    property bool unlockOpen: false
+    property bool showPassword: false
+    property string statusText: ""
     property string pendingPassword: ""
     property var primaryPasswordField: null
+
+    readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
+    readonly property int batteryPercent: hasBattery ? Math.round(UPower.displayDevice.percentage) : 100
+
+    // Pick playing MPRIS player first, otherwise paused player
+    readonly property MprisPlayer activePlayer: {
+        const players = Mpris.players.values;
+        if (!players || players.length === 0)
+            return null;
+        for (let i = 0; i < players.length; i++) {
+            if (players[i] && players[i].playbackState === MprisPlaybackState.Playing)
+                return players[i];
+        }
+        for (let i = 0; i < players.length; i++) {
+            if (players[i] && players[i].playbackState === MprisPlaybackState.Paused)
+                return players[i];
+        }
+        return null;
+    }
+    readonly property bool hasActiveMedia: activePlayer !== null
+
+    // PipeWire default audio sink for lockscreen media volume control
+    readonly property PwNode audioSink: Pipewire.defaultAudioSink
+    readonly property real sinkVolume: audioSink?.audio?.volume ?? 0.5
+    readonly property bool sinkMuted: audioSink?.audio?.muted ?? false
+
+    PwObjectTracker {
+        objects: [root.audioSink]
+    }
+
+    signal authFailed()
+
+    function pickRandomWallpaper() {
+        const idx = Math.floor(Math.random() * unsplashWallpapers.length);
+        activeWallpaper = unsplashWallpapers[idx];
+    }
+
+    function formatDuration(seconds) {
+        if (!isFinite(seconds) || seconds < 0)
+            return "0:00";
+        const total = Math.floor(seconds);
+        const mins = Math.floor(total / 60);
+        const secs = total % 60;
+        return mins + ":" + (secs < 10 ? "0" : "") + secs;
+    }
 
     SystemClock {
         id: clock
@@ -30,11 +103,64 @@ ShellRoot {
 
     Timer {
         id: unlockTimer
-        interval: 300
+        interval: 280
         onTriggered: {
             lock.locked = false;
             root.unlocking = false;
-            root.statusText = "Arcade Crystal is locked";
+            root.unlockOpen = false;
+            root.statusText = "";
+        }
+    }
+
+    // Rounded thin-blur frosted glass surface using MultiEffect maskSource (no rectangular corner bleed)
+    component ThinBlurGlass: Item {
+        id: glassRoot
+        required property Item sourceLayer
+        required property Item rootContainer
+        property real glassRadius: 24
+        property color tintColor: Qt.rgba(0.20, 0.23, 0.28, 0.34)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.30)
+        property real blurAmount: 0.58
+
+        readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
+
+        ShaderEffectSource {
+            id: bgSlice
+            anchors.fill: parent
+            sourceItem: glassRoot.sourceLayer
+            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
+            live: true
+            visible: false
+        }
+
+        Rectangle {
+            id: pillMask
+            anchors.fill: parent
+            radius: glassRoot.glassRadius
+            color: "#FFFFFF"
+            visible: false
+            layer.enabled: true
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: bgSlice
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 40
+            blur: glassRoot.blurAmount
+            saturation: 0.14
+            maskEnabled: true
+            maskSource: pillMask
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: glassRoot.glassRadius
+            color: glassRoot.tintColor
+            border.width: 1
+            border.color: glassRoot.borderColor
+            antialiasing: true
         }
     }
 
@@ -45,179 +171,998 @@ ShellRoot {
         surface: Component {
             WlSessionLockSurface {
                 id: lockSurface
-                color: "#CAD0DE"
+                color: "#0E1318"
+
+                readonly property bool isPrimary: lockSurface.screen === Quickshell.screens[0]
 
                 Item {
                     id: scene
                     anchors.fill: parent
-                    property real panelOpacity: 0
-                    property real panelScale: 0.96
+                    property real enterProgress: 0
+                    property real swipeStartY: 0
+                    property real mediaPos: root.activePlayer ? root.activePlayer.position : 0
 
                     Component.onCompleted: lockIn.start()
 
+                    // Smoothly poll active MPRIS position while playing
+                    FrameAnimation {
+                        running: !root.unlocking && (root.activePlayer?.isPlaying ?? false)
+                        onTriggered: {
+                            if (root.activePlayer)
+                                scene.mediaPos = root.activePlayer.position;
+                        }
+                    }
+
                     Connections {
                         target: root
+                        function onActivePlayerChanged() {
+                            scene.mediaPos = root.activePlayer ? root.activePlayer.position : 0;
+                        }
                         function onUnlockingChanged() {
-                            if (root.unlocking) {
-                                scene.panelOpacity = 0;
-                                scene.panelScale = 0.96;
+                            if (root.unlocking)
+                                scene.enterProgress = 0;
+                        }
+                        function onAuthFailed() {
+                            shakeAnim.restart();
+                        }
+                        function onUnlockOpenChanged() {
+                            if (root.unlockOpen && lockSurface.isPrimary)
+                                passwordField.forceActiveFocus();
+                            else if (!root.unlockOpen && lockSurface.isPrimary)
+                                keyCatcher.forceActiveFocus();
+                        }
+                    }
+
+                    Behavior on enterProgress {
+                        NumberAnimation { duration: 280; easing.type: Easing.InOutCubic }
+                    }
+
+                    NumberAnimation {
+                        id: lockIn
+                        target: scene
+                        property: "enterProgress"
+                        from: 0
+                        to: 1
+                        duration: 380
+                        easing.type: Easing.OutCubic
+                    }
+
+                    // Fullscreen background layer (Unsplash random + local fallback, blurs when password prompt opens)
+                    Item {
+                        id: bgLayer
+                        anchors.fill: parent
+
+                        Item {
+                            id: bgImages
+                            anchors.fill: parent
+
+                            Image {
+                                id: fallbackBg
+                                anchors.fill: parent
+                                source: root.fallbackWallpaper
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+
+                            Image {
+                                id: unsplashBg
+                                anchors.fill: parent
+                                source: root.activeWallpaper
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                opacity: status === Image.Ready ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+                                onStatusChanged: {
+                                    if (status === Image.Error)
+                                        source = "";
+                                }
+                            }
+                        }
+
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: bgImages
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blurMax: 48
+                            blur: root.unlockOpen ? 0.56 : 0.0
+                            brightness: root.unlockOpen ? -0.06 : 0.0
+                            Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                            Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#42000000" }
+                                GradientStop { position: 0.35; color: "#14000000" }
+                                GradientStop { position: 0.72; color: "#1C000000" }
+                                GradientStop { position: 1.0; color: "#52000000" }
                             }
                         }
                     }
 
-                    Behavior on panelOpacity {
-                        NumberAnimation { duration: 300; easing.type: Easing.InOutCubic }
+                    // Key/click/swipe catcher to open password prompt
+                    Item {
+                        id: keyCatcher
+                        anchors.fill: parent
+                        focus: lockSurface.isPrimary && !root.unlockOpen
+
+                        Keys.onPressed: event => {
+                            if (!lockSurface.isPrimary || pam.active || root.unlocking) return;
+                            if (event.key === Qt.Key_Escape) return;
+                            root.unlockOpen = true;
+                            if (event.text && event.text.length > 0 && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) {
+                                passwordField.text += event.text;
+                            }
+                            passwordField.forceActiveFocus();
+                            event.accepted = true;
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: mouse => { scene.swipeStartY = mouse.y; }
+                            onReleased: mouse => {
+                                if (!lockSurface.isPrimary) return;
+                                if (scene.swipeStartY - mouse.y > 40)
+                                    root.unlockOpen = true;
+                            }
+                            onClicked: {
+                                if (lockSurface.isPrimary && !root.unlockOpen)
+                                    root.unlockOpen = true;
+                            }
+                        }
                     }
 
-                    ParallelAnimation {
-                        id: lockIn
+                    // Top-right status icons (Bluetooth, Wi-Fi, Volume, Battery)
+                    Row {
+                        visible: lockSurface.isPrimary
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 18
+                        anchors.rightMargin: 24
+                        spacing: 14
+                        opacity: scene.enterProgress
+
+                        Canvas {
+                            width: 14; height: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.strokeStyle = "#E6FFFFFF";
+                                ctx.lineWidth = 1.4;
+                                ctx.lineCap = "round";
+                                ctx.lineJoin = "round";
+                                ctx.beginPath();
+                                ctx.moveTo(7, 2); ctx.lineTo(7, 14);
+                                ctx.moveTo(7, 2); ctx.lineTo(11, 5); ctx.lineTo(3, 11);
+                                ctx.moveTo(3, 5); ctx.lineTo(11, 11); ctx.lineTo(7, 14);
+                                ctx.stroke();
+                            }
+                        }
+
+                        Canvas {
+                            width: 18; height: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.strokeStyle = "#E6FFFFFF";
+                                ctx.fillStyle = "#E6FFFFFF";
+                                ctx.lineWidth = 1.5;
+                                ctx.lineCap = "round";
+                                ctx.beginPath();
+                                ctx.arc(9, 13, 1.3, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.beginPath();
+                                ctx.arc(9, 13, 4.5, Math.PI * 1.25, Math.PI * 1.75);
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.arc(9, 13, 8.0, Math.PI * 1.22, Math.PI * 1.78);
+                                ctx.stroke();
+                            }
+                        }
+
+                        Canvas {
+                            width: 18; height: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "#E6FFFFFF";
+                                ctx.strokeStyle = "#E6FFFFFF";
+                                ctx.lineWidth = 1.4;
+                                ctx.lineCap = "round";
+                                ctx.beginPath();
+                                ctx.moveTo(2, 6); ctx.lineTo(5, 6); ctx.lineTo(9, 3);
+                                ctx.lineTo(9, 13); ctx.lineTo(5, 10); ctx.lineTo(2, 10);
+                                ctx.closePath();
+                                ctx.fill();
+                                ctx.beginPath();
+                                ctx.arc(9.5, 8, 3.2, -0.7, 0.7);
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.arc(9.5, 8, 5.6, -0.7, 0.7);
+                                ctx.stroke();
+                            }
+                        }
+
+                        Item {
+                            width: 26; height: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle {
+                                x: 0; y: 1; width: 22; height: 12; radius: 3
+                                color: "transparent"
+                                border.width: 1.3
+                                border.color: "#E6FFFFFF"
+                                Rectangle {
+                                    x: 2; y: 2; height: 8; radius: 1.5
+                                    width: Math.max(2, 18 * Math.min(100, root.batteryPercent) / 100)
+                                    color: "#E6FFFFFF"
+                                }
+                            }
+                            Rectangle {
+                                x: 23; y: 4; width: 2; height: 6; radius: 1
+                                color: "#CCFFFFFF"
+                            }
+                        }
+                    }
+
+                    // Top-center large thin clock & date
+                    Column {
+                        anchors.top: parent.top
+                        anchors.topMargin: Math.max(54, scene.height * 0.085)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 4
+                        opacity: scene.enterProgress
+                        transform: Translate { y: (1 - scene.enterProgress) * -14 }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatTime(clock.date, "hh:mm")
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: Math.min(114, Math.max(72, scene.height * 0.125))
+                            font.weight: Font.Light
+                            font.letterSpacing: -2
+                            style: Text.Raised
+                            styleColor: "#40000000"
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatDate(clock.date, "dddd, MMMM d")
+                            color: "#F2FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: Math.min(24, Math.max(17, scene.height * 0.025))
+                            font.weight: Font.Normal
+                            style: Text.Raised
+                            styleColor: "#40000000"
+                        }
+                    }
+
+                    // CENTER PASSWORD ENTRY VIEW (shown when user clicks / presses any key / swipes up)
+                    Column {
+                        id: centerPasswordArea
+                        visible: lockSurface.isPrimary && opacity > 0.01
+                        opacity: root.unlockOpen ? scene.enterProgress : 0
+                        anchors.centerIn: parent
+                        anchors.verticalCenterOffset: 24
+                        spacing: 16
+
+                        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                        property real shakeT: 1
+                        readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
+                        transform: Translate {
+                            x: centerPasswordArea.shakeX
+                            y: root.unlockOpen ? 0 : 18
+                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        }
+
                         NumberAnimation {
-                            target: scene
-                            property: "panelOpacity"
+                            id: shakeAnim
+                            target: centerPasswordArea
+                            property: "shakeT"
                             from: 0
                             to: 1
-                            duration: 360
-                            easing.type: Easing.OutCubic
-                        }
-                        NumberAnimation {
-                            target: scene
-                            property: "panelScale"
-                            from: 0.96
-                            to: 1
-                            duration: 420
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    Image {
-                        id: wallpaper
-                        anchors.fill: parent
-                        source: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        opacity: status === Image.Ready ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 220 } }
-                    }
-
-                    MultiEffect {
-                        anchors.fill: wallpaper
-                        source: wallpaper
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blurMax: 32
-                        blur: root.unlocking ? 0 : 0.34
-                        brightness: root.unlocking ? 0 : -0.06
-                        Behavior on blur { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
-                        Behavior on brightness { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: "#180E1728"
-                    }
-
-                    Rectangle {
-                        id: panel
-                        anchors.centerIn: parent
-                        width: Math.min(430, parent.width - 40)
-                        height: 350
-                        radius: 32
-                        scale: scene.panelScale
-                        opacity: scene.panelOpacity
-                        color: "#EAF5F3F7"
-                        border.width: 1
-                        border.color: "#DFFFFFFF"
-
-                        Behavior on scale {
-                            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                            duration: 500
                         }
 
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: 30
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
                             spacing: 12
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: Qt.formatTime(clock.date, "hh:mm AP")
-                                color: "#24334F"
-                                font.family: "Noto Sans"
-                                font.pixelSize: 52
-                                font.weight: Font.Bold
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: Qt.formatDate(clock.date, "dddd • dd MMMM").toUpperCase()
-                                color: "#536078"
-                                font.family: "Noto Sans"
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                font.letterSpacing: 1
-                            }
-
                             Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 68
-                                height: 68
-                                radius: 34
-                                color: "#CFD8EF"
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.username.length ? root.username.charAt(0).toUpperCase() : "?"
-                                    color: "#465574"
-                                    font.pixelSize: 30
-                                    font.weight: Font.DemiBold
-                                }
-                            }
+                                width: 54
+                                height: 54
+                                radius: 27
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: "#99FFFFFF"
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.username
-                                color: "#30394B"
-                                font.family: "Noto Sans"
-                                font.pixelSize: 16
-                                font.weight: Font.DemiBold
-                            }
-
-                            TextField {
-                                id: passwordField
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: parent.width
-                                height: 46
-                                echoMode: TextInput.Password
-                                placeholderText: "Enter your password"
-                                enabled: !pam.active && !root.unlocking
-                                horizontalAlignment: Text.AlignHCenter
-                                color: "#253047"
-                                selectionColor: "#4A7BD0"
-                                onAccepted: {
-                                    if (text.length === 0 || pam.active || root.unlocking)
-                                        return;
-                                    root.pendingPassword = text;
-                                    root.statusText = "Checking password…";
-                                    pam.start();
-                                }
-                                background: Rectangle {
-                                    radius: 23
-                                    color: "#DFFFFFFF"
-                                    border.width: passwordField.activeFocus ? 2 : 1
-                                    border.color: passwordField.activeFocus ? "#4A7BD0" : "#C5CBD5"
-                                }
-                                Component.onCompleted: {
-                                    if (lockSurface.screen === Quickshell.screens[0]) {
-                                        root.primaryPasswordField = passwordField;
-                                        forceActiveFocus();
+                                Canvas {
+                                    anchors.fill: parent
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        ctx.fillStyle = "#4B5563";
+                                        ctx.beginPath();
+                                        ctx.arc(27, 21, 8.5, 0, Math.PI * 2);
+                                        ctx.fill();
+                                        ctx.beginPath();
+                                        ctx.arc(27, 46, 16, Math.PI * 1.15, Math.PI * 1.85);
+                                        ctx.fill();
                                     }
                                 }
                             }
 
                             Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.username
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 19
+                                font.weight: Font.Medium
+                                style: Text.Raised
+                                styleColor: "#40000000"
+                            }
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Enter password"
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 20
+                            font.weight: Font.Normal
+                            style: Text.Raised
+                            styleColor: "#40000000"
+                        }
+
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 12
+
+                            Rectangle {
+                                width: 280
+                                height: 46
+                                radius: 23
+                                color: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.14)
+                                border.width: 1.6
+                                border.color: root.statusText.length > 0 && !pam.active ? "#EEFF6B6B" : "#E6FFFFFF"
+                                antialiasing: true
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 18
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+
+                                    TextField {
+                                        id: passwordField
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
+                                        enabled: !pam.active && !root.unlocking
+                                        placeholderText: ""
+                                        color: root.showPassword ? "#FFFFFF" : "transparent"
+                                        cursorVisible: root.showPassword || text.length === 0
+                                        selectionColor: "#66FFFFFF"
+                                        selectedTextColor: "transparent"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 15
+                                        background: Item {}
+                                        onTextEdited: root.statusText = ""
+                                        onAccepted: {
+                                            if (text.length === 0 || pam.active || root.unlocking)
+                                                return;
+                                            root.pendingPassword = text;
+                                            root.statusText = "Checking password…";
+                                            pam.start();
+                                        }
+                                        Keys.onEscapePressed: {
+                                            text = "";
+                                            root.statusText = "";
+                                            root.unlockOpen = false;
+                                        }
+                                        Component.onCompleted: {
+                                            if (lockSurface.isPrimary)
+                                                root.primaryPasswordField = passwordField;
+                                        }
+
+                                        Row {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            spacing: 7
+                                            visible: !root.showPassword && passwordField.text.length > 0
+
+                                            Repeater {
+                                                model: Math.min(passwordField.text.length, 16)
+                                                delegate: Item {
+                                                    required property int index
+                                                    width: 8
+                                                    height: 8
+                                                    scale: 0
+                                                    NumberAnimation on scale {
+                                                        from: 0; to: 1; duration: 140
+                                                        easing.type: Easing.OutBack; easing.overshoot: 1.3
+                                                        running: true
+                                                    }
+                                                    Rectangle {
+                                                        anchors.centerIn: parent
+                                                        width: 7
+                                                        height: 7
+                                                        radius: 3.5
+                                                        color: "#F5FFFFFF"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Item {
+                                        Layout.preferredWidth: 26
+                                        Layout.preferredHeight: 26
+
+                                        Canvas {
+                                            anchors.centerIn: parent
+                                            width: 18; height: 14
+                                            onPaint: {
+                                                var ctx = getContext("2d");
+                                                ctx.clearRect(0, 0, width, height);
+                                                ctx.strokeStyle = "#E6FFFFFF";
+                                                ctx.lineWidth = 1.4;
+                                                ctx.beginPath();
+                                                ctx.moveTo(1, 7);
+                                                ctx.quadraticCurveTo(9, 1, 17, 7);
+                                                ctx.quadraticCurveTo(9, 13, 1, 7);
+                                                ctx.stroke();
+                                                ctx.beginPath();
+                                                ctx.arc(9, 7, 2.3, 0, Math.PI * 2);
+                                                ctx.stroke();
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.showPassword = !root.showPassword
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item {
+                                width: 46
+                                height: 46
+
+                                ThinBlurGlass {
+                                    anchors.fill: parent
+                                    sourceLayer: bgLayer
+                                    rootContainer: scene
+                                    glassRadius: 23
+                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.36) : Qt.rgba(0.75, 0.80, 0.86, 0.24)
+                                    borderColor: Qt.rgba(1, 1, 1, 0.38)
+                                }
+
+                                Canvas {
+                                    anchors.centerIn: parent
+                                    width: 14; height: 14
+                                    visible: !pam.active
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        ctx.strokeStyle = "#FFFFFF";
+                                        ctx.lineWidth = 1.8;
+                                        ctx.lineCap = "round";
+                                        ctx.lineJoin = "round";
+                                        ctx.beginPath();
+                                        ctx.moveTo(4, 2); ctx.lineTo(10, 7); ctx.lineTo(4, 12);
+                                        ctx.stroke();
+                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: pam.active
+                                    text: "…"
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                }
+
+                                MouseArea {
+                                    id: lockSubmitMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !pam.active && !root.unlocking
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: passwordField.accepted()
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: root.statusText.length > 0
+                            text: root.statusText
+                            color: pam.messageIsError ? "#FFD2D2" : "#E6FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#40000000"
+                        }
+                    }
+
+                    // Bottom-center Cancel pill (when password prompt is open)
+                    Item {
+                        visible: lockSurface.isPrimary && root.unlockOpen
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Math.max(30, scene.height * 0.045)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 112
+                        height: 44
+                        opacity: scene.enterProgress
+
+                        ThinBlurGlass {
+                            anchors.fill: parent
+                            sourceLayer: bgLayer
+                            rootContainer: scene
+                            glassRadius: 22
+                            tintColor: cancelMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.80, 0.85, 0.90, 0.24)
+                            borderColor: Qt.rgba(1, 1, 1, 0.34)
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Cancel"
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#30000000"
+                        }
+
+                        MouseArea {
+                            id: cancelMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                passwordField.text = "";
+                                root.statusText = "";
+                                root.unlockOpen = false;
+                            }
+                        }
+                    }
+
+                    // Bottom stack: macOS-style Media Control Pill (when playing/paused) + User Unlock Pill
+                    Column {
+                        id: bottomStack
+                        visible: lockSurface.isPrimary && opacity > 0.01
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Math.max(34, scene.height * 0.055)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 16
+                        opacity: root.unlockOpen ? 0 : scene.enterProgress
+
+                        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                        transform: Translate { y: (1 - scene.enterProgress) * 16 }
+
+                        // macOS-style Thin-Blur Media Control Pill (shown only when media is Playing or Paused)
+                        Item {
+                            id: mediaWidget
+                            visible: root.hasActiveMedia
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(460, scene.width - 40)
+                            height: 112
+
+                            ThinBlurGlass {
+                                anchors.fill: parent
+                                sourceLayer: bgLayer
+                                rootContainer: scene
+                                glassRadius: 26
+                                tintColor: Qt.rgba(0.76, 0.80, 0.85, 0.28)
+                                borderColor: Qt.rgba(1, 1, 1, 0.38)
+                                blurAmount: 0.68
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 14
+
+                                // Rounded Album Art
+                                Rectangle {
+                                    Layout.preferredWidth: 82
+                                    Layout.preferredHeight: 82
+                                    radius: 16
+                                    color: "#441E242E"
+                                    clip: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: root.activePlayer?.trackArtUrl ?? ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        visible: status === Image.Ready
+                                    }
+
+                                    // Fallback music note glyph
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !(root.activePlayer?.trackArtUrl ?? "").length
+                                        text: "♫"
+                                        color: "#CCFFFFFF"
+                                        font.pixelSize: 28
+                                    }
+                                }
+
+                                // Track Info + Progress Scrubber
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    spacing: 3
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: root.activePlayer?.trackTitle || "Playing Media"
+                                            color: "#161B22"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 16
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: root.activePlayer?.identity ?? ""
+                                            color: "#485260"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.activePlayer?.trackArtist || "Unknown Artist"
+                                        color: "#2C3440"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.Normal
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Item { Layout.fillHeight: true }
+
+                                    // Progress scrubber bar
+                                    Item {
+                                        id: scrubTrack
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 16
+
+                                        readonly property real trackLen: Math.max(1, root.activePlayer?.length ?? 1)
+                                        readonly property real progressRatio: Math.max(0, Math.min(1, scene.mediaPos / trackLen))
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width
+                                            height: 4
+                                            radius: 2
+                                            color: "#401E242E"
+
+                                            Rectangle {
+                                                width: parent.width * scrubTrack.progressRatio
+                                                height: parent.height
+                                                radius: 2
+                                                color: "#CC1E242E"
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 10
+                                            height: 10
+                                            radius: 5
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: Math.max(0, Math.min(parent.width - width, parent.width * scrubTrack.progressRatio - width / 2))
+                                            color: "#1E242E"
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: (root.activePlayer?.canSeek ?? false) && (root.activePlayer?.positionSupported ?? false)
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: mouse => {
+                                                if (!root.activePlayer) return;
+                                                const ratio = Math.max(0, Math.min(1, mouse.x / width));
+                                                root.activePlayer.position = ratio * scrubTrack.trackLen;
+                                                scene.mediaPos = root.activePlayer.position;
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            text: root.formatDuration(scene.mediaPos)
+                                            color: "#384250"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            text: root.formatDuration(root.activePlayer?.length ?? 0)
+                                            color: "#384250"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
+
+                                // Right: Transport Controls + Volume Slider Pill
+                                ColumnLayout {
+                                    Layout.preferredWidth: 118
+                                    Layout.fillHeight: true
+                                    spacing: 10
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 10
+
+                                        // Previous
+                                        Item {
+                                            width: 26; height: 26
+                                            opacity: (root.activePlayer?.canGoPrevious ?? false) ? 1.0 : 0.4
+                                            Canvas {
+                                                anchors.centerIn: parent
+                                                width: 14; height: 14
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = "#1E242E";
+                                                    ctx.fillRect(2, 3, 2, 8);
+                                                    ctx.beginPath();
+                                                    ctx.moveTo(12, 3); ctx.lineTo(5, 7); ctx.lineTo(12, 11);
+                                                    ctx.closePath();
+                                                    ctx.fill();
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                enabled: root.activePlayer?.canGoPrevious ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.previous()
+                                            }
+                                        }
+
+                                        // Play / Pause circular button
+                                        Rectangle {
+                                            width: 34; height: 34; radius: 17
+                                            color: playMouse.containsMouse ? "#551E242E" : "#3A1E242E"
+
+                                            Canvas {
+                                                id: playPauseCanvas
+                                                anchors.centerIn: parent
+                                                width: 14; height: 14
+                                                property bool playing: root.activePlayer?.isPlaying ?? false
+                                                onPlayingChanged: requestPaint()
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = "#1E242E";
+                                                    if (playing) {
+                                                        ctx.fillRect(3, 2, 3, 10);
+                                                        ctx.fillRect(8, 2, 3, 10);
+                                                    } else {
+                                                        ctx.beginPath();
+                                                        ctx.moveTo(4, 2); ctx.lineTo(12, 7); ctx.lineTo(4, 12);
+                                                        ctx.closePath();
+                                                        ctx.fill();
+                                                    }
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: playMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                enabled: root.activePlayer?.canTogglePlaying ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.togglePlaying()
+                                            }
+                                        }
+
+                                        // Next
+                                        Item {
+                                            width: 26; height: 26
+                                            opacity: (root.activePlayer?.canGoNext ?? false) ? 1.0 : 0.4
+                                            Canvas {
+                                                anchors.centerIn: parent
+                                                width: 14; height: 14
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = "#1E242E";
+                                                    ctx.fillRect(10, 3, 2, 8);
+                                                    ctx.beginPath();
+                                                    ctx.moveTo(2, 3); ctx.lineTo(9, 7); ctx.lineTo(2, 11);
+                                                    ctx.closePath();
+                                                    ctx.fill();
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                enabled: root.activePlayer?.canGoNext ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.next()
+                                            }
+                                        }
+                                    }
+
+                                    // Volume slider pill
+                                    Rectangle {
+                                        id: volPill
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 22
+                                        radius: 11
+                                        color: "#381E242E"
+                                        clip: true
+
+                                        Rectangle {
+                                            height: parent.height
+                                            width: Math.max(22, parent.width * Math.max(0, Math.min(1, root.sinkVolume)))
+                                            radius: 11
+                                            color: "#661E242E"
+                                        }
+
+                                        Canvas {
+                                            x: 7
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 12; height: 12
+                                            onPaint: {
+                                                var ctx = getContext("2d");
+                                                ctx.clearRect(0, 0, width, height);
+                                                ctx.fillStyle = "#E6FFFFFF";
+                                                ctx.beginPath();
+                                                ctx.moveTo(1, 4.5); ctx.lineTo(3.5, 4.5); ctx.lineTo(6.5, 2);
+                                                ctx.lineTo(6.5, 10); ctx.lineTo(3.5, 7.5); ctx.lineTo(1, 7.5);
+                                                ctx.closePath();
+                                                ctx.fill();
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: mouse => {
+                                                if (root.audioSink?.ready && root.audioSink?.audio)
+                                                    root.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                                            }
+                                            onPositionChanged: mouse => {
+                                                if (pressed && root.audioSink?.ready && root.audioSink?.audio)
+                                                    root.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Thin-blur frosted User Pill
+                        Item {
+                            id: userPill
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.max(216, userRow.implicitWidth + 36)
+                            height: 54
+
+                            ThinBlurGlass {
+                                anchors.fill: parent
+                                sourceLayer: bgLayer
+                                rootContainer: scene
+                                glassRadius: 27
+                                tintColor: userPillMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.82, 0.86, 0.91, 0.26)
+                                borderColor: Qt.rgba(1, 1, 1, 0.36)
+                            }
+
+                            Row {
+                                id: userRow
+                                anchors.centerIn: parent
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 34
+                                    height: 34
+                                    radius: 17
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: "#88FFFFFF"
+
+                                    Canvas {
+                                        anchors.fill: parent
+                                        onPaint: {
+                                            var ctx = getContext("2d");
+                                            ctx.clearRect(0, 0, width, height);
+                                            ctx.fillStyle = "#5B6472";
+                                            ctx.beginPath();
+                                            ctx.arc(17, 13, 5.5, 0, Math.PI * 2);
+                                            ctx.fill();
+                                            ctx.beginPath();
+                                            ctx.arc(17, 29, 10, Math.PI * 1.15, Math.PI * 1.85);
+                                            ctx.fill();
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.username
+                                    color: "#1B212A"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 16
+                                    font.weight: Font.Medium
+                                }
+
+                                Canvas {
+                                    width: 12; height: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        ctx.strokeStyle = "#323A45";
+                                        ctx.lineWidth = 1.6;
+                                        ctx.lineCap = "round";
+                                        ctx.lineJoin = "round";
+                                        ctx.beginPath();
+                                        ctx.moveTo(2, 4); ctx.lineTo(6, 8); ctx.lineTo(10, 4);
+                                        ctx.stroke();
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: userPillMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.unlockOpen = true
+                            }
+                        }
+
+                        // Unlock hint
+                        Column {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 2
+
+                            Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.statusText
-                                color: pam.messageIsError ? "#B42335" : "#687386"
-                                font.family: "Noto Sans"
+                                text: "Swipe or press any key to unlock"
+                                color: "#E6FFFFFF"
+                                font.family: root.uiFont
                                 font.pixelSize: 12
+                                font.weight: Font.Normal
+                                style: Text.Raised
+                                styleColor: "#40000000"
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "Password"
+                                color: "#CCFFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                style: Text.Raised
+                                styleColor: "#40000000"
                             }
                         }
                     }
@@ -231,8 +1176,10 @@ ShellRoot {
         function activate(): void {
             if (lock.locked)
                 return;
+            root.pickRandomWallpaper();
             root.unlocking = false;
-            root.statusText = "Arcade Crystal is locked";
+            root.unlockOpen = false;
+            root.statusText = "";
             lock.locked = true;
         }
     }
@@ -255,6 +1202,7 @@ ShellRoot {
                 unlockTimer.restart();
             } else {
                 root.statusText = "Incorrect password. Try again.";
+                root.authFailed();
                 if (root.primaryPasswordField)
                     root.primaryPasswordField.forceActiveFocus();
             }
