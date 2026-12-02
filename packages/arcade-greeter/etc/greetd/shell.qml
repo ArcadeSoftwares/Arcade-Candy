@@ -29,13 +29,14 @@ ShellRoot {
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
-        for (const f of ["SF Pro Display", "Inter", "Noto Sans"]) {
+        for (const f of ["SF Pro Display", "SF Pro Rounded", "Inter", "Plus Jakarta Sans", "Noto Sans"]) {
             if (installed.indexOf(f) >= 0)
                 return f;
         }
         return "sans-serif";
     }
 
+    property var availableUsers: ["arcade"]
     property string selectedUser: "arcade"
     property string errorText: ""
     property bool busy: false
@@ -44,6 +45,7 @@ ShellRoot {
     property bool unlockOpen: false
     property bool showPassword: false
     property bool userMenuOpen: false
+    property bool customUserMode: false
     property bool powerMenuOpen: false
 
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
@@ -55,6 +57,32 @@ ShellRoot {
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
+    }
+
+    FileView {
+        id: passwdFile
+        path: "/etc/passwd"
+        onLoaded: {
+            const lines = text().split("\n");
+            const found = [];
+            for (const line of lines) {
+                if (!line || line.startsWith("#")) continue;
+                const parts = line.split(":");
+                if (parts.length < 7) continue;
+                const name = parts[0];
+                const uid = parseInt(parts[2], 10);
+                const shell = parts[6];
+                if ((uid >= 1000 && uid < 65534 && !shell.endsWith("nologin") && !shell.endsWith("false")) || name === root.passwordlessUser) {
+                    if (found.indexOf(name) < 0)
+                        found.push(name);
+                }
+            }
+            if (found.length > 0) {
+                root.availableUsers = found;
+                if (found.indexOf(root.selectedUser) < 0)
+                    root.selectedUser = found[0];
+            }
+        }
     }
 
     Process {
@@ -121,15 +149,14 @@ ShellRoot {
         }
     }
 
-    // Rounded thin-blur frosted glass surface using MultiEffect maskSource (no rectangular corner bleed)
+    // Artifact-free rounded frosted glass: crops from a single fullscreen pre-blurred source
     component ThinBlurGlass: Item {
         id: glassRoot
         required property Item sourceLayer
         required property Item rootContainer
         property real glassRadius: 24
-        property color tintColor: Qt.rgba(0.20, 0.23, 0.28, 0.34)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.30)
-        property real blurAmount: 0.58
+        property color tintColor: Qt.rgba(1, 1, 1, 0.16)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
 
         readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
 
@@ -155,10 +182,6 @@ ShellRoot {
             anchors.fill: parent
             source: bgSlice
             autoPaddingEnabled: false
-            blurEnabled: true
-            blurMax: 40
-            blur: glassRoot.blurAmount
-            saturation: 0.14
             maskEnabled: true
             maskSource: pillMask
         }
@@ -234,7 +257,7 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth blur when password prompt is open
+            // Fullscreen wallpaper layer + pre-blurred layer for artifact-free glass sampling
             Item {
                 id: bgLayer
                 anchors.fill: parent
@@ -266,6 +289,21 @@ ShellRoot {
                     }
                 }
 
+                // Single fullscreen pre-blurred source for all ThinBlurGlass widgets
+                MultiEffect {
+                    id: bgBlurredFull
+                    anchors.fill: parent
+                    source: bgImages
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blurMax: 48
+                    blur: 0.65
+                    brightness: 0.04
+                    visible: false
+                    layer.enabled: true
+                }
+
+                // Animated fullscreen blur when password prompt is open
                 MultiEffect {
                     anchors.fill: parent
                     source: bgImages
@@ -273,7 +311,7 @@ ShellRoot {
                     blurEnabled: true
                     blurMax: 48
                     blur: root.unlockOpen ? 0.56 : 0.0
-                    brightness: root.unlockOpen ? -0.06 : 0.0
+                    brightness: root.unlockOpen ? -0.05 : 0.0
                     Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                     Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 }
@@ -282,10 +320,10 @@ ShellRoot {
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#42000000" }
-                        GradientStop { position: 0.35; color: "#14000000" }
-                        GradientStop { position: 0.72; color: "#1C000000" }
-                        GradientStop { position: 1.0; color: "#52000000" }
+                        GradientStop { position: 0.0; color: "#38000000" }
+                        GradientStop { position: 0.35; color: "#10000000" }
+                        GradientStop { position: 0.72; color: "#14000000" }
+                        GradientStop { position: 1.0; color: "#44000000" }
                     }
                 }
             }
@@ -327,6 +365,17 @@ ShellRoot {
                         if (win.isPrimary && !root.unlockOpen)
                             root.unlockOpen = true;
                     }
+                }
+            }
+
+            // Dismiss popovers when clicking outside while unlockOpen is true
+            MouseArea {
+                visible: win.isPrimary && (root.userMenuOpen || root.powerMenuOpen)
+                anchors.fill: parent
+                z: 10
+                onClicked: {
+                    root.userMenuOpen = false;
+                    root.powerMenuOpen = false;
                 }
             }
 
@@ -425,13 +474,13 @@ ShellRoot {
                 }
             }
 
-            // Top-center large thin clock & date
+            // Top-center large modern clock & date
             Column {
                 id: clockBlock
                 anchors.top: parent.top
-                anchors.topMargin: Math.max(54, win.height * 0.085)
+                anchors.topMargin: Math.max(46, win.height * 0.075)
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 4
+                spacing: 2
                 opacity: win.enterProgress
                 transform: Translate { y: (1 - win.enterProgress) * -14 }
 
@@ -440,11 +489,11 @@ ShellRoot {
                     text: Qt.formatTime(clock.date, "hh:mm")
                     color: "#FFFFFF"
                     font.family: root.uiFont
-                    font.pixelSize: Math.min(114, Math.max(72, win.height * 0.125))
-                    font.weight: Font.Light
-                    font.letterSpacing: -2
+                    font.pixelSize: Math.min(148, Math.max(96, win.height * 0.165))
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -4
                     style: Text.Raised
-                    styleColor: "#40000000"
+                    styleColor: "#38000000"
                 }
 
                 Text {
@@ -452,10 +501,10 @@ ShellRoot {
                     text: Qt.formatDate(clock.date, "dddd, MMMM d")
                     color: "#F2FFFFFF"
                     font.family: root.uiFont
-                    font.pixelSize: Math.min(24, Math.max(17, win.height * 0.025))
-                    font.weight: Font.Normal
+                    font.pixelSize: Math.min(25, Math.max(18, win.height * 0.026))
+                    font.weight: Font.Medium
                     style: Text.Raised
-                    styleColor: "#40000000"
+                    styleColor: "#38000000"
                 }
             }
 
@@ -465,8 +514,9 @@ ShellRoot {
                 visible: win.isPrimary && opacity > 0.01
                 opacity: root.unlockOpen ? win.enterProgress : 0
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: 24
+                anchors.verticalCenterOffset: 32
                 spacing: 16
+                z: 15
 
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
@@ -487,52 +537,57 @@ ShellRoot {
                     duration: 500
                 }
 
-                // User Avatar + Username + Chevron row
-                Row {
+                // User Avatar + Username + Chevron trigger
+                Item {
+                    id: userHeaderItem
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 12
+                    width: userHeaderRow.implicitWidth + 20
+                    height: 56
 
-                    Rectangle {
-                        width: 54
-                        height: 54
-                        radius: 27
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: "#99FFFFFF"
+                    Row {
+                        id: userHeaderRow
+                        anchors.centerIn: parent
+                        spacing: 12
 
-                        Canvas {
-                            anchors.fill: parent
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "#4B5563";
-                                ctx.beginPath();
-                                ctx.arc(27, 21, 8.5, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.beginPath();
-                                ctx.arc(27, 46, 16, Math.PI * 1.15, Math.PI * 1.85);
-                                ctx.fill();
+                        Rectangle {
+                            width: 52
+                            height: 52
+                            radius: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: "#A8FFFFFF"
+
+                            Canvas {
+                                anchors.fill: parent
+                                onPaint: {
+                                    var ctx = getContext("2d");
+                                    ctx.clearRect(0, 0, width, height);
+                                    ctx.fillStyle = "#4B5563";
+                                    ctx.beginPath();
+                                    ctx.arc(26, 20, 8.2, 0, Math.PI * 2);
+                                    ctx.fill();
+                                    ctx.beginPath();
+                                    ctx.arc(26, 44, 15.5, Math.PI * 1.15, Math.PI * 1.85);
+                                    ctx.fill();
+                                }
                             }
                         }
-                    }
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                        color: "#FFFFFF"
-                        font.family: root.uiFont
-                        font.pixelSize: 19
-                        font.weight: Font.Medium
-                        style: Text.Raised
-                        styleColor: "#40000000"
-                    }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 19
+                            font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#38000000"
+                        }
 
-                    Item {
-                        width: 22
-                        height: 22
-                        anchors.verticalCenter: parent.verticalCenter
                         Canvas {
-                            anchors.centerIn: parent
                             width: 12; height: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            rotation: root.userMenuOpen ? 180 : 0
+                            Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
@@ -545,90 +600,14 @@ ShellRoot {
                                 ctx.stroke();
                             }
                         }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.userMenuOpen = !root.userMenuOpen;
-                                if (root.userMenuOpen)
-                                    customUserField.forceActiveFocus();
-                            }
-                        }
-                    }
-                }
-
-                // User switcher popover (inline when chevron clicked)
-                Item {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 256
-                    height: root.userMenuOpen ? 100 : 0
-                    clip: true
-                    visible: height > 1
-                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-
-                    ThinBlurGlass {
-                        anchors.fill: parent
-                        sourceLayer: bgLayer
-                        rootContainer: win.contentItem
-                        glassRadius: 20
-                        tintColor: Qt.rgba(0.14, 0.17, 0.22, 0.56)
                     }
 
-                    ColumnLayout {
+                    MouseArea {
                         anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 32
-                            radius: 11
-                            color: root.selectedUser === "arcade" ? "#38FFFFFF" : "#18FFFFFF"
-                            Text {
-                                anchors.centerIn: parent
-                                text: "arcade (Guest)"
-                                color: "#FFFFFF"
-                                font.family: root.uiFont
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.selectedUser = "arcade";
-                                    root.errorText = "";
-                                    root.userMenuOpen = false;
-                                    passField.forceActiveFocus();
-                                }
-                            }
-                        }
-
-                        TextField {
-                            id: customUserField
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            text: root.selectedUser
-                            placeholderText: "Username"
-                            placeholderTextColor: "#99FFFFFF"
-                            color: "#FFFFFF"
-                            font.family: root.uiFont
-                            font.pixelSize: 13
-                            horizontalAlignment: Text.AlignHCenter
-                            background: Rectangle {
-                                radius: 11
-                                color: "#22FFFFFF"
-                                border.width: 1
-                                border.color: customUserField.activeFocus ? "#88FFFFFF" : "#30FFFFFF"
-                            }
-                            onTextEdited: {
-                                root.selectedUser = text;
-                                root.errorText = "";
-                            }
-                            onAccepted: {
-                                root.userMenuOpen = false;
-                                passField.forceActiveFocus();
-                            }
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.userMenuOpen = !root.userMenuOpen;
+                            root.customUserMode = false;
                         }
                     }
                 }
@@ -642,10 +621,10 @@ ShellRoot {
                     font.pixelSize: 20
                     font.weight: Font.Normal
                     style: Text.Raised
-                    styleColor: "#40000000"
+                    styleColor: "#38000000"
                 }
 
-                // Password pill + circular '>' submit button side-by-side (matching screenshot 2)
+                // Password pill + circular '>' submit button side-by-side
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 12
@@ -759,10 +738,10 @@ ShellRoot {
 
                         ThinBlurGlass {
                             anchors.fill: parent
-                            sourceLayer: bgLayer
+                            sourceLayer: bgBlurredFull
                             rootContainer: win.contentItem
                             glassRadius: 23
-                            tintColor: submitMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.36) : Qt.rgba(0.75, 0.80, 0.86, 0.24)
+                            tintColor: submitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
                             borderColor: Qt.rgba(1, 1, 1, 0.38)
                         }
 
@@ -813,7 +792,177 @@ ShellRoot {
                     font.pixelSize: 13
                     font.weight: Font.Medium
                     style: Text.Raised
-                    styleColor: "#40000000"
+                    styleColor: "#38000000"
+                }
+            }
+
+            // Floating professional User Switcher Popover (z: 25, doesn't shift layout)
+            Item {
+                id: userPopover
+                visible: win.isPrimary && root.userMenuOpen
+                z: 25
+                anchors.horizontalCenter: centerPasswordArea.horizontalCenter
+                anchors.top: centerPasswordArea.top
+                anchors.topMargin: 64
+                width: 264
+                height: popoverCol.implicitHeight + 16
+
+                ThinBlurGlass {
+                    anchors.fill: parent
+                    sourceLayer: bgBlurredFull
+                    rootContainer: win.contentItem
+                    glassRadius: 18
+                    tintColor: Qt.rgba(0.12, 0.14, 0.18, 0.62)
+                    borderColor: Qt.rgba(1, 1, 1, 0.30)
+                }
+
+                ColumnLayout {
+                    id: popoverCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
+                    spacing: 4
+
+                    Repeater {
+                        model: root.availableUsers
+                        delegate: Rectangle {
+                            id: userOptionItem
+                            required property string modelData
+                            readonly property bool isCurrent: root.selectedUser === modelData
+                            readonly property bool isGuest: modelData === root.passwordlessUser
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            radius: 11
+                            color: uOptMouse.containsMouse ? "#28FFFFFF" : (isCurrent ? "#1AFFFFFF" : "transparent")
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 26
+                                    Layout.preferredHeight: 26
+                                    radius: 13
+                                    color: "#40FFFFFF"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: userOptionItem.modelData.charAt(0).toUpperCase()
+                                        color: "#FFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    Text {
+                                        text: userOptionItem.modelData
+                                        color: "#FFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    Text {
+                                        text: userOptionItem.isGuest ? "Guest session" : "Local account"
+                                        color: "#99FFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 10
+                                    }
+                                }
+
+                                Text {
+                                    visible: userOptionItem.isCurrent
+                                    text: "✓"
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            MouseArea {
+                                id: uOptMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.selectedUser = userOptionItem.modelData;
+                                    root.errorText = "";
+                                    root.userMenuOpen = false;
+                                    passField.forceActiveFocus();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: "#24FFFFFF"
+                    }
+
+                    // Other user toggle / custom username field
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.customUserMode ? 40 : 34
+                        radius: 11
+                        color: !root.customUserMode && otherUserMouse.containsMouse ? "#24FFFFFF" : "transparent"
+
+                        Text {
+                            visible: !root.customUserMode
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            text: "Other user…"
+                            color: "#CCFFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+
+                        MouseArea {
+                            id: otherUserMouse
+                            visible: !root.customUserMode
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.customUserMode = true;
+                                customUserField.text = "";
+                                customUserField.forceActiveFocus();
+                            }
+                        }
+
+                        TextField {
+                            id: customUserField
+                            visible: root.customUserMode
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            placeholderText: "Enter username & press Enter"
+                            placeholderTextColor: "#88FFFFFF"
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+                            background: Rectangle {
+                                radius: 9
+                                color: "#22FFFFFF"
+                                border.width: 1
+                                border.color: "#55FFFFFF"
+                            }
+                            onAccepted: {
+                                if (text.trim().length > 0)
+                                    root.selectedUser = text.trim();
+                                root.errorText = "";
+                                root.customUserMode = false;
+                                root.userMenuOpen = false;
+                                passField.forceActiveFocus();
+                            }
+                        }
+                    }
                 }
             }
 
@@ -826,14 +975,15 @@ ShellRoot {
                 width: 112
                 height: 44
                 opacity: win.enterProgress
+                z: 15
 
                 ThinBlurGlass {
                     anchors.fill: parent
-                    sourceLayer: bgLayer
+                    sourceLayer: bgBlurredFull
                     rootContainer: win.contentItem
                     glassRadius: 22
-                    tintColor: cancelMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.80, 0.85, 0.90, 0.24)
-                    borderColor: Qt.rgba(1, 1, 1, 0.34)
+                    tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                    borderColor: Qt.rgba(1, 1, 1, 0.36)
                 }
 
                 Text {
@@ -843,8 +993,6 @@ ShellRoot {
                     font.family: root.uiFont
                     font.pixelSize: 14
                     font.weight: Font.Medium
-                    style: Text.Raised
-                    styleColor: "#30000000"
                 }
 
                 MouseArea {
@@ -881,11 +1029,11 @@ ShellRoot {
 
                     ThinBlurGlass {
                         anchors.fill: parent
-                        sourceLayer: bgLayer
+                        sourceLayer: bgBlurredFull
                         rootContainer: win.contentItem
                         glassRadius: 27
-                        tintColor: userPillMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.82, 0.86, 0.91, 0.26)
-                        borderColor: Qt.rgba(1, 1, 1, 0.36)
+                        tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
+                        borderColor: Qt.rgba(1, 1, 1, 0.38)
                     }
 
                     Row {
@@ -898,7 +1046,7 @@ ShellRoot {
                             height: 34
                             radius: 17
                             anchors.verticalCenter: parent.verticalCenter
-                            color: "#88FFFFFF"
+                            color: "#A8FFFFFF"
 
                             Canvas {
                                 anchors.fill: parent
@@ -919,10 +1067,12 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                            color: "#1B212A"
+                            color: "#FFFFFF"
                             font.family: root.uiFont
                             font.pixelSize: 16
                             font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#28000000"
                         }
 
                         Canvas {
@@ -931,7 +1081,7 @@ ShellRoot {
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#323A45";
+                                ctx.strokeStyle = "#E6FFFFFF";
                                 ctx.lineWidth = 1.6;
                                 ctx.lineCap = "round";
                                 ctx.lineJoin = "round";
@@ -982,6 +1132,7 @@ ShellRoot {
             // Bottom-right Power Menu popover
             Item {
                 visible: win.isPrimary && root.powerMenuOpen
+                z: 25
                 anchors.right: parent.right
                 anchors.bottom: powerBtn.top
                 anchors.rightMargin: 24
@@ -991,10 +1142,11 @@ ShellRoot {
 
                 ThinBlurGlass {
                     anchors.fill: parent
-                    sourceLayer: bgLayer
+                    sourceLayer: bgBlurredFull
                     rootContainer: win.contentItem
                     glassRadius: 18
-                    tintColor: Qt.rgba(0.14, 0.17, 0.22, 0.56)
+                    tintColor: Qt.rgba(0.12, 0.14, 0.18, 0.62)
+                    borderColor: Qt.rgba(1, 1, 1, 0.30)
                 }
 
                 ColumnLayout {
@@ -1013,7 +1165,7 @@ ShellRoot {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 11
-                            color: pItemMouse.containsMouse ? "#30FFFFFF" : "transparent"
+                            color: pItemMouse.containsMouse ? "#28FFFFFF" : "transparent"
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1046,6 +1198,7 @@ ShellRoot {
             Item {
                 id: powerBtn
                 visible: win.isPrimary
+                z: 15
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 24
@@ -1056,11 +1209,11 @@ ShellRoot {
 
                 ThinBlurGlass {
                     anchors.fill: parent
-                    sourceLayer: bgLayer
+                    sourceLayer: bgBlurredFull
                     rootContainer: win.contentItem
                     glassRadius: 21
-                    tintColor: powerBtnMouse.containsMouse ? Qt.rgba(0.24, 0.27, 0.33, 0.50) : Qt.rgba(0.16, 0.19, 0.24, 0.36)
-                    borderColor: Qt.rgba(1, 1, 1, 0.30)
+                    tintColor: powerBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                    borderColor: Qt.rgba(1, 1, 1, 0.36)
                 }
 
                 Canvas {

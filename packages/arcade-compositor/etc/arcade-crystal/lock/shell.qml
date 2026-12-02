@@ -31,7 +31,7 @@ ShellRoot {
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
-        for (const f of ["SF Pro Display", "Inter", "Noto Sans"]) {
+        for (const f of ["SF Pro Display", "SF Pro Rounded", "Inter", "Plus Jakarta Sans", "Noto Sans"]) {
             if (installed.indexOf(f) >= 0)
                 return f;
         }
@@ -112,15 +112,14 @@ ShellRoot {
         }
     }
 
-    // Rounded thin-blur frosted glass surface using MultiEffect maskSource (no rectangular corner bleed)
+    // Artifact-free rounded frosted glass: crops from a single fullscreen pre-blurred source
     component ThinBlurGlass: Item {
         id: glassRoot
         required property Item sourceLayer
         required property Item rootContainer
         property real glassRadius: 24
-        property color tintColor: Qt.rgba(0.20, 0.23, 0.28, 0.34)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.30)
-        property real blurAmount: 0.58
+        property color tintColor: Qt.rgba(1, 1, 1, 0.16)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
 
         readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
 
@@ -146,10 +145,6 @@ ShellRoot {
             anchors.fill: parent
             source: bgSlice
             autoPaddingEnabled: false
-            blurEnabled: true
-            blurMax: 40
-            blur: glassRoot.blurAmount
-            saturation: 0.14
             maskEnabled: true
             maskSource: pillMask
         }
@@ -259,6 +254,20 @@ ShellRoot {
                             }
                         }
 
+                        // Single fullscreen pre-blurred source for all ThinBlurGlass widgets
+                        MultiEffect {
+                            id: bgBlurredFull
+                            anchors.fill: parent
+                            source: bgImages
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blurMax: 48
+                            blur: 0.65
+                            brightness: 0.04
+                            visible: false
+                            layer.enabled: true
+                        }
+
                         MultiEffect {
                             anchors.fill: parent
                             source: bgImages
@@ -266,7 +275,7 @@ ShellRoot {
                             blurEnabled: true
                             blurMax: 48
                             blur: root.unlockOpen ? 0.56 : 0.0
-                            brightness: root.unlockOpen ? -0.06 : 0.0
+                            brightness: root.unlockOpen ? -0.05 : 0.0
                             Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                             Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         }
@@ -409,12 +418,12 @@ ShellRoot {
                         }
                     }
 
-                    // Top-center large thin clock & date
+                    // Top-center large modern clock & date
                     Column {
                         anchors.top: parent.top
-                        anchors.topMargin: Math.max(54, scene.height * 0.085)
+                        anchors.topMargin: Math.max(46, scene.height * 0.075)
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 4
+                        spacing: 2
                         opacity: scene.enterProgress
                         transform: Translate { y: (1 - scene.enterProgress) * -14 }
 
@@ -423,11 +432,11 @@ ShellRoot {
                             text: Qt.formatTime(clock.date, "hh:mm")
                             color: "#FFFFFF"
                             font.family: root.uiFont
-                            font.pixelSize: Math.min(114, Math.max(72, scene.height * 0.125))
-                            font.weight: Font.Light
-                            font.letterSpacing: -2
+                            font.pixelSize: Math.min(148, Math.max(96, scene.height * 0.165))
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: -4
                             style: Text.Raised
-                            styleColor: "#40000000"
+                            styleColor: "#38000000"
                         }
 
                         Text {
@@ -435,10 +444,10 @@ ShellRoot {
                             text: Qt.formatDate(clock.date, "dddd, MMMM d")
                             color: "#F2FFFFFF"
                             font.family: root.uiFont
-                            font.pixelSize: Math.min(24, Math.max(17, scene.height * 0.025))
-                            font.weight: Font.Normal
+                            font.pixelSize: Math.min(25, Math.max(18, scene.height * 0.026))
+                            font.weight: Font.Medium
                             style: Text.Raised
-                            styleColor: "#40000000"
+                            styleColor: "#38000000"
                         }
                     }
 
@@ -639,10 +648,10 @@ ShellRoot {
 
                                 ThinBlurGlass {
                                     anchors.fill: parent
-                                    sourceLayer: bgLayer
+                                    sourceLayer: bgBlurredFull
                                     rootContainer: scene
                                     glassRadius: 23
-                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.36) : Qt.rgba(0.75, 0.80, 0.86, 0.24)
+                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
                                     borderColor: Qt.rgba(1, 1, 1, 0.38)
                                 }
 
@@ -708,10 +717,10 @@ ShellRoot {
 
                         ThinBlurGlass {
                             anchors.fill: parent
-                            sourceLayer: bgLayer
+                            sourceLayer: bgBlurredFull
                             rootContainer: scene
                             glassRadius: 22
-                            tintColor: cancelMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.80, 0.85, 0.90, 0.24)
+                            tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
                             borderColor: Qt.rgba(1, 1, 1, 0.34)
                         }
 
@@ -763,12 +772,11 @@ ShellRoot {
 
                             ThinBlurGlass {
                                 anchors.fill: parent
-                                sourceLayer: bgLayer
+                                sourceLayer: bgBlurredFull
                                 rootContainer: scene
                                 glassRadius: 26
-                                tintColor: Qt.rgba(0.76, 0.80, 0.85, 0.28)
+                                tintColor: Qt.rgba(0.82, 0.86, 0.92, 0.26)
                                 borderColor: Qt.rgba(1, 1, 1, 0.38)
-                                blurAmount: 0.68
                             }
 
                             RowLayout {
@@ -1068,10 +1076,10 @@ ShellRoot {
 
                             ThinBlurGlass {
                                 anchors.fill: parent
-                                sourceLayer: bgLayer
+                                sourceLayer: bgBlurredFull
                                 rootContainer: scene
                                 glassRadius: 27
-                                tintColor: userPillMouse.containsMouse ? Qt.rgba(0.85, 0.89, 0.94, 0.34) : Qt.rgba(0.82, 0.86, 0.91, 0.26)
+                                tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
                                 borderColor: Qt.rgba(1, 1, 1, 0.36)
                             }
 
