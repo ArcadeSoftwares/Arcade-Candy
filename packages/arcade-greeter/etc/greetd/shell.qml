@@ -67,6 +67,10 @@ ShellRoot {
         transitionActive = true;
         transitionTimer.restart();
     }
+    onPowerMenuOpenChanged: {
+        transitionActive = true;
+        transitionTimer.restart();
+    }
 
     Timer {
         id: transitionTimer
@@ -1603,48 +1607,89 @@ ShellRoot {
                 }
             }
 
-            // Idle screen bottom-right Power Menu popover
-            GlassSurface {
-                visible: win.isPrimary && !root.unlockOpen && root.powerMenuOpen
+            // Right-wall expanded frosted blur Power Panel (Power Off, Sleep, Restart)
+            Item {
+                id: powerWallPanel
+                visible: win.isPrimary && !root.unlockOpen && width > 1
                 z: 25
                 anchors.right: parent.right
                 anchors.bottom: powerBtn.top
-                anchors.rightMargin: 24
-                anchors.bottomMargin: 10
-                width: 156
-                height: 86
-                radius: 18
-                topTint: Qt.rgba(0.12, 0.14, 0.18, 0.78)
-                bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.86)
-                rimColor: Qt.rgba(1, 1, 1, 0.30)
+                anchors.bottomMargin: 12
+                width: root.powerMenuOpen ? 182 : 0
+                height: 156
+                opacity: root.powerMenuOpen ? 1 : 0
+                clip: true
+
+                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+                GlassSurface {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.rightMargin: -26
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
+                    radius: 26
+                    topTint: Qt.rgba(0.14, 0.17, 0.22, 0.44)
+                    bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.56)
+                    rimColor: Qt.rgba(1, 1, 1, 0.36)
+                }
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    spacing: 6
 
                     Repeater {
                         model: [
-                            { label: "Restart", command: ["systemctl", "reboot"] },
-                            { label: "Shut down", command: ["systemctl", "poweroff"] }
+                            { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"] },
+                            { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"] },
+                            { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"] }
                         ]
                         delegate: Rectangle {
                             id: powerActionItem
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 11
-                            color: pItemMouse.containsMouse ? "#28FFFFFF" : "transparent"
+                            radius: 14
+                            color: pItemMouse.containsMouse ? "#30FFFFFF" : "#12FFFFFF"
+                            border.width: 1
+                            border.color: pItemMouse.containsMouse ? "#48FFFFFF" : "#18FFFFFF"
 
-                            Text {
+                            Row {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
-                                anchors.leftMargin: 12
-                                text: powerActionItem.modelData.label
-                                color: "#FFFFFF"
-                                font.family: root.uiFont
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
+                                anchors.leftMargin: 10
+                                spacing: 10
+
+                                Rectangle {
+                                    width: 28
+                                    height: 28
+                                    radius: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: "#28FFFFFF"
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 15
+                                        strokeColor: "#F5FFFFFF"
+                                        svgPath: powerActionItem.modelData.svg
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: powerActionItem.modelData.label
+                                    color: "#F5FFFFFF"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                }
                             }
 
                             MouseArea {
