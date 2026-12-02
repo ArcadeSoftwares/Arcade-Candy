@@ -10,6 +10,7 @@ ShellRoot {
     // Theme detection matching lockscreen & greeter (light by default, dark when gsettings prefers dark)
     property bool isDarkTheme: false
     readonly property color themeSurface: isDarkTheme ? "#0B0D12" : "#FFFFFF"
+    readonly property color themeSurfaceBorder: isDarkTheme ? "#222734" : "#E5E7EB"
     readonly property color themePillBg: isDarkTheme ? "#1C212C" : "#F3F4F6"
     readonly property color themePillHover: isDarkTheme ? "#282F3E" : "#E5E7EB"
     readonly property color themeTextPrimary: isDarkTheme ? "#F8FAFC" : "#111827"
@@ -18,6 +19,10 @@ ShellRoot {
 
     // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
     property int dockIconSize: 38
+
+    // Desktop icons state (~/Desktop)
+    property var desktopEntries: []
+    property string selectedDesktopPath: ""
 
     property var pinnedApps: []
     readonly property var liveToplevels: ToplevelManager.toplevels.values
@@ -42,6 +47,59 @@ ShellRoot {
         onTriggered: {
             if (!themeProc.running)
                 themeProc.running = true;
+        }
+    }
+
+    // Poll ~/Desktop entries for Desktop Icons
+    Process {
+        id: desktopEntriesProc
+        command: [
+            "sh", "-c",
+            "dir=$(xdg-user-dir DESKTOP 2>/dev/null || echo \"$HOME/Desktop\"); " +
+            "[ -d \"$dir\" ] || exit 0; " +
+            "for f in \"$dir\"/*; do " +
+            "  [ -e \"$f\" ] || continue; " +
+            "  base=$(basename \"$f\"); " +
+            "  [ \"${base#.}\" != \"$base\" ] && continue; " +
+            "  kind='file'; " +
+            "  label=\"$base\"; " +
+            "  if [ -d \"$f\" ]; then kind='dir'; " +
+            "  elif [ \"${base%.desktop}\" != \"$base\" ]; then " +
+            "    kind='app'; " +
+            "    dname=$(grep -m1 '^Name=' \"$f\" | cut -d= -f2-); " +
+            "    [ -n \"$dname\" ] && label=\"$dname\"; " +
+            "  fi; " +
+            "  printf '%s\\t%s\\t%s\\n' \"$kind\" \"$label\" \"$f\"; " +
+            "done"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                const list = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    const p = line.split("\t");
+                    if (p.length < 3) continue;
+                    list.push({
+                        kind: p[0],
+                        label: p[1],
+                        path: p[2]
+                    });
+                }
+                root.desktopEntries = list;
+            }
+        }
+    }
+
+    Timer {
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        interval: 4000
+        onTriggered: {
+            if (!desktopEntriesProc.running)
+                desktopEntriesProc.running = true;
         }
     }
 
@@ -105,6 +163,16 @@ ShellRoot {
         if (key.indexOf("calamares") !== -1)
             return "M 12 3 L 12 15 M 7 10 L 12 15 L 17 10 M 4 19 L 20 19";
         return "M 4 5 L 20 5 L 20 19 L 4 19 Z M 4 9 L 20 9";
+    }
+
+    function openDesktopEntry(entry) {
+        if (!entry || !entry.path)
+            return;
+        if (entry.kind === "app") {
+            Quickshell.execDetached(["sh", "-c", "gtk-launch \"$(basename \"" + entry.path + "\")\" >/dev/null 2>&1 || xdg-open \"" + entry.path + "\" >/dev/null 2>&1 &"]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "xdg-open \"" + entry.path + "\" >/dev/null 2>&1 &"]);
+        }
     }
 
     function buildDockItems(pinned, toplevels) {
@@ -171,29 +239,6 @@ ShellRoot {
         }
     }
 
-    component CornerFillet: Item {
-        id: filletRoot
-        property real filletSize: 16
-        property color filletColor: root.themeSurface
-        width: filletSize
-        height: filletSize
-
-        Shape {
-            width: 16
-            height: 16
-            scale: filletRoot.filletSize / 16.0
-            transformOrigin: Item.TopLeft
-            antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
-            ShapePath {
-                strokeColor: "transparent"
-                fillColor: filletRoot.filletColor
-                PathSvg { path: "M 0 0 L 16 0 A 16 16 0 0 0 0 16 Z" }
-            }
-        }
-    }
-
     component VectorIcon: Item {
         id: vIcon
         required property string svgPath
@@ -233,112 +278,107 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 8px Top Border
+            // Desktop Icons Grid on Bottom layer (transparent, below all windows)
             PanelWindow {
-                screen: screenScope.modelData
-                color: root.themeSurface
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 8
-                implicitHeight: 8
-                anchors { top: true; left: true; right: true }
-            }
-
-            // 8px Bottom Border
-            PanelWindow {
-                screen: screenScope.modelData
-                color: root.themeSurface
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 8
-                implicitHeight: 8
-                anchors { bottom: true; left: true; right: true }
-            }
-
-            // 8px Left Border
-            PanelWindow {
-                screen: screenScope.modelData
-                color: root.themeSurface
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 8
-                implicitWidth: 8
-                anchors { top: true; bottom: true; left: true }
-            }
-
-            // 8px Right Border
-            PanelWindow {
-                screen: screenScope.modelData
-                color: root.themeSurface
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 8
-                implicitWidth: 8
-                anchors { top: true; bottom: true; right: true }
-            }
-
-            // 4 Curved Inner Corner Fillets (click-through)
-            PanelWindow {
+                visible: screenScope.isPrimary && root.desktopEntries.length > 0
                 screen: screenScope.modelData
                 color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.layer: WlrLayer.Bottom
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
-                implicitWidth: 18
-                implicitHeight: 18
-                margins { top: 8; left: 8 }
-                anchors { top: true; left: true }
-                mask: Region {}
-                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 0 }
+                anchors { top: true; bottom: true; left: true; right: true }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.selectedDesktopPath = ""
+                }
+
+                Flow {
+                    anchors.fill: parent
+                    anchors.topMargin: 24
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+                    anchors.bottomMargin: 96
+                    flow: Flow.TopToBottom
+                    spacing: 14
+
+                    Repeater {
+                        model: root.desktopEntries
+
+                        delegate: Rectangle {
+                            id: deskDelegate
+                            required property var modelData
+                            readonly property bool isSelected: root.selectedDesktopPath === modelData.path
+                            width: 84
+                            height: 88
+                            radius: 12
+                            color: isSelected
+                                ? "#4D00B8D4"
+                                : (deskMouse.containsMouse ? "#2BFFFFFF" : "transparent")
+                            border.width: isSelected ? 1 : 0
+                            border.color: "#80FFFFFF"
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Column {
+                                anchors.centerIn: parent
+                                width: 76
+                                spacing: 6
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 44
+                                    height: 44
+                                    radius: 12
+                                    color: deskDelegate.modelData.kind === "dir" ? "#D91E293B" : "#CC111827"
+                                    border.width: 1
+                                    border.color: "#33FFFFFF"
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 22
+                                        strokeColor: deskDelegate.modelData.kind === "dir" ? "#38BDF8" : "#F8FAFC"
+                                        fillColor: deskDelegate.modelData.kind === "dir" ? "#3338BDF8" : "transparent"
+                                        svgPath: {
+                                            if (deskDelegate.modelData.kind === "dir")
+                                                return "M 3 7 L 3 19 L 21 19 L 21 9 L 12 9 L 10 7 Z";
+                                            if (deskDelegate.modelData.kind === "app")
+                                                return "M 5 5 L 19 5 L 19 19 L 5 19 Z M 9 9 L 15 12 L 9 15 Z";
+                                            return "M 6 3 L 14 3 L 18 7 L 18 21 L 6 21 Z M 14 3 L 14 7 L 18 7";
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    maximumLineCount: 2
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideRight
+                                    text: deskDelegate.modelData.label
+                                    color: "#FFFFFF"
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    style: Text.Raised
+                                    styleColor: "#AA000000"
+                                }
+                            }
+
+                            MouseArea {
+                                id: deskMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectedDesktopPath = deskDelegate.modelData.path
+                                onDoubleClicked: root.openDesktopEntry(deskDelegate.modelData)
+                            }
+                        }
+                    }
+                }
             }
 
-            PanelWindow {
-                screen: screenScope.modelData
-                color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Ignore
-                implicitWidth: 18
-                implicitHeight: 18
-                margins { top: 8; right: 8 }
-                anchors { top: true; right: true }
-                mask: Region {}
-                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 90 }
-            }
-
-            PanelWindow {
-                screen: screenScope.modelData
-                color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Ignore
-                implicitWidth: 18
-                implicitHeight: 18
-                margins { bottom: 8; right: 8 }
-                anchors { bottom: true; right: true }
-                mask: Region {}
-                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 180 }
-            }
-
-            PanelWindow {
-                screen: screenScope.modelData
-                color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Ignore
-                implicitWidth: 18
-                implicitHeight: 18
-                margins { bottom: 8; left: 8 }
-                anchors { bottom: true; left: true }
-                mask: Region {}
-                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 270 }
-            }
-
-            // Bottom-edge attached App Icon Dock (matching lockscreen S-curve dock)
+            // Floating Bottom App Icon Dock (no outer screen border)
             PanelWindow {
                 id: bottomDockWindow
                 visible: screenScope.isPrimary && root.dockItems.length > 0
@@ -347,10 +387,10 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
-                margins.bottom: 8
+                margins.bottom: 10
                 anchors { bottom: true }
-                implicitWidth: bottomActionDock.width + 40
-                implicitHeight: root.dockIconSize + 44
+                implicitWidth: bottomActionDock.width + 16
+                implicitHeight: root.dockIconSize + 36
 
                 Item {
                     id: bottomActionDock
@@ -358,7 +398,6 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: dockIconsRow.implicitWidth + 24
                     height: root.dockIconSize + 20
-                    clip: false
 
                     Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
@@ -371,28 +410,13 @@ ShellRoot {
                         }
                     }
 
-                    // Left & right concave S-curves blending dock smoothly into bottom 8px border
-                    CornerFillet {
-                        anchors.right: parent.left
-                        anchors.bottom: parent.bottom
-                        filletSize: 16
-                        rotation: 180
-                    }
-
-                    CornerFillet {
-                        anchors.left: parent.right
-                        anchors.bottom: parent.bottom
-                        filletSize: 16
-                        rotation: 270
-                    }
-
                     Rectangle {
                         anchors.fill: parent
-                        topLeftRadius: 22
-                        topRightRadius: 22
-                        bottomLeftRadius: 0
-                        bottomRightRadius: 0
+                        radius: 22
                         color: root.themeSurface
+                        border.width: 1
+                        border.color: root.themeSurfaceBorder
+                        antialiasing: true
 
                         Row {
                             id: dockIconsRow
@@ -421,6 +445,8 @@ ShellRoot {
                                         height: 24
                                         radius: 8
                                         color: root.themeSurface
+                                        border.width: 1
+                                        border.color: root.themeSurfaceBorder
                                         z: 20
 
                                         Text {
