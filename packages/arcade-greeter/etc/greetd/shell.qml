@@ -41,14 +41,18 @@ ShellRoot {
 
     property var availableUsers: ["arcade"]
     property string selectedUser: "arcade"
+    property var availableSessions: [{ name: "Arcade Crystal", exec: "arcade-session" }]
+    property string selectedSessionName: "Arcade Crystal"
+    property string selectedSessionExec: "arcade-session"
+
     property string errorText: ""
     property bool busy: false
     property bool launching: false
     property string pendingPassword: ""
     property bool unlockOpen: false
+    property bool sessionPickerOpen: false
+    property bool newSessionMode: false
     property bool showPassword: false
-    property bool userMenuOpen: false
-    property bool customUserMode: false
     property bool powerMenuOpen: false
 
     // Real system status properties
@@ -101,6 +105,30 @@ ShellRoot {
         }
     }
 
+    // Scan installed Wayland & X11 desktop sessions
+    Process {
+        id: sessionsProc
+        running: true
+        command: ["sh", "-c", "for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do [ -f \"$f\" ] || continue; name=$(grep -m1 \"^Name=\" \"$f\" | cut -d= -f2-); exec_cmd=$(grep -m1 \"^Exec=\" \"$f\" | cut -d= -f2-); [ -n \"$name\" ] && [ -n \"$exec_cmd\" ] && printf \"%s\\t%s\\n\" \"$name\" \"$exec_cmd\"; done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                const list = [];
+                for (const line of lines) {
+                    const parts = line.split("\t");
+                    if (parts.length >= 2 && parts[0].length > 0 && parts[1].length > 0) {
+                        list.push({ name: parts[0], exec: parts[1] });
+                    }
+                }
+                if (list.length > 0) {
+                    root.availableSessions = list;
+                    root.selectedSessionName = list[0].name;
+                    root.selectedSessionExec = list[0].exec;
+                }
+            }
+        }
+    }
+
     Process {
         id: statusProc
         command: ["sh", "-c", "wifi=0; for d in /sys/class/net/*; do [ -d \"$d/wireless\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; echo \"$wifi $eth $bt\""]
@@ -134,11 +162,12 @@ ShellRoot {
     Timer {
         id: launchTimer
         interval: 340
-        onTriggered: Greetd.launch(["arcade-session"])
+        onTriggered: Greetd.launch(root.selectedSessionExec.trim().split(/\s+/))
     }
 
     function showError(text) {
         root.errorText = text;
+        root.sessionPickerOpen = false;
         root.unlockOpen = true;
         root.loginFailed();
     }
@@ -191,7 +220,7 @@ ShellRoot {
         }
     }
 
-    // Real Apple-style frosted blur glass using direct cropped Image + MultiEffect (zero ShaderEffectSource artifacts)
+    // Real Apple-style frosted blur glass using direct cropped Image + MultiEffect
     component FrostedGlass: Item {
         id: glassRoot
         required property Item rootContainer
@@ -329,6 +358,107 @@ ShellRoot {
         }
     }
 
+    // Reusable macOS-style circular bottom action button with label below
+    component MacActionBtn: Column {
+        id: actionBtnRoot
+        required property Item rootContainer
+        required property string bgSource
+        required property string label
+        required property string iconType // "power", "restart", "switch", "cancel"
+        signal clicked()
+
+        spacing: 7
+
+        Item {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 44
+            height: 44
+
+            FrostedGlass {
+                anchors.fill: parent
+                rootContainer: actionBtnRoot.rootContainer
+                bgSource: actionBtnRoot.bgSource
+                glassRadius: 22
+                blurStrength: 0.72
+                tintColor: actionMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(1, 1, 1, 0.20)
+                borderColor: Qt.rgba(1, 1, 1, 0.38)
+            }
+
+            Canvas {
+                anchors.centerIn: parent
+                width: 20
+                height: 20
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.strokeStyle = "#F2FFFFFF";
+                    ctx.fillStyle = "#F2FFFFFF";
+                    ctx.lineWidth = 1.6;
+                    ctx.lineCap = "round";
+                    ctx.lineJoin = "round";
+
+                    if (actionBtnRoot.iconType === "power") {
+                        ctx.beginPath();
+                        ctx.arc(10, 10.5, 5.5, -Math.PI * 0.28, Math.PI * 1.28);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(10, 3.5);
+                        ctx.lineTo(10, 9.5);
+                        ctx.stroke();
+                    } else if (actionBtnRoot.iconType === "restart") {
+                        ctx.beginPath();
+                        ctx.arc(10, 10, 5.5, -Math.PI * 0.65, Math.PI * 0.95);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(10, 2.5);
+                        ctx.lineTo(7, 5);
+                        ctx.lineTo(10.5, 6.5);
+                        ctx.closePath();
+                        ctx.fill();
+                    } else if (actionBtnRoot.iconType === "switch") {
+                        // Two-person / switch session icon
+                        ctx.beginPath();
+                        ctx.arc(8, 7.5, 2.6, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.arc(8, 16, 4.6, Math.PI * 1.15, Math.PI * 1.85);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.arc(13.5, 8.5, 2.0, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.arc(13.5, 16, 3.6, Math.PI * 1.2, Math.PI * 1.8);
+                        ctx.stroke();
+                    } else if (actionBtnRoot.iconType === "cancel") {
+                        ctx.beginPath();
+                        ctx.moveTo(5.5, 5.5); ctx.lineTo(14.5, 14.5);
+                        ctx.moveTo(14.5, 5.5); ctx.lineTo(5.5, 14.5);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            MouseArea {
+                id: actionMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: actionBtnRoot.clicked()
+            }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: actionBtnRoot.label
+            color: "#EEFFFFFF"
+            font.family: root.uiFont
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            style: Text.Raised
+            styleColor: "#40000000"
+        }
+    }
+
     Variants {
         model: Quickshell.screens
 
@@ -371,10 +501,14 @@ ShellRoot {
                         passField.forceActiveFocus();
                 }
                 function onUnlockOpenChanged() {
-                    if (root.unlockOpen && win.isPrimary)
+                    if (root.unlockOpen && !root.sessionPickerOpen && win.isPrimary)
                         passField.forceActiveFocus();
                     else if (!root.unlockOpen && win.isPrimary)
                         keyCatcher.forceActiveFocus();
+                }
+                function onSessionPickerOpenChanged() {
+                    if (!root.sessionPickerOpen && root.unlockOpen && win.isPrimary)
+                        passField.forceActiveFocus();
                 }
             }
 
@@ -391,7 +525,7 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth macOS-style blur on password entry
+            // Fullscreen wallpaper layer with smooth macOS-style blur on password / session screens
             Item {
                 id: bgLayer
                 anchors.fill: parent
@@ -448,16 +582,15 @@ ShellRoot {
                 }
             }
 
-            // Capture key presses / click / swipe up anywhere on primary screen to open password prompt
+            // Capture key presses / click / swipe up anywhere on idle screen to open password prompt
             Item {
                 id: keyCatcher
                 anchors.fill: parent
-                focus: win.isPrimary && !root.unlockOpen && !root.userMenuOpen
+                focus: win.isPrimary && !root.unlockOpen
 
                 Keys.onPressed: event => {
                     if (!win.isPrimary || root.busy || root.launching) return;
                     if (event.key === Qt.Key_Escape) {
-                        root.userMenuOpen = false;
                         root.powerMenuOpen = false;
                         return;
                     }
@@ -474,7 +607,6 @@ ShellRoot {
                     onPressed: mouse => {
                         win.swipeStartY = mouse.y;
                         root.powerMenuOpen = false;
-                        root.userMenuOpen = false;
                     }
                     onReleased: mouse => {
                         if (!win.isPrimary) return;
@@ -485,17 +617,6 @@ ShellRoot {
                         if (win.isPrimary && !root.unlockOpen)
                             root.unlockOpen = true;
                     }
-                }
-            }
-
-            // Dismiss popovers when clicking outside while unlockOpen is true
-            MouseArea {
-                visible: win.isPrimary && (root.userMenuOpen || root.powerMenuOpen)
-                anchors.fill: parent
-                z: 10
-                onClicked: {
-                    root.userMenuOpen = false;
-                    root.powerMenuOpen = false;
                 }
             }
 
@@ -625,15 +746,18 @@ ShellRoot {
                 }
             }
 
-            // Top-center large modern clock & date
+            // Top-center large modern clock & date (hidden in fullscreen session picker for clean macOS feel)
             Column {
                 id: clockBlock
                 anchors.top: parent.top
                 anchors.topMargin: Math.max(46, win.height * 0.075)
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 2
-                opacity: win.enterProgress
+                opacity: root.sessionPickerOpen ? 0 : win.enterProgress
+                visible: opacity > 0.01
                 transform: Translate { y: (1 - win.enterProgress) * -14 }
+
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -659,12 +783,12 @@ ShellRoot {
                 }
             }
 
-            // CENTER PASSWORD ENTRY VIEW (smooth macOS fade + scale transition)
+            // 1. CENTER PASSWORD ENTRY VIEW
             Column {
                 id: centerPasswordArea
                 visible: win.isPrimary && opacity > 0.01
-                opacity: root.unlockOpen ? win.enterProgress : 0
-                scale: root.unlockOpen ? 1.0 : 0.95
+                opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
+                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.95
                 width: 420
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 32
@@ -678,7 +802,7 @@ ShellRoot {
                 readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                 transform: Translate {
                     x: centerPasswordArea.shakeX
-                    y: root.unlockOpen ? 0 : 14
+                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 14
                     Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 }
 
@@ -691,9 +815,8 @@ ShellRoot {
                     duration: 500
                 }
 
-                // Centered User Avatar + Username + Chevron trigger
+                // Centered User Avatar + Username + Session subtitle
                 Item {
-                    id: userHeaderItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: userHeaderRow.implicitWidth + 16
                     height: 56
@@ -709,22 +832,32 @@ ShellRoot {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        Text {
+                        Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                            color: "#FFFFFF"
-                            font.family: root.uiFont
-                            font.pixelSize: 19
-                            font.weight: Font.Medium
-                            style: Text.Raised
-                            styleColor: "#38000000"
+                            spacing: 1
+                            Text {
+                                text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 19
+                                font.weight: Font.Medium
+                                style: Text.Raised
+                                styleColor: "#38000000"
+                            }
+                            Text {
+                                text: root.selectedSessionName
+                                color: "#CCFFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 11
+                                font.weight: Font.Normal
+                                style: Text.Raised
+                                styleColor: "#38000000"
+                            }
                         }
 
                         Canvas {
                             width: 12; height: 12
                             anchors.verticalCenter: parent.verticalCenter
-                            rotation: root.userMenuOpen ? 180 : 0
-                            Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
@@ -743,13 +876,12 @@ ShellRoot {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            root.userMenuOpen = !root.userMenuOpen;
-                            root.customUserMode = false;
+                            root.newSessionMode = false;
+                            root.sessionPickerOpen = true;
                         }
                     }
                 }
 
-                // "Enter password" label
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.passwordless ? "Press Enter to sign in" : "Enter password"
@@ -803,7 +935,6 @@ ShellRoot {
                                 Keys.onEscapePressed: {
                                     text = "";
                                     root.errorText = "";
-                                    root.userMenuOpen = false;
                                     root.unlockOpen = false;
                                 }
 
@@ -843,7 +974,6 @@ ShellRoot {
                                 Layout.preferredHeight: 28
 
                                 Canvas {
-                                    id: eyeCanvas
                                     anchors.centerIn: parent
                                     width: 22
                                     height: 16
@@ -858,19 +988,16 @@ ShellRoot {
                                         ctx.lineCap = "round";
                                         ctx.lineJoin = "round";
 
-                                        // Upper & lower eyelid curves
                                         ctx.beginPath();
                                         ctx.moveTo(2, 8);
                                         ctx.bezierCurveTo(6, 2.5, 16, 2.5, 20, 8);
                                         ctx.bezierCurveTo(16, 13.5, 6, 13.5, 2, 8);
                                         ctx.stroke();
 
-                                        // Iris / pupil
                                         ctx.beginPath();
                                         ctx.arc(11, 8, 2.4, 0, Math.PI * 2);
                                         ctx.fill();
 
-                                        // Diagonal slash when password is visible (click to hide)
                                         if (revealed) {
                                             ctx.beginPath();
                                             ctx.moveTo(4, 13.5);
@@ -889,7 +1016,7 @@ ShellRoot {
                         }
                     }
 
-                    // Circular frosted '>' submit button anchored to the right of the centered password pill
+                    // Circular frosted '>' submit button
                     Item {
                         anchors.left: passPillBox.right
                         anchors.leftMargin: 12
@@ -958,216 +1085,398 @@ ShellRoot {
                 }
             }
 
-            // Floating professional User Switcher Popover (z: 25)
-            Item {
-                id: userPopover
-                visible: win.isPrimary && root.userMenuOpen
-                z: 25
-                anchors.horizontalCenter: centerPasswordArea.horizontalCenter
-                anchors.top: centerPasswordArea.top
-                anchors.topMargin: 64
-                width: 268
-                height: popoverCol.implicitHeight + 16
-
-                FrostedGlass {
-                    anchors.fill: parent
-                    rootContainer: win.contentItem
-                    bgSource: win.currentBgUrl
-                    glassRadius: 18
-                    blurStrength: 0.78
-                    glassBrightness: -0.10
-                    tintColor: Qt.rgba(0.10, 0.12, 0.16, 0.60)
-                    borderColor: Qt.rgba(1, 1, 1, 0.30)
-                }
-
-                ColumnLayout {
-                    id: popoverCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 8
-                    spacing: 4
-
-                    Repeater {
-                        model: root.availableUsers
-                        delegate: Rectangle {
-                            id: userOptionItem
-                            required property string modelData
-                            readonly property bool isCurrent: root.selectedUser === modelData
-                            readonly property bool isGuest: modelData === root.passwordlessUser
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 42
-                            radius: 11
-                            color: uOptMouse.containsMouse ? "#28FFFFFF" : (isCurrent ? "#1AFFFFFF" : "transparent")
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
-
-                                UserAvatar {
-                                    size: 28
-                                    isGuest: userOptionItem.isGuest
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    Text {
-                                        text: userOptionItem.modelData
-                                        color: "#FFFFFF"
-                                        font.family: root.uiFont
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    Text {
-                                        text: userOptionItem.isGuest ? "Guest session" : "Local account"
-                                        color: "#99FFFFFF"
-                                        font.family: root.uiFont
-                                        font.pixelSize: 10
-                                    }
-                                }
-
-                                Text {
-                                    visible: userOptionItem.isCurrent
-                                    text: "✓"
-                                    color: "#FFFFFF"
-                                    font.pixelSize: 13
-                                    font.weight: Font.Bold
-                                }
-                            }
-
-                            MouseArea {
-                                id: uOptMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.selectedUser = userOptionItem.modelData;
-                                    root.errorText = "";
-                                    root.userMenuOpen = false;
-                                    passField.forceActiveFocus();
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: "#24FFFFFF"
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: root.customUserMode ? 40 : 34
-                        radius: 11
-                        color: !root.customUserMode && otherUserMouse.containsMouse ? "#24FFFFFF" : "transparent"
-
-                        Text {
-                            visible: !root.customUserMode
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 12
-                            text: "Other user…"
-                            color: "#CCFFFFFF"
-                            font.family: root.uiFont
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-
-                        MouseArea {
-                            id: otherUserMouse
-                            visible: !root.customUserMode
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.customUserMode = true;
-                                customUserField.text = "";
-                                customUserField.forceActiveFocus();
-                            }
-                        }
-
-                        TextField {
-                            id: customUserField
-                            visible: root.customUserMode
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            placeholderText: "Enter username & press Enter"
-                            placeholderTextColor: "#88FFFFFF"
-                            color: "#FFFFFF"
-                            font.family: root.uiFont
-                            font.pixelSize: 12
-                            background: Rectangle {
-                                radius: 9
-                                color: "#22FFFFFF"
-                                border.width: 1
-                                border.color: "#55FFFFFF"
-                            }
-                            onAccepted: {
-                                if (text.trim().length > 0)
-                                    root.selectedUser = text.trim();
-                                root.errorText = "";
-                                root.customUserMode = false;
-                                root.userMenuOpen = false;
-                                passField.forceActiveFocus();
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Bottom-center frosted Cancel pill (when password prompt is open)
-            Item {
+            // Bottom macOS-style Action Row on Password Screen (Shut Down, Restart, Switch Session, Cancel)
+            Row {
                 visible: win.isPrimary && opacity > 0.01
-                opacity: root.unlockOpen ? win.enterProgress : 0
-                scale: root.unlockOpen ? 1.0 : 0.92
+                opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
+                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.94
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: Math.max(30, win.height * 0.045)
+                anchors.bottomMargin: Math.max(28, win.height * 0.045)
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 112
-                height: 44
+                spacing: 32
                 z: 15
 
                 Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-                FrostedGlass {
-                    anchors.fill: parent
+                MacActionBtn {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
-                    glassRadius: 22
-                    blurStrength: 0.72
-                    tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                    borderColor: Qt.rgba(1, 1, 1, 0.38)
+                    label: "Shut Down"
+                    iconType: "power"
+                    onClicked: {
+                        powerProc.command = ["systemctl", "poweroff"];
+                        powerProc.running = true;
+                    }
                 }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "Cancel"
-                    color: "#FFFFFF"
-                    font.family: root.uiFont
-                    font.pixelSize: 14
-                    font.weight: Font.Medium
+                MacActionBtn {
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    label: "Restart"
+                    iconType: "restart"
+                    onClicked: {
+                        powerProc.command = ["systemctl", "reboot"];
+                        powerProc.running = true;
+                    }
                 }
 
-                MouseArea {
-                    id: cancelMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                MacActionBtn {
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    label: "Switch Session"
+                    iconType: "switch"
+                    onClicked: {
+                        root.newSessionMode = false;
+                        root.sessionPickerOpen = true;
+                    }
+                }
+
+                MacActionBtn {
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    label: "Cancel"
+                    iconType: "cancel"
                     onClicked: {
                         passField.text = "";
                         root.errorText = "";
-                        root.userMenuOpen = false;
                         root.unlockOpen = false;
                     }
                 }
             }
 
-            // IDLE BOTTOM-CENTER FROSTED USER PILL (smooth macOS fade + scale transition)
+            // 2. FULLSCREEN MACOS-STYLE SESSION / USER PICKER (with '+' circle for new session)
+            Item {
+                id: sessionPickerView
+                visible: win.isPrimary && opacity > 0.01
+                opacity: (root.unlockOpen && root.sessionPickerOpen) ? win.enterProgress : 0
+                scale: (root.unlockOpen && root.sessionPickerOpen) ? 1.0 : 0.95
+                anchors.fill: parent
+                z: 20
+
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                Column {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -20
+                    spacing: 28
+
+                    // Horizontal row of circular user avatars + '+' New Session circle
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 36
+
+                        Repeater {
+                            model: root.availableUsers
+                            delegate: Column {
+                                id: pickerUserCol
+                                required property string modelData
+                                readonly property bool isCurrent: root.selectedUser === modelData
+                                readonly property bool isGuest: modelData === root.passwordlessUser
+                                spacing: 10
+
+                                Item {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 88
+                                    height: 88
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 44
+                                        color: "transparent"
+                                        border.width: pickerUserMouse.containsMouse || pickerUserCol.isCurrent ? 2.5 : 0
+                                        border.color: "#E6FFFFFF"
+                                    }
+
+                                    UserAvatar {
+                                        anchors.centerIn: parent
+                                        size: 80
+                                        isGuest: pickerUserCol.isGuest
+                                        scale: pickerUserMouse.containsMouse ? 1.05 : 1.0
+                                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                    }
+
+                                    MouseArea {
+                                        id: pickerUserMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.selectedUser = pickerUserCol.modelData;
+                                            root.errorText = "";
+                                            root.newSessionMode = false;
+                                            root.sessionPickerOpen = false;
+                                        }
+                                    }
+                                }
+
+                                Column {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    spacing: 2
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: pickerUserCol.isGuest ? "Guest User" : pickerUserCol.modelData
+                                        color: "#FFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 15
+                                        font.weight: Font.Medium
+                                        style: Text.Raised
+                                        styleColor: "#38000000"
+                                    }
+                                    Text {
+                                        visible: pickerUserCol.isGuest
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: pickerUserCol.modelData
+                                        color: "#BBFFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+
+                        // '+' Circle to create / start a new custom user session
+                        Column {
+                            spacing: 10
+
+                            Item {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 88
+                                height: 88
+
+                                FrostedGlass {
+                                    anchors.centerIn: parent
+                                    width: 80
+                                    height: 80
+                                    rootContainer: win.contentItem
+                                    bgSource: win.currentBgUrl
+                                    glassRadius: 40
+                                    blurStrength: 0.72
+                                    tintColor: newSessMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
+                                    borderColor: root.newSessionMode ? "#E6FFFFFF" : Qt.rgba(1, 1, 1, 0.42)
+                                    scale: newSessMouse.containsMouse ? 1.05 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                }
+
+                                Canvas {
+                                    anchors.centerIn: parent
+                                    width: 28
+                                    height: 28
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        ctx.strokeStyle = "#F2FFFFFF";
+                                        ctx.lineWidth = 2.2;
+                                        ctx.lineCap = "round";
+                                        ctx.beginPath();
+                                        ctx.moveTo(14, 4); ctx.lineTo(14, 24);
+                                        ctx.moveTo(4, 14); ctx.lineTo(24, 14);
+                                        ctx.stroke();
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: newSessMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.newSessionMode = !root.newSessionMode;
+                                        if (root.newSessionMode) {
+                                            newSessionUserField.text = "";
+                                            newSessionUserField.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "New Session"
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 15
+                                font.weight: Font.Medium
+                                style: Text.Raised
+                                styleColor: "#38000000"
+                            }
+                        }
+                    }
+
+                    // Inline New Session username input (when '+' circle is clicked)
+                    Item {
+                        visible: root.newSessionMode
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 280
+                        height: 44
+
+                        FrostedGlass {
+                            anchors.fill: parent
+                            rootContainer: win.contentItem
+                            bgSource: win.currentBgUrl
+                            glassRadius: 22
+                            blurStrength: 0.72
+                            tintColor: Qt.rgba(1, 1, 1, 0.18)
+                            borderColor: "#E6FFFFFF"
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            TextField {
+                                id: newSessionUserField
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                placeholderText: "Enter username for new session"
+                                placeholderTextColor: "#B0FFFFFF"
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 13
+                                background: Item {}
+                                onAccepted: {
+                                    if (text.trim().length > 0) {
+                                        root.selectedUser = text.trim();
+                                        root.errorText = "";
+                                        root.newSessionMode = false;
+                                        root.sessionPickerOpen = false;
+                                    }
+                                }
+                                Keys.onEscapePressed: root.newSessionMode = false
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                radius: 15
+                                color: newGoMouse.containsMouse ? "#45FFFFFF" : "#25FFFFFF"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "→"
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                }
+                                MouseArea {
+                                    id: newGoMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: newSessionUserField.accepted()
+                                }
+                            }
+                        }
+                    }
+
+                    // Available Desktop Sessions selector (e.g., Arcade Crystal / any installed .desktop session)
+                    Column {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 8
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Desktop Session"
+                            color: "#CCFFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#38000000"
+                        }
+
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 10
+
+                            Repeater {
+                                model: root.availableSessions
+                                delegate: Item {
+                                    id: sessItem
+                                    required property var modelData
+                                    readonly property bool active: root.selectedSessionName === modelData.name
+                                    width: sessLabel.implicitWidth + 28
+                                    height: 34
+
+                                    FrostedGlass {
+                                        anchors.fill: parent
+                                        rootContainer: win.contentItem
+                                        bgSource: win.currentBgUrl
+                                        glassRadius: 17
+                                        blurStrength: 0.70
+                                        tintColor: sessItem.active ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.14)
+                                        borderColor: sessItem.active ? "#E6FFFFFF" : Qt.rgba(1, 1, 1, 0.28)
+                                    }
+
+                                    Text {
+                                        id: sessLabel
+                                        anchors.centerIn: parent
+                                        text: sessItem.modelData.name
+                                        color: "#FFFFFF"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                        font.weight: sessItem.active ? Font.DemiBold : Font.Normal
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.selectedSessionName = sessItem.modelData.name;
+                                            root.selectedSessionExec = sessItem.modelData.exec;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom macOS-style Action Row on Session Picker (Shut Down, Restart, Back)
+                Row {
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.max(28, win.height * 0.045)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 36
+
+                    MacActionBtn {
+                        rootContainer: win.contentItem
+                        bgSource: win.currentBgUrl
+                        label: "Shut Down"
+                        iconType: "power"
+                        onClicked: {
+                            powerProc.command = ["systemctl", "poweroff"];
+                            powerProc.running = true;
+                        }
+                    }
+
+                    MacActionBtn {
+                        rootContainer: win.contentItem
+                        bgSource: win.currentBgUrl
+                        label: "Restart"
+                        iconType: "restart"
+                        onClicked: {
+                            powerProc.command = ["systemctl", "reboot"];
+                            powerProc.running = true;
+                        }
+                    }
+
+                    MacActionBtn {
+                        rootContainer: win.contentItem
+                        bgSource: win.currentBgUrl
+                        label: "Back"
+                        iconType: "cancel"
+                        onClicked: {
+                            root.newSessionMode = false;
+                            root.sessionPickerOpen = false;
+                        }
+                    }
+                }
+            }
+
+            // 3. IDLE BOTTOM-CENTER FROSTED USER PILL
             Column {
                 id: idleBottomArea
                 visible: win.isPrimary && opacity > 0.01
@@ -1273,9 +1582,9 @@ ShellRoot {
                 }
             }
 
-            // Bottom-right Power Menu popover
+            // Idle screen bottom-right Power Menu popover
             Item {
-                visible: win.isPrimary && root.powerMenuOpen
+                visible: win.isPrimary && !root.unlockOpen && root.powerMenuOpen
                 z: 25
                 anchors.right: parent.right
                 anchors.bottom: powerBtn.top
@@ -1340,10 +1649,10 @@ ShellRoot {
                 }
             }
 
-            // Bottom-right circular frosted Power Button
+            // Idle screen bottom-right circular frosted Power Button
             Item {
                 id: powerBtn
-                visible: win.isPrimary
+                visible: win.isPrimary && !root.unlockOpen
                 z: 15
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
