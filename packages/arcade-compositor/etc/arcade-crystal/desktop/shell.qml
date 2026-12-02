@@ -1096,20 +1096,57 @@ ShellRoot {
                                         }
                                     }
 
+                                    onIsMinimizedChanged: {
+                                        if (isRunning) {
+                                            if (isMinimized)
+                                                genieAbsorbAnim.restart();
+                                            else
+                                                genieRestoreAnim.restart();
+                                        }
+                                    }
+
+                                    SequentialAnimation {
+                                        id: genieAbsorbAnim
+                                        ParallelAnimation {
+                                            NumberAnimation { target: iconTile; property: "lampY"; to: 5; duration: 140; easing.type: Easing.InCubic }
+                                            NumberAnimation { target: iconTile; property: "lampScale"; to: 0.82; duration: 140; easing.type: Easing.InCubic }
+                                        }
+                                        ParallelAnimation {
+                                            NumberAnimation { target: iconTile; property: "lampY"; to: 0; duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+                                            NumberAnimation { target: iconTile; property: "lampScale"; to: 1.0; duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+                                        }
+                                    }
+
+                                    SequentialAnimation {
+                                        id: genieRestoreAnim
+                                        ParallelAnimation {
+                                            NumberAnimation { target: iconTile; property: "lampY"; to: -8; duration: 150; easing.type: Easing.OutCubic }
+                                            NumberAnimation { target: iconTile; property: "lampScale"; to: 1.14; duration: 150; easing.type: Easing.OutCubic }
+                                        }
+                                        ParallelAnimation {
+                                            NumberAnimation { target: iconTile; property: "lampY"; to: 0; duration: 220; easing.type: Easing.OutBounce }
+                                            NumberAnimation { target: iconTile; property: "lampScale"; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                        }
+                                    }
+
                                     Rectangle {
                                         id: iconTile
+                                        property real lampY: 0
+                                        property real lampScale: 1.0
                                         width: root.dockIconSize + 6
                                         height: root.dockIconSize + 6
                                         anchors.top: parent.top
+                                        anchors.topMargin: lampY
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         radius: Math.round((root.dockIconSize + 6) * 0.30)
-                                        scale: appMouse.pressed ? 0.90 : (appMouse.containsMouse ? 1.12 : 1.0)
+                                        scale: (appMouse.pressed ? 0.90 : (appMouse.containsMouse ? 1.12 : 1.0)) * lampScale
                                         color: appDelegate.isActive
                                             ? root.themePillHover
                                             : (appMouse.containsMouse ? root.themePillHover : root.themePillBg)
                                         opacity: appDelegate.isMinimized ? 0.62 : 1.0
 
                                         Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+                                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                         Behavior on color { ColorAnimation { duration: 140 } }
 
                                         Image {
