@@ -201,6 +201,12 @@ ShellRoot {
         }
     }
 
+    Timer {
+        id: powerCloseTimer
+        interval: 180
+        onTriggered: root.powerMenuOpen = false
+    }
+
     Process {
         id: powerProc
     }
@@ -1609,29 +1615,38 @@ ShellRoot {
                 }
             }
 
-            // Right-wall expanded solid theme-aware Power Bar (no frost: black/white based on desktop theme)
+            // Right-wall bottom-attached solid theme-aware Power Panel (opens on hover, hides powerBtn, shows labels)
             Item {
                 id: powerWallPanel
                 visible: win.isPrimary && !root.unlockOpen && width > 1
                 z: 25
                 anchors.right: parent.right
-                anchors.bottom: powerBtn.top
-                anchors.bottomMargin: 12
-                width: root.powerMenuOpen ? 60 : 0
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 18
+                width: root.powerMenuOpen ? 168 : 0
                 height: 158
                 opacity: root.powerMenuOpen ? 1 : 0
                 clip: true
 
-                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered)
+                            powerCloseTimer.stop();
+                        else
+                            powerCloseTimer.restart();
+                    }
+                }
 
                 Rectangle {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.rightMargin: -18
-                    radius: 18
+                    anchors.rightMargin: -20
+                    radius: 20
                     antialiasing: true
                     color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
                     border.width: 1
@@ -1640,11 +1655,11 @@ ShellRoot {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 9
-                    anchors.rightMargin: 9
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 12
                     anchors.topMargin: 10
                     anchors.bottomMargin: 10
-                    spacing: 8
+                    spacing: 7
 
                     Repeater {
                         model: [
@@ -1665,15 +1680,35 @@ ShellRoot {
                                 return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#FADDD9" : "#EDE4E2") : "#F4ECEA";
                             }
 
-                            VectorIcon {
-                                anchors.centerIn: parent
-                                iconSize: 18
-                                strokeColor: {
-                                    if (root.isDarkTheme)
-                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA";
-                                    return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                spacing: 10
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 17
+                                    strokeColor: {
+                                        if (root.isDarkTheme)
+                                            return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA";
+                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
+                                    }
+                                    svgPath: powerActionItem.modelData.svg
                                 }
-                                svgPath: powerActionItem.modelData.svg
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: powerActionItem.modelData.label
+                                    color: {
+                                        if (root.isDarkTheme)
+                                            return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF8E9C" : "#F5F7FA";
+                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
+                                    }
+                                    font.family: root.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                }
                             }
 
                             MouseArea {
@@ -1681,6 +1716,7 @@ ShellRoot {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
+                                onEntered: powerCloseTimer.stop()
                                 onClicked: {
                                     root.powerMenuOpen = false;
                                     powerProc.command = powerActionItem.modelData.command;
@@ -1692,10 +1728,10 @@ ShellRoot {
                 }
             }
 
-            // Idle screen bottom-right solid theme-aware Power Button (no frost)
+            // Idle screen bottom-right solid theme-aware Power Button (hides smoothly when panel opens)
             Rectangle {
                 id: powerBtn
-                visible: win.isPrimary && !root.unlockOpen
+                visible: win.isPrimary && !root.unlockOpen && opacity > 0.01
                 z: 15
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -1705,7 +1741,10 @@ ShellRoot {
                 height: 42
                 radius: 21
                 antialiasing: true
-                opacity: win.enterProgress
+                opacity: root.powerMenuOpen ? 0 : win.enterProgress
+                scale: root.powerMenuOpen ? 0.72 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                 color: {
                     if (root.isDarkTheme)
                         return powerBtnMouse.containsMouse ? "#252B38" : "#14171F";
@@ -1726,7 +1765,15 @@ ShellRoot {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.powerMenuOpen = !root.powerMenuOpen
+                    onEntered: {
+                        powerCloseTimer.stop();
+                        root.powerMenuOpen = true;
+                    }
+                    onExited: powerCloseTimer.restart()
+                    onClicked: {
+                        powerCloseTimer.stop();
+                        root.powerMenuOpen = true;
+                    }
                 }
             }
         }
