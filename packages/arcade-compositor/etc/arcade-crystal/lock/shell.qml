@@ -45,7 +45,19 @@ ShellRoot {
     property bool unlocking: false
     property bool unlockOpen: false
     property bool showPassword: false
+    property bool transitionActive: false
     property string statusText: ""
+
+    onUnlockOpenChanged: {
+        transitionActive = true;
+        transitionTimer.restart();
+    }
+
+    Timer {
+        id: transitionTimer
+        interval: 420
+        onTriggered: root.transitionActive = false
+    }
     property string pendingPassword: ""
     property var primaryPasswordField: null
 
@@ -204,6 +216,19 @@ ShellRoot {
         onWidthChanged: updateMappedPos()
         onHeightChanged: updateMappedPos()
         onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
+
+        FrameAnimation {
+            running: glassRoot.blurSource !== null && glassRoot.rootContainer !== null && glassRoot.visible && (root.transitionActive || glassRoot.opacity < 0.999)
+            onTriggered: glassRoot.updateMappedPos()
+        }
+
+        Connections {
+            target: root
+            function onTransitionActiveChanged() {
+                if (!root.transitionActive)
+                    glassRoot.updateMappedPos();
+            }
+        }
 
         ShaderEffectSource {
             id: bgSlice

@@ -57,6 +57,22 @@ ShellRoot {
     property bool newSessionMode: false
     property bool showPassword: false
     property bool powerMenuOpen: false
+    property bool transitionActive: false
+
+    onUnlockOpenChanged: {
+        transitionActive = true;
+        transitionTimer.restart();
+    }
+    onSessionPickerOpenChanged: {
+        transitionActive = true;
+        transitionTimer.restart();
+    }
+
+    Timer {
+        id: transitionTimer
+        interval: 420
+        onTriggered: root.transitionActive = false
+    }
 
     // Real system status properties
     property bool wifiConnected: false
@@ -276,6 +292,19 @@ ShellRoot {
         onWidthChanged: updateMappedPos()
         onHeightChanged: updateMappedPos()
         onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
+
+        FrameAnimation {
+            running: glassRoot.blurSource !== null && glassRoot.rootContainer !== null && glassRoot.visible && (root.transitionActive || glassRoot.opacity < 0.999)
+            onTriggered: glassRoot.updateMappedPos()
+        }
+
+        Connections {
+            target: root
+            function onTransitionActiveChanged() {
+                if (!root.transitionActive)
+                    glassRoot.updateMappedPos();
+            }
+        }
 
         ShaderEffectSource {
             id: bgSlice
