@@ -1028,7 +1028,7 @@ ShellRoot {
                 }
             }
 
-            // Bottom-edge liquid-expanding Action Dock on Password Screen (red-highlighted Cancel)
+            // Bottom-edge liquid-expanding Action Dock on Password & Session Picker Screens
             Item {
                 id: bottomActionDock
                 visible: win.isPrimary && height > 1
@@ -1037,8 +1037,8 @@ ShellRoot {
                 anchors.bottomMargin: 8
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: bottomDockRow.implicitWidth + 28
-                height: (root.unlockOpen && !root.sessionPickerOpen) ? 58 : 0
-                opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
+                height: root.unlockOpen ? 58 : 0
+                opacity: root.unlockOpen ? win.enterProgress : 0
 
                 Behavior on height { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -1089,6 +1089,7 @@ ShellRoot {
                             delegate: Rectangle {
                                 id: dockActionItem
                                 required property var modelData
+                                visible: !root.sessionPickerOpen || dockActionItem.modelData.key !== "switch"
                                 width: dockItemRow.implicitWidth + 24
                                 height: 38
                                 radius: 13
@@ -1122,7 +1123,7 @@ ShellRoot {
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: dockActionItem.modelData.label
+                                        text: (dockActionItem.modelData.key === "cancel" && root.sessionPickerOpen) ? "Back" : dockActionItem.modelData.label
                                         color: {
                                             if (dockActionItem.modelData.isCancel)
                                                 return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
@@ -1150,9 +1151,14 @@ ShellRoot {
                                             root.newSessionMode = false;
                                             root.sessionPickerOpen = true;
                                         } else if (dockActionItem.modelData.key === "cancel") {
-                                            passField.text = "";
-                                            root.errorText = "";
-                                            root.unlockOpen = false;
+                                            if (root.sessionPickerOpen) {
+                                                root.newSessionMode = false;
+                                                root.sessionPickerOpen = false;
+                                            } else {
+                                                passField.text = "";
+                                                root.errorText = "";
+                                                root.unlockOpen = false;
+                                            }
                                         }
                                     }
                                 }
@@ -1367,94 +1373,94 @@ ShellRoot {
                         }
                     }
 
-                    // Available Desktop Sessions selector
+                    // Available Desktop Sessions selector (sleek theme-aware segmented pill bar)
                     Column {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 8
+                        spacing: 10
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Desktop Session"
-                            color: "#D9FFFFFF"
+                            color: "#E6FFFFFF"
                             font.family: root.uiFont
                             font.pixelSize: 12
-                            font.weight: Font.Medium
+                            font.weight: Font.DemiBold
                             style: Text.Raised
-                            styleColor: "#55000000"
+                            styleColor: "#66000000"
                         }
 
-                        Row {
+                        Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 10
+                            width: sessRow.implicitWidth + 12
+                            height: 46
+                            radius: 23
+                            color: root.themeSurface
+                            border.width: 1
+                            border.color: root.themePillBorder
+                            antialiasing: true
 
-                            Repeater {
-                                model: root.availableSessions
-                                delegate: WhitePill {
-                                    id: sessItem
-                                    required property var modelData
-                                    readonly property bool active: root.selectedSessionName === modelData.name
-                                    width: sessLabel.implicitWidth + 28
-                                    height: 34
-                                    radius: 17
-                                    color: sessItem.active ? root.themePillBg : root.themePillSubtle
-                                    border.width: sessItem.active ? 2 : 1
-                                    border.color: sessItem.active ? root.themeText : root.themePillBorder
+                            Row {
+                                id: sessRow
+                                anchors.centerIn: parent
+                                spacing: 6
 
-                                    Text {
-                                        id: sessLabel
-                                        anchors.centerIn: parent
-                                        text: sessItem.modelData.name
-                                        color: root.themeText
-                                        font.family: root.uiFont
-                                        font.pixelSize: 12
-                                        font.weight: sessItem.active ? Font.DemiBold : Font.Normal
-                                    }
+                                Repeater {
+                                    model: root.availableSessions
+                                    delegate: Rectangle {
+                                        id: sessItem
+                                        required property var modelData
+                                        readonly property bool active: root.selectedSessionName === modelData.name
+                                        width: sessContentRow.implicitWidth + 24
+                                        height: 34
+                                        radius: 17
+                                        antialiasing: true
+                                        color: {
+                                            if (sessItem.active)
+                                                return root.isDarkTheme ? "#232938" : "#EEF2F7";
+                                            if (sessMouse.containsMouse)
+                                                return root.isDarkTheme ? "#1B202C" : "#F5F7FA";
+                                            return "transparent";
+                                        }
 
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.selectedSessionName = sessItem.modelData.name;
-                                            root.selectedSessionExec = sessItem.modelData.exec;
+                                        Behavior on color { ColorAnimation { duration: 140 } }
+
+                                        Row {
+                                            id: sessContentRow
+                                            anchors.centerIn: parent
+                                            spacing: 7
+
+                                            Rectangle {
+                                                visible: sessItem.active
+                                                width: 7
+                                                height: 7
+                                                radius: 3.5
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                color: "#00B8D4"
+                                            }
+
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: sessItem.modelData.name
+                                                color: sessItem.active ? root.themeText : root.themeMutedText
+                                                font.family: root.uiFont
+                                                font.pixelSize: 12
+                                                font.weight: sessItem.active ? Font.DemiBold : Font.Medium
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: sessMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.selectedSessionName = sessItem.modelData.name;
+                                                root.selectedSessionExec = sessItem.modelData.exec;
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Bottom macOS-style Action Row on Session Picker
-                Row {
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: Math.max(28, win.height * 0.045)
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 36
-
-                    MacActionBtn {
-                        label: "Shut Down"
-                        svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
-                        onClicked: {
-                            powerProc.command = ["systemctl", "poweroff"];
-                            powerProc.running = true;
-                        }
-                    }
-
-                    MacActionBtn {
-                        label: "Restart"
-                        svgPath: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10"
-                        onClicked: {
-                            powerProc.command = ["systemctl", "reboot"];
-                            powerProc.running = true;
-                        }
-                    }
-
-                    MacActionBtn {
-                        label: "Back"
-                        svgPath: "M18 6 L6 18 M6 6 L18 18"
-                        onClicked: {
-                            root.newSessionMode = false;
-                            root.sessionPickerOpen = false;
                         }
                     }
                 }
