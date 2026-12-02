@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
@@ -184,11 +183,11 @@ ShellRoot {
         }
     }
 
-    // Concave quarter-circle fillet for smooth curved inner corners and edge S-curves
+    // Solid white concave quarter-circle fillet for smooth curved inner corners
     component CornerFillet: Item {
         id: filletRoot
         property real filletSize: 16
-        property color filletColor: "#14171F"
+        property color filletColor: "#FFFFFF"
         width: filletSize
         height: filletSize
 
@@ -240,80 +239,18 @@ ShellRoot {
         }
     }
 
-    // iOS-style frosted glass surface with live backdrop blur + smoked tint
-    component GlassSurface: Item {
-        id: glassRoot
+    // Solid white clean pill surface (zero blur)
+    component GlassSurface: Rectangle {
         property Item blurSource: null
         property Item rootContainer: null
-        property real radius: 24
-        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.34)
-        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.44)
-        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
+        property color topTint: "#FFFFFF"
+        property color bottomTint: "#FFFFFF"
+        property color rimColor: "#18000000"
 
-        property point mappedPos: Qt.point(0, 0)
-        function updateMappedPos() {
-            if (blurSource && rootContainer && width > 0 && height > 0)
-                mappedPos = glassRoot.mapToItem(rootContainer, 0, 0);
-        }
-
-        Component.onCompleted: Qt.callLater(updateMappedPos)
-        onXChanged: updateMappedPos()
-        onYChanged: updateMappedPos()
-        onWidthChanged: updateMappedPos()
-        onHeightChanged: updateMappedPos()
-        onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
-
-        FrameAnimation {
-            running: glassRoot.blurSource !== null && glassRoot.rootContainer !== null && glassRoot.visible && (root.transitionActive || glassRoot.opacity < 0.999)
-            onTriggered: glassRoot.updateMappedPos()
-        }
-
-        Connections {
-            target: root
-            function onTransitionActiveChanged() {
-                if (!root.transitionActive)
-                    glassRoot.updateMappedPos();
-            }
-        }
-
-        ShaderEffectSource {
-            id: bgSlice
-            anchors.fill: parent
-            visible: false
-            sourceItem: glassRoot.blurSource
-            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
-            live: true
-        }
-
-        Rectangle {
-            id: pillMask
-            anchors.fill: parent
-            radius: glassRoot.radius
-            color: "#FFFFFF"
-            visible: false
-            layer.enabled: true
-        }
-
-        MultiEffect {
-            anchors.fill: parent
-            visible: glassRoot.blurSource !== null && glassRoot.rootContainer !== null
-            source: bgSlice
-            autoPaddingEnabled: false
-            maskEnabled: true
-            maskSource: pillMask
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: glassRoot.radius
-            antialiasing: true
-            border.width: 1
-            border.color: glassRoot.rimColor
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: glassRoot.topTint }
-                GradientStop { position: 1.0; color: glassRoot.bottomTint }
-            }
-        }
+        color: topTint
+        antialiasing: true
+        border.width: 1
+        border.color: rimColor
     }
 
     // Avatar badge: Arcade-OS logo for guest ("arcade"), user silhouette for other accounts
@@ -491,40 +428,11 @@ ShellRoot {
                             }
                         }
 
-                        // Fullscreen iOS-style pre-blurred source for GlassSurface pills
-                        MultiEffect {
-                            id: bgBlurredFull
-                            anchors.fill: parent
-                            source: bgImages
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blurMax: 64
-                            blur: 0.88
-                            saturation: 0.22
-                            visible: false
-                            layer.enabled: true
-                        }
-
-                        MultiEffect {
-                            anchors.fill: parent
-                            source: bgImages
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blurMax: 48
-                            blur: root.unlocking ? 0.0 : (root.unlockOpen ? 0.56 : 0.0)
-                            brightness: root.unlocking ? 0.0 : (root.unlockOpen ? -0.05 : 0.0)
-                            Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                            Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                        }
-
+                        // Subtle dark scrim on password entry (zero blur)
                         Rectangle {
                             anchors.fill: parent
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "#42000000" }
-                                GradientStop { position: 0.35; color: "#14000000" }
-                                GradientStop { position: 0.72; color: "#1C000000" }
-                                GradientStop { position: 1.0; color: "#52000000" }
-                            }
+                            color: root.unlocking ? "#00000000" : (root.unlockOpen ? "#52000000" : "#1A000000")
+                            Behavior on color { ColorAnimation { duration: 280; easing.type: Easing.InOutCubic } }
                         }
                     }
 
@@ -581,7 +489,7 @@ ShellRoot {
                             height: parent.height + 18
                             radius: 18
                             antialiasing: true
-                            color: "#14171F"
+                            color: "#FFFFFF"
                         }
 
                         CornerFillet {
@@ -606,7 +514,7 @@ ShellRoot {
                             VectorIcon {
                                 visible: root.btPowered
                                 iconSize: 15
-                                strokeColor: "#F5FFFFFF"
+                                strokeColor: "#1B212A"
                                 anchors.verticalCenter: parent.verticalCenter
                                 svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                             }
@@ -617,7 +525,7 @@ ShellRoot {
 
                                 VectorIcon {
                                     iconSize: 15
-                                    strokeColor: root.wifiConnected ? "#F5FFFFFF" : "#99FFFFFF"
+                                    strokeColor: root.wifiConnected ? "#1B212A" : "#7A8494"
                                     anchors.verticalCenter: parent.verticalCenter
                                     svgPath: root.wifiConnected
                                         ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
@@ -627,7 +535,7 @@ ShellRoot {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.wifiConnected ? "Wi-Fi" : (root.ethConnected ? "Wired" : "Offline")
-                                    color: root.wifiConnected ? "#F0FFFFFF" : "#AAFFFFFF"
+                                    color: root.wifiConnected ? "#1B212A" : "#64748B"
                                     font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
@@ -637,7 +545,7 @@ ShellRoot {
                             VectorIcon {
                                 visible: root.hasAudioSink
                                 iconSize: 15
-                                strokeColor: "#F5FFFFFF"
+                                strokeColor: "#1B212A"
                                 anchors.verticalCenter: parent.verticalCenter
                                 svgPath: root.sinkMuted
                                     ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
@@ -652,7 +560,7 @@ ShellRoot {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.batteryPercent + "%"
-                                    color: "#F0FFFFFF"
+                                    color: "#1B212A"
                                     font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
@@ -665,16 +573,16 @@ ShellRoot {
                                         x: 0; y: 1; width: 20; height: 11; radius: 3
                                         color: "transparent"
                                         border.width: 1.4
-                                        border.color: "#F5FFFFFF"
+                                        border.color: "#1B212A"
                                         Rectangle {
                                             x: 2; y: 2; height: 7; radius: 1.2
                                             width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
-                                            color: root.batteryPercent <= 15 ? "#FF5C5C" : "#F5FFFFFF"
+                                            color: root.batteryPercent <= 15 ? "#DC2626" : "#1B212A"
                                         }
                                     }
                                     Rectangle {
                                         x: 21; y: 4; width: 2; height: 5; radius: 1
-                                        color: "#DDFFFFFF"
+                                        color: "#64748B"
                                     }
                                 }
                             }
@@ -683,7 +591,7 @@ ShellRoot {
                                 visible: root.unlockOpen
                                 width: 1
                                 height: 14
-                                color: "#38FFFFFF"
+                                color: "#24000000"
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
@@ -691,7 +599,7 @@ ShellRoot {
                                 visible: root.unlockOpen
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm")
-                                color: "#F5FFFFFF"
+                                color: "#1B212A"
                                 font.family: root.uiFont
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
@@ -809,12 +717,9 @@ ShellRoot {
                             GlassSurface {
                                 id: passPillBox
                                 anchors.fill: parent
-                                blurSource: bgBlurredFull
-                                rootContainer: scene
                                 radius: 23
-                                topTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
-                                bottomTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
-                                rimColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
+                                topTint: root.statusText.length > 0 && !pam.active ? "#FEF2F2" : "#FFFFFF"
+                                rimColor: root.statusText.length > 0 && !pam.active ? "#EF4444" : "#22000000"
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -830,9 +735,9 @@ ShellRoot {
                                         echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                         enabled: !pam.active && !root.unlocking
                                         placeholderText: ""
-                                        color: root.showPassword ? "#FFFFFF" : "transparent"
+                                        color: root.showPassword ? "#1B212A" : "transparent"
                                         cursorVisible: root.showPassword || text.length === 0
-                                        selectionColor: "#66FFFFFF"
+                                        selectionColor: "#331B212A"
                                         selectedTextColor: "transparent"
                                         font.family: root.uiFont
                                         font.pixelSize: 15
@@ -894,7 +799,7 @@ ShellRoot {
                                                             height: (lockShapeItem.index % 4 === 2) ? 7.5 : 8.5
                                                             radius: (lockShapeItem.index % 4 === 0) ? 4.25 : ((lockShapeItem.index % 4 === 1) ? 2 : 1.5)
                                                             rotation: (lockShapeItem.index % 4 === 2) ? 45 : 0
-                                                            color: "#F5FFFFFF"
+                                                            color: "#1B212A"
                                                             antialiasing: true
                                                         }
 
@@ -908,7 +813,7 @@ ShellRoot {
                                                             layer.samples: 4
                                                             ShapePath {
                                                                 strokeColor: "transparent"
-                                                                fillColor: "#F5FFFFFF"
+                                                                fillColor: "#1B212A"
                                                                 PathSvg { path: "M4.5 0.5 L9 8.5 L0 8.5 Z" }
                                                             }
                                                         }
@@ -925,7 +830,7 @@ ShellRoot {
                                         VectorIcon {
                                             anchors.centerIn: parent
                                             iconSize: 18
-                                            strokeColor: "#F5FFFFFF"
+                                            strokeColor: "#334155"
                                             svgPath: root.showPassword
                                                 ? "M17.94 17.94 A10.07 10.07 0 0 1 12 20 C5 20 1 12 1 12 A18.45 18.45 0 0 1 6.06 6.06 M9.9 4.24 A9.12 9.12 0 0 1 12 4 C19 4 23 12 23 12 A18.5 18.5 0 0 1 20.84 15.19 M1 1 L23 23"
                                                 : "M1 12 C4 6 8 4 12 4 C16 4 20 6 23 12 C20 18 16 20 12 20 C8 20 4 18 1 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9"
@@ -950,16 +855,15 @@ ShellRoot {
                                 GlassSurface {
                                     anchors.fill: parent
                                     radius: 23
-                                    topTint: lockSubmitMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                                    bottomTint: lockSubmitMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
-                                    rimColor: Qt.rgba(1, 1, 1, 0.42)
+                                    topTint: lockSubmitMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+                                    rimColor: "#22000000"
                                 }
 
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     visible: !pam.active
                                     iconSize: 18
-                                    strokeColor: "#F5FFFFFF"
+                                    strokeColor: "#1B212A"
                                     svgPath: "M9 18 L15 12 L9 6"
                                 }
 
@@ -986,15 +890,12 @@ ShellRoot {
                         // Caps Lock active warning pill
                         GlassSurface {
                             visible: root.capsLockOn
-                            blurSource: bgBlurredFull
-                            rootContainer: scene
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: lockCapsRow.implicitWidth + 22
                             height: 28
                             radius: 14
-                            topTint: Qt.rgba(0.95, 0.70, 0.18, 0.30)
-                            bottomTint: Qt.rgba(0.85, 0.55, 0.10, 0.38)
-                            rimColor: Qt.rgba(1, 0.85, 0.45, 0.55)
+                            topTint: "#FEF3C7"
+                            rimColor: "#F59E0B"
 
                             Row {
                                 id: lockCapsRow
@@ -1003,7 +904,7 @@ ShellRoot {
 
                                 VectorIcon {
                                     iconSize: 13
-                                    strokeColor: "#FFF3C4"
+                                    strokeColor: "#92400E"
                                     anchors.verticalCenter: parent.verticalCenter
                                     svgPath: "M12 3 L4 11 L9 11 L9 17 L15 17 L15 11 L20 11 Z M7 21 L17 21"
                                 }
@@ -1011,7 +912,7 @@ ShellRoot {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Caps lock is active"
-                                    color: "#FFF7DB"
+                                    color: "#92400E"
                                     font.family: root.uiFont
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
@@ -1049,20 +950,17 @@ ShellRoot {
                         GlassSurface {
                             anchors.fill: parent
                             radius: 22
-                            topTint: cancelMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                            bottomTint: cancelMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
-                            rimColor: Qt.rgba(1, 1, 1, 0.40)
+                            topTint: cancelMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+                            rimColor: "#22000000"
                         }
 
                         Text {
                             anchors.centerIn: parent
                             text: "Cancel"
-                            color: "#FFFFFF"
+                            color: "#1B212A"
                             font.family: root.uiFont
                             font.pixelSize: 14
                             font.weight: Font.Medium
-                            style: Text.Raised
-                            styleColor: "#30000000"
                         }
 
                         MouseArea {
@@ -1108,9 +1006,8 @@ ShellRoot {
                             GlassSurface {
                                 anchors.fill: parent
                                 radius: 26
-                                topTint: Qt.rgba(0.88, 0.91, 0.96, 0.72)
-                                bottomTint: Qt.rgba(0.80, 0.84, 0.90, 0.64)
-                                rimColor: Qt.rgba(1, 1, 1, 0.48)
+                                topTint: "#FFFFFF"
+                                rimColor: "#22000000"
                             }
 
                             RowLayout {
@@ -1410,12 +1307,9 @@ ShellRoot {
 
                             GlassSurface {
                                 anchors.fill: parent
-                                blurSource: bgBlurredFull
-                                rootContainer: scene
                                 radius: 26
-                                topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.46) : Qt.rgba(0.14, 0.17, 0.22, 0.34)
-                                bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.42)
-                                rimColor: Qt.rgba(1, 1, 1, 0.40)
+                                topTint: userPillMouse.containsMouse ? "#F3F4F6" : "#FFFFFF"
+                                rimColor: "#22000000"
                             }
 
                             UserAvatar {
@@ -1433,12 +1327,10 @@ ShellRoot {
                                 anchors.leftMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.username
-                                color: "#FFFFFF"
+                                color: "#1B212A"
                                 font.family: root.uiFont
                                 font.pixelSize: 16
                                 font.weight: Font.Medium
-                                style: Text.Raised
-                                styleColor: "#28000000"
                             }
 
                             MouseArea {
@@ -1493,9 +1385,8 @@ ShellRoot {
                         GlassSurface {
                             anchors.fill: parent
                             radius: 14
-                            topTint: Qt.rgba(0.10, 0.12, 0.16, 0.36)
-                            bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.46)
-                            rimColor: Qt.rgba(1, 1, 1, 0.24)
+                            topTint: "#FFFFFF"
+                            rimColor: "#22000000"
                         }
 
                         Row {
@@ -1505,7 +1396,7 @@ ShellRoot {
 
                             VectorIcon {
                                 iconSize: 13
-                                strokeColor: "#E6FFFFFF"
+                                strokeColor: "#334155"
                                 anchors.verticalCenter: parent.verticalCenter
                                 svgPath: "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17"
                             }
@@ -1513,14 +1404,14 @@ ShellRoot {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: scene.currentCredit
-                                color: "#E6FFFFFF"
+                                color: "#1B212A"
                                 font.family: root.uiFont
                                 font.pixelSize: 11
-                                font.weight: Font.Normal
+                                font.weight: Font.Medium
                             }
                         }
                     }
-                    // Always-dark outer page border frame with smooth curved inner corners
+                    // Solid white outer page border frame with smooth curved inner corners
                     Item {
                         visible: lockSurface.isPrimary
                         anchors.fill: parent
@@ -1531,7 +1422,7 @@ ShellRoot {
                             anchors.fill: parent
                             color: "transparent"
                             border.width: 8
-                            border.color: "#14171F"
+                            border.color: "#FFFFFF"
                         }
 
                         CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }

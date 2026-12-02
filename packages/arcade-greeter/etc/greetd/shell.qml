@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
@@ -57,28 +56,6 @@ ShellRoot {
     property bool newSessionMode: false
     property bool showPassword: false
     property bool powerMenuOpen: false
-    property bool powerBtnHovered: false
-    property bool powerPanelHovered: false
-    property bool transitionActive: false
-
-    onUnlockOpenChanged: {
-        transitionActive = true;
-        transitionTimer.restart();
-    }
-    onSessionPickerOpenChanged: {
-        transitionActive = true;
-        transitionTimer.restart();
-    }
-    onPowerMenuOpenChanged: {
-        transitionActive = true;
-        transitionTimer.restart();
-    }
-
-    Timer {
-        id: transitionTimer
-        interval: 420
-        onTriggered: root.transitionActive = false
-    }
 
     // Real system status properties
     property bool wifiConnected: false
@@ -204,10 +181,7 @@ ShellRoot {
     Timer {
         id: powerCloseTimer
         interval: 220
-        onTriggered: {
-            if (!root.powerPanelHovered && !root.powerBtnHovered)
-                root.powerMenuOpen = false;
-        }
+        onTriggered: root.powerMenuOpen = false
     }
 
     Process {
@@ -275,11 +249,11 @@ ShellRoot {
         }
     }
 
-    // Concave quarter-circle fillet for smooth curved inner corners and edge S-curves
+    // Solid white concave quarter-circle fillet for smooth curved inner corners & edge S-curves
     component CornerFillet: Item {
         id: filletRoot
         property real filletSize: 16
-        property color filletColor: "#14171F"
+        property color filletColor: "#FFFFFF"
         width: filletSize
         height: filletSize
 
@@ -299,12 +273,12 @@ ShellRoot {
         }
     }
 
-    // Native GPU-antialiased vector SVG path icon (zero external SVG plugin dependency)
+    // Native GPU-antialiased vector SVG path icon
     component VectorIcon: Item {
         id: vIcon
         required property string svgPath
         property real iconSize: 20
-        property color strokeColor: "#F5FFFFFF"
+        property color strokeColor: "#1B212A"
         property color fillColor: "transparent"
         property real strokeWidth: 1.9
 
@@ -331,80 +305,12 @@ ShellRoot {
         }
     }
 
-    // iOS-style frosted glass surface with live backdrop blur + smoked tint
-    component GlassSurface: Item {
-        id: glassRoot
-        property Item blurSource: null
-        property Item rootContainer: null
-        property real radius: 24
-        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.34)
-        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.44)
-        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
-
-        property point mappedPos: Qt.point(0, 0)
-        function updateMappedPos() {
-            if (blurSource && rootContainer && width > 0 && height > 0)
-                mappedPos = glassRoot.mapToItem(rootContainer, 0, 0);
-        }
-
-        Component.onCompleted: Qt.callLater(updateMappedPos)
-        onXChanged: updateMappedPos()
-        onYChanged: updateMappedPos()
-        onWidthChanged: updateMappedPos()
-        onHeightChanged: updateMappedPos()
-        onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
-
-        FrameAnimation {
-            running: glassRoot.blurSource !== null && glassRoot.rootContainer !== null && glassRoot.visible && (root.transitionActive || glassRoot.opacity < 0.999)
-            onTriggered: glassRoot.updateMappedPos()
-        }
-
-        Connections {
-            target: root
-            function onTransitionActiveChanged() {
-                if (!root.transitionActive)
-                    glassRoot.updateMappedPos();
-            }
-        }
-
-        ShaderEffectSource {
-            id: bgSlice
-            anchors.fill: parent
-            visible: false
-            sourceItem: glassRoot.blurSource
-            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
-            live: true
-        }
-
-        Rectangle {
-            id: pillMask
-            anchors.fill: parent
-            radius: glassRoot.radius
-            color: "#FFFFFF"
-            visible: false
-            layer.enabled: true
-        }
-
-        MultiEffect {
-            anchors.fill: parent
-            visible: glassRoot.blurSource !== null && glassRoot.rootContainer !== null
-            source: bgSlice
-            autoPaddingEnabled: false
-            maskEnabled: true
-            maskSource: pillMask
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: glassRoot.radius
-            antialiasing: true
-            border.width: 1
-            border.color: glassRoot.rimColor
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: glassRoot.topTint }
-                GradientStop { position: 1.0; color: glassRoot.bottomTint }
-            }
-        }
+    // Solid white clean pill surface (zero blur)
+    component WhitePill: Rectangle {
+        color: "#FFFFFF"
+        antialiasing: true
+        border.width: 1
+        border.color: "#18000000"
     }
 
     // Avatar badge: Arcade-OS logo for guest ("arcade"), crisp vector user silhouette for other accounts
@@ -416,9 +322,9 @@ ShellRoot {
         width: size
         height: size
         radius: size / 2
-        color: isGuest ? "#EBFFFFFF" : "#DCFFFFFF"
+        color: isGuest ? "#FFFFFF" : "#EAECEF"
         border.width: 1
-        border.color: "#66FFFFFF"
+        border.color: "#18000000"
         antialiasing: true
         clip: true
 
@@ -456,32 +362,26 @@ ShellRoot {
         }
     }
 
-    // Reusable macOS-style circular bottom action button with crisp vector icon
+    // Reusable macOS-style circular solid white bottom action button
     component MacActionBtn: Column {
         id: actionBtnRoot
-        property Item blurSource: null
-        property Item rootContainer: null
         required property string label
         required property string svgPath
         signal clicked()
 
         spacing: 7
 
-        GlassSurface {
+        WhitePill {
             anchors.horizontalCenter: parent.horizontalCenter
-            blurSource: actionBtnRoot.blurSource
-            rootContainer: actionBtnRoot.rootContainer
             width: 44
             height: 44
             radius: 22
-            topTint: actionMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.16, 0.22, 0.36)
-            bottomTint: actionMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
-            rimColor: Qt.rgba(1, 1, 1, 0.40)
+            color: actionMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
 
             VectorIcon {
                 anchors.centerIn: parent
                 iconSize: 19
-                strokeColor: "#F5FFFFFF"
+                strokeColor: "#1B212A"
                 svgPath: actionBtnRoot.svgPath
             }
 
@@ -497,7 +397,7 @@ ShellRoot {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: actionBtnRoot.label
-            color: "#F5FFFFFF"
+            color: "#FFFFFF"
             font.family: root.uiFont
             font.pixelSize: 11
             font.weight: Font.Medium
@@ -572,7 +472,7 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth shutter blur & launch fade
+            // Fullscreen sharp wallpaper layer (zero blur)
             Item {
                 id: bgLayer
                 anchors.fill: parent
@@ -580,67 +480,33 @@ ShellRoot {
                 scale: root.launching ? 1.03 : 1.0
                 Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
 
-                Item {
-                    id: bgImages
+                Image {
+                    id: fallbackBg
                     anchors.fill: parent
+                    source: root.fallbackWallpaper
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
 
-                    Image {
-                        id: fallbackBg
-                        anchors.fill: parent
-                        source: root.fallbackWallpaper
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                    }
-
-                    Image {
-                        id: unsplashBg
-                        anchors.fill: parent
-                        source: root.activeWallpaper
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        opacity: status === Image.Ready ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
-                        onStatusChanged: {
-                            if (status === Image.Error)
-                                source = "";
-                        }
+                Image {
+                    id: unsplashBg
+                    anchors.fill: parent
+                    source: root.activeWallpaper
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    opacity: status === Image.Ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
+                    onStatusChanged: {
+                        if (status === Image.Error)
+                            source = "";
                     }
                 }
 
-                // Fullscreen iOS-style pre-blurred source for GlassSurface pills
-                MultiEffect {
-                    id: bgBlurredFull
-                    anchors.fill: parent
-                    source: bgImages
-                    autoPaddingEnabled: false
-                    blurEnabled: true
-                    blurMax: 64
-                    blur: 0.88
-                    saturation: 0.22
-                    visible: false
-                    layer.enabled: true
-                }
-
-                MultiEffect {
-                    anchors.fill: parent
-                    source: bgImages
-                    autoPaddingEnabled: false
-                    blurEnabled: true
-                    blurMax: 48
-                    blur: root.launching ? 0.0 : (root.unlockOpen ? 0.56 : 0.0)
-                    brightness: root.launching ? 0.0 : (root.unlockOpen ? -0.10 : -0.02)
-                    Behavior on blur { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
-                    Behavior on brightness { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
-                }
-
+                // Subtle dark scrim when password/session screen is open for white text contrast
                 Rectangle {
                     anchors.fill: parent
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#4D000000" }
-                        GradientStop { position: 0.30; color: "#18000000" }
-                        GradientStop { position: 0.72; color: "#1E000000" }
-                        GradientStop { position: 1.0; color: "#58000000" }
-                    }
+                    color: root.unlockOpen ? "#52000000" : "#1A000000"
+                    Behavior on color { ColorAnimation { duration: 320; easing.type: Easing.InOutCubic } }
                 }
             }
 
@@ -679,7 +545,7 @@ ShellRoot {
                 }
             }
 
-            // Top-right dark edge-docked Status Bar (expands smoothly with curved edges to show date & time on password screen)
+            // Top-right solid white edge-docked Status Bar (expands smoothly with curved edges for time)
             Item {
                 id: topStatusDock
                 visible: win.isPrimary
@@ -694,7 +560,6 @@ ShellRoot {
 
                 Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
-                // Dark curved tab growing seamlessly from top & right dark page edge
                 Rectangle {
                     anchors.top: parent.top
                     anchors.right: parent.right
@@ -704,10 +569,9 @@ ShellRoot {
                     height: parent.height + 18
                     radius: 18
                     antialiasing: true
-                    color: "#14171F"
+                    color: "#FFFFFF"
                 }
 
-                // Smooth S-curve fillet where left side of status bar meets top page edge
                 CornerFillet {
                     anchors.top: parent.top
                     anchors.right: parent.left
@@ -715,7 +579,6 @@ ShellRoot {
                     rotation: 90
                 }
 
-                // Smooth S-curve fillet where bottom of status bar meets right page edge
                 CornerFillet {
                     anchors.top: parent.bottom
                     anchors.right: parent.right
@@ -731,19 +594,18 @@ ShellRoot {
                     VectorIcon {
                         visible: root.btPowered
                         iconSize: 15
-                        strokeColor: "#F5FFFFFF"
+                        strokeColor: "#1B212A"
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                     }
 
-                    // Always show Wi-Fi status (connected vs offline/disconnected)
                     Row {
                         spacing: 5
                         anchors.verticalCenter: parent.verticalCenter
 
                         VectorIcon {
                             iconSize: 15
-                            strokeColor: root.wifiConnected ? "#F5FFFFFF" : "#99FFFFFF"
+                            strokeColor: root.wifiConnected ? "#1B212A" : "#7A8494"
                             anchors.verticalCenter: parent.verticalCenter
                             svgPath: root.wifiConnected
                                 ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
@@ -753,7 +615,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.wifiConnected ? "Wi-Fi" : (root.ethConnected ? "Wired" : "Offline")
-                            color: root.wifiConnected ? "#F0FFFFFF" : "#AAFFFFFF"
+                            color: root.wifiConnected ? "#1B212A" : "#64748B"
                             font.family: root.uiFont
                             font.pixelSize: 11
                             font.weight: Font.Medium
@@ -763,14 +625,13 @@ ShellRoot {
                     VectorIcon {
                         visible: root.hasAudioSink
                         iconSize: 15
-                        strokeColor: "#F5FFFFFF"
+                        strokeColor: "#1B212A"
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: root.audioMuted
                             ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
                             : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54 M19.07 4.93 A10 10 0 0 1 19.07 19.07"
                     }
 
-                    // Battery % + icon (only shown on laptops with a battery)
                     Row {
                         visible: root.hasBattery
                         spacing: 5
@@ -779,7 +640,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.batteryPercent + "%"
-                            color: "#F0FFFFFF"
+                            color: "#1B212A"
                             font.family: root.uiFont
                             font.pixelSize: 11
                             font.weight: Font.Medium
@@ -792,26 +653,25 @@ ShellRoot {
                                 x: 0; y: 1; width: 20; height: 11; radius: 3
                                 color: "transparent"
                                 border.width: 1.4
-                                border.color: "#F5FFFFFF"
+                                border.color: "#1B212A"
                                 Rectangle {
                                     x: 2; y: 2; height: 7; radius: 1.2
                                     width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
-                                    color: root.batteryPercent <= 15 ? "#FF5C5C" : "#F5FFFFFF"
+                                    color: root.batteryPercent <= 15 ? "#DC2626" : "#1B212A"
                                 }
                             }
                             Rectangle {
                                 x: 21; y: 4; width: 2; height: 5; radius: 1
-                                color: "#DDFFFFFF"
+                                color: "#64748B"
                             }
                         }
                     }
 
-                    // Date & Time shifted into top bar when password / session screen is active
                     Rectangle {
                         visible: root.unlockOpen
                         width: 1
                         height: 14
-                        color: "#38FFFFFF"
+                        color: "#24000000"
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -819,7 +679,7 @@ ShellRoot {
                         visible: root.unlockOpen
                         anchors.verticalCenter: parent.verticalCenter
                         text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm")
-                        color: "#F5FFFFFF"
+                        color: "#1B212A"
                         font.family: root.uiFont
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
@@ -867,7 +727,7 @@ ShellRoot {
                 }
             }
 
-            // 1. CENTER PASSWORD ENTRY VIEW (shutter slide-up + fade open/close transition)
+            // 1. CENTER PASSWORD ENTRY VIEW
             Column {
                 id: centerPasswordArea
                 visible: win.isPrimary && opacity > 0.01
@@ -899,7 +759,6 @@ ShellRoot {
                     duration: 500
                 }
 
-                // Centered User Avatar + Username + Session subtitle (no chevron arrow)
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 12
@@ -945,21 +804,19 @@ ShellRoot {
                     styleColor: "#55000000"
                 }
 
-                // Centered frosted password pill with crisp vector eye & '>' submit button
+                // Centered solid white password pill with '>' submit button
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 280
                     height: 46
 
-                    GlassSurface {
+                    WhitePill {
                         id: passPillBox
                         anchors.fill: parent
-                        blurSource: bgBlurredFull
-                        rootContainer: win.contentItem
                         radius: 23
-                        topTint: root.errorText.length > 0 ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
-                        bottomTint: root.errorText.length > 0 ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
-                        rimColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
+                        color: root.errorText.length > 0 ? "#FEF2F2" : "#FFFFFF"
+                        border.width: root.errorText.length > 0 ? 1.5 : 1
+                        border.color: root.errorText.length > 0 ? "#EF4444" : "#22000000"
 
                         RowLayout {
                             anchors.fill: parent
@@ -975,10 +832,10 @@ ShellRoot {
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 readOnly: root.busy
                                 placeholderText: root.passwordless ? "Guest (optional)" : ""
-                                placeholderTextColor: "#B8FFFFFF"
-                                color: root.showPassword ? "#FFFFFF" : "transparent"
+                                placeholderTextColor: "#64748B"
+                                color: root.showPassword ? "#1B212A" : "transparent"
                                 cursorVisible: root.showPassword || text.length === 0
-                                selectionColor: "#66FFFFFF"
+                                selectionColor: "#331B212A"
                                 selectedTextColor: "transparent"
                                 font.family: root.uiFont
                                 font.pixelSize: 15
@@ -1024,7 +881,6 @@ ShellRoot {
                                                     }
                                                 }
 
-                                                // 0: Circle, 1: Rounded Square, 2: Diamond
                                                 Rectangle {
                                                     anchors.centerIn: parent
                                                     visible: shapeItem.index % 4 !== 3
@@ -1032,11 +888,10 @@ ShellRoot {
                                                     height: (shapeItem.index % 4 === 2) ? 7.5 : 8.5
                                                     radius: (shapeItem.index % 4 === 0) ? 4.25 : ((shapeItem.index % 4 === 1) ? 2 : 1.5)
                                                     rotation: (shapeItem.index % 4 === 2) ? 45 : 0
-                                                    color: "#F5FFFFFF"
+                                                    color: "#1B212A"
                                                     antialiasing: true
                                                 }
 
-                                                // 3: Triangle
                                                 Shape {
                                                     anchors.centerIn: parent
                                                     visible: shapeItem.index % 4 === 3
@@ -1047,7 +902,7 @@ ShellRoot {
                                                     layer.samples: 4
                                                     ShapePath {
                                                         strokeColor: "transparent"
-                                                        fillColor: "#F5FFFFFF"
+                                                        fillColor: "#1B212A"
                                                         PathSvg { path: "M4.5 0.5 L9 8.5 L0 8.5 Z" }
                                                     }
                                                 }
@@ -1057,7 +912,6 @@ ShellRoot {
                                 }
                             }
 
-                            // Crisp vector eye / eye-off toggle
                             Item {
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: 28
@@ -1065,7 +919,7 @@ ShellRoot {
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 18
-                                    strokeColor: "#F5FFFFFF"
+                                    strokeColor: "#334155"
                                     svgPath: root.showPassword
                                         ? "M17.94 17.94 A10.07 10.07 0 0 1 12 20 C5 20 1 12 1 12 A18.45 18.45 0 0 1 6.06 6.06 M9.9 4.24 A9.12 9.12 0 0 1 12 4 C19 4 23 12 23 12 A18.5 18.5 0 0 1 20.84 15.19 M1 1 L23 23"
                                         : "M1 12 C4 6 8 4 12 4 C16 4 20 6 23 12 C20 18 16 20 12 20 C8 20 4 18 1 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9"
@@ -1080,25 +934,20 @@ ShellRoot {
                         }
                     }
 
-                    // Circular frosted '>' submit button
-                    GlassSurface {
-                        blurSource: bgBlurredFull
-                        rootContainer: win.contentItem
+                    WhitePill {
                         anchors.left: passPillBox.right
                         anchors.leftMargin: 12
                         anchors.verticalCenter: passPillBox.verticalCenter
                         width: 46
                         height: 46
                         radius: 23
-                        topTint: submitMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
-                        bottomTint: submitMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
-                        rimColor: Qt.rgba(1, 1, 1, 0.42)
+                        color: submitMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
 
                         VectorIcon {
                             anchors.centerIn: parent
                             visible: !root.busy
                             iconSize: 18
-                            strokeColor: "#F5FFFFFF"
+                            strokeColor: "#1B212A"
                             svgPath: "M9 18 L15 12 L9 6"
                         }
 
@@ -1106,7 +955,7 @@ ShellRoot {
                             anchors.centerIn: parent
                             visible: root.busy
                             text: "…"
-                            color: "#FFFFFF"
+                            color: "#1B212A"
                             font.pixelSize: 16
                             font.weight: Font.DemiBold
                         }
@@ -1123,17 +972,14 @@ ShellRoot {
                 }
 
                 // Caps Lock active warning pill
-                GlassSurface {
+                WhitePill {
                     visible: root.capsLockOn
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: capsRow.implicitWidth + 22
                     height: 28
                     radius: 14
-                    topTint: Qt.rgba(0.95, 0.70, 0.18, 0.30)
-                    bottomTint: Qt.rgba(0.85, 0.55, 0.10, 0.38)
-                    rimColor: Qt.rgba(1, 0.85, 0.45, 0.55)
+                    color: "#FEF3C7"
+                    border.color: "#F59E0B"
 
                     Row {
                         id: capsRow
@@ -1142,7 +988,7 @@ ShellRoot {
 
                         VectorIcon {
                             iconSize: 13
-                            strokeColor: "#FFF3C4"
+                            strokeColor: "#92400E"
                             anchors.verticalCenter: parent.verticalCenter
                             svgPath: "M12 3 L4 11 L9 11 L9 17 L15 17 L15 11 L20 11 Z M7 21 L17 21"
                         }
@@ -1150,7 +996,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Caps lock is active"
-                            color: "#FFF7DB"
+                            color: "#92400E"
                             font.family: root.uiFont
                             font.pixelSize: 12
                             font.weight: Font.Medium
@@ -1162,7 +1008,7 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: root.errorText.length > 0 || root.busy
                     text: root.errorText.length > 0 ? root.errorText : "Signing in…"
-                    color: root.errorText.length > 0 ? "#FFD2D2" : "#F5FFFFFF"
+                    color: root.errorText.length > 0 ? "#FECACA" : "#FFFFFF"
                     font.family: root.uiFont
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -1191,8 +1037,6 @@ ShellRoot {
                 Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 MacActionBtn {
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     label: "Shut Down"
                     svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
                     onClicked: {
@@ -1202,8 +1046,6 @@ ShellRoot {
                 }
 
                 MacActionBtn {
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     label: "Restart"
                     svgPath: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10"
                     onClicked: {
@@ -1213,8 +1055,6 @@ ShellRoot {
                 }
 
                 MacActionBtn {
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     label: "Switch Session"
                     svgPath: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87"
                     onClicked: {
@@ -1224,8 +1064,6 @@ ShellRoot {
                 }
 
                 MacActionBtn {
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     label: "Cancel"
                     svgPath: "M18 6 L6 18 M6 6 L18 18"
                     onClicked: {
@@ -1236,7 +1074,7 @@ ShellRoot {
                 }
             }
 
-            // 2. FULLSCREEN MACOS-STYLE SESSION / USER PICKER (with '+' circle for new session)
+            // 2. FULLSCREEN MACOS-STYLE SESSION / USER PICKER
             Item {
                 id: sessionPickerView
                 visible: win.isPrimary && opacity > 0.01
@@ -1276,7 +1114,7 @@ ShellRoot {
                                         radius: 44
                                         color: "transparent"
                                         border.width: pickerUserMouse.containsMouse || pickerUserCol.isCurrent ? 2.5 : 0
-                                        border.color: "#F0FFFFFF"
+                                        border.color: "#FFFFFF"
                                     }
 
                                     UserAvatar {
@@ -1328,7 +1166,7 @@ ShellRoot {
                             }
                         }
 
-                        // '+' Circle to create / start a new custom user session
+                        // '+' Circle to start a new custom user session
                         Column {
                             spacing: 10
 
@@ -1337,21 +1175,21 @@ ShellRoot {
                                 width: 88
                                 height: 88
 
-                                GlassSurface {
+                                WhitePill {
                                     anchors.centerIn: parent
                                     width: 80
                                     height: 80
                                     radius: 40
-                                    topTint: newSessMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                                    bottomTint: newSessMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
-                                    rimColor: root.newSessionMode ? "#F0FFFFFF" : Qt.rgba(1, 1, 1, 0.42)
+                                    color: newSessMouse.containsMouse ? "#EEF1F5" : "#FFFFFF"
+                                    border.width: root.newSessionMode ? 2 : 1
+                                    border.color: root.newSessionMode ? "#1B212A" : "#22000000"
                                     scale: newSessMouse.containsMouse ? 1.05 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                                     VectorIcon {
                                         anchors.centerIn: parent
                                         iconSize: 28
-                                        strokeColor: "#F5FFFFFF"
+                                        strokeColor: "#1B212A"
                                         svgPath: "M12 5 L12 19 M5 12 L19 12"
                                     }
                                 }
@@ -1385,13 +1223,12 @@ ShellRoot {
                     }
 
                     // Inline New Session username input
-                    GlassSurface {
+                    WhitePill {
                         visible: root.newSessionMode
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 280
                         height: 44
                         radius: 22
-                        rimColor: "#E6FFFFFF"
 
                         RowLayout {
                             anchors.fill: parent
@@ -1404,8 +1241,8 @@ ShellRoot {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 placeholderText: "Enter username for new session"
-                                placeholderTextColor: "#B0FFFFFF"
-                                color: "#FFFFFF"
+                                placeholderTextColor: "#64748B"
+                                color: "#1B212A"
                                 font.family: root.uiFont
                                 font.pixelSize: 13
                                 background: Item {}
@@ -1424,11 +1261,11 @@ ShellRoot {
                                 Layout.preferredWidth: 30
                                 Layout.preferredHeight: 30
                                 radius: 15
-                                color: newGoMouse.containsMouse ? "#45FFFFFF" : "#25FFFFFF"
+                                color: newGoMouse.containsMouse ? "#DCE2EC" : "#EEF1F5"
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 15
-                                    strokeColor: "#F5FFFFFF"
+                                    strokeColor: "#1B212A"
                                     svgPath: "M9 18 L15 12 L9 6"
                                 }
                                 MouseArea {
@@ -1464,22 +1301,22 @@ ShellRoot {
 
                             Repeater {
                                 model: root.availableSessions
-                                delegate: GlassSurface {
+                                delegate: WhitePill {
                                     id: sessItem
                                     required property var modelData
                                     readonly property bool active: root.selectedSessionName === modelData.name
                                     width: sessLabel.implicitWidth + 28
                                     height: 34
                                     radius: 17
-                                    topTint: sessItem.active ? Qt.rgba(0.22, 0.26, 0.34, 0.68) : Qt.rgba(0.12, 0.14, 0.18, 0.42)
-                                    bottomTint: sessItem.active ? Qt.rgba(0.14, 0.18, 0.24, 0.74) : Qt.rgba(0.08, 0.10, 0.14, 0.50)
-                                    rimColor: sessItem.active ? "#F0FFFFFF" : Qt.rgba(1, 1, 1, 0.28)
+                                    color: sessItem.active ? "#FFFFFF" : "#D8FFFFFF"
+                                    border.width: sessItem.active ? 2 : 1
+                                    border.color: sessItem.active ? "#1B212A" : "#22000000"
 
                                     Text {
                                         id: sessLabel
                                         anchors.centerIn: parent
                                         text: sessItem.modelData.name
-                                        color: "#FFFFFF"
+                                        color: "#1B212A"
                                         font.family: root.uiFont
                                         font.pixelSize: 12
                                         font.weight: sessItem.active ? Font.DemiBold : Font.Normal
@@ -1535,7 +1372,7 @@ ShellRoot {
                 }
             }
 
-            // 3. IDLE BOTTOM-CENTER USER PILL (shutter-slides upward on unlock)
+            // 3. IDLE BOTTOM-CENTER SOLID WHITE USER PILL
             Column {
                 id: idleBottomArea
                 visible: win.isPrimary && opacity > 0.01
@@ -1554,17 +1391,13 @@ ShellRoot {
                 Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
                 Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
 
-                GlassSurface {
+                WhitePill {
                     id: userPill
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 6 + 40 + 12 + idleUserName.implicitWidth + 20
                     height: 52
                     radius: 26
-                    topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.46) : Qt.rgba(0.14, 0.17, 0.22, 0.34)
-                    bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.42)
-                    rimColor: Qt.rgba(1, 1, 1, 0.40)
+                    color: userPillMouse.containsMouse ? "#F3F4F6" : "#FFFFFF"
 
                     UserAvatar {
                         id: idleAvatar
@@ -1581,12 +1414,10 @@ ShellRoot {
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                        color: "#FFFFFF"
+                        color: "#1B212A"
                         font.family: root.uiFont
                         font.pixelSize: 16
                         font.weight: Font.Medium
-                        style: Text.Raised
-                        styleColor: "#40000000"
                     }
 
                     MouseArea {
@@ -1626,11 +1457,9 @@ ShellRoot {
                 }
             }
 
-            // Bottom-left Image Credit pill
-            GlassSurface {
+            // Bottom-left solid white Image Credit pill
+            WhitePill {
                 visible: win.isPrimary
-                blurSource: bgBlurredFull
-                rootContainer: win.contentItem
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.leftMargin: 22
@@ -1638,11 +1467,8 @@ ShellRoot {
                 width: creditRow.implicitWidth + 22
                 height: 28
                 radius: 14
-                opacity: win.enterProgress * 0.92
+                opacity: win.enterProgress
                 z: 15
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.30)
-                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.40)
-                rimColor: Qt.rgba(1, 1, 1, 0.26)
 
                 Row {
                     id: creditRow
@@ -1651,7 +1477,7 @@ ShellRoot {
 
                     VectorIcon {
                         iconSize: 13
-                        strokeColor: "#E6FFFFFF"
+                        strokeColor: "#334155"
                         anchors.verticalCenter: parent.verticalCenter
                         svgPath: "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17"
                     }
@@ -1659,15 +1485,15 @@ ShellRoot {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: win.currentCredit
-                        color: "#E6FFFFFF"
+                        color: "#1B212A"
                         font.family: root.uiFont
                         font.pixelSize: 11
-                        font.weight: Font.Normal
+                        font.weight: Font.Medium
                     }
                 }
             }
 
-            // Always-dark outer page border frame with curved inner corners (no theme switching)
+            // Solid white outer page border frame with smooth curved inner corners
             Item {
                 id: pageFrame
                 visible: win.isPrimary
@@ -1679,43 +1505,43 @@ ShellRoot {
                     anchors.fill: parent
                     color: "transparent"
                     border.width: 8
-                    border.color: "#14171F"
+                    border.color: "#FFFFFF"
                 }
 
-                // Smooth curved inner corners around the entire viewport
                 CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
                 CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 90 }
                 CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
                 CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
             }
 
-            // Right-wall bottom-attached always-dark Power Panel with smooth curved edges
+            // Right-edge Bookmark Power Tab: joined to right border, expands on hover into Power Off / Sleep / Restart
             Item {
-                id: powerWallPanel
-                visible: win.isPrimary && !root.unlockOpen && width > 1
+                id: powerBookmark
+                visible: win.isPrimary && !root.unlockOpen
                 z: 29
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 8
                 anchors.bottomMargin: 20
-                width: root.powerMenuOpen ? 168 : 0
-                height: 158
-                opacity: root.powerMenuOpen ? 1 : 0
+                width: root.powerMenuOpen ? 168 : 48
+                height: root.powerMenuOpen ? 158 : 46
+                opacity: win.enterProgress
 
-                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 HoverHandler {
                     onHoveredChanged: {
-                        root.powerPanelHovered = hovered;
-                        if (hovered)
+                        if (hovered) {
                             powerCloseTimer.stop();
-                        else
+                            root.powerMenuOpen = true;
+                        } else {
                             powerCloseTimer.restart();
+                        }
                     }
                 }
 
-                // Smooth S-curve fillets where panel meets the right dark edge
+                // Smooth S-curve fillets joining the bookmark tab seamlessly to the right white edge
                 CornerFillet {
                     anchors.bottom: parent.top
                     anchors.right: parent.right
@@ -1741,9 +1567,21 @@ ShellRoot {
                         anchors.rightMargin: -22
                         radius: 22
                         antialiasing: true
-                        color: "#14171F"
+                        color: "#FFFFFF"
                     }
 
+                    // Compact Bookmark Icon (visible when collapsed)
+                    VectorIcon {
+                        anchors.centerIn: parent
+                        iconSize: 19
+                        strokeColor: "#1B212A"
+                        opacity: root.powerMenuOpen ? 0 : 1
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
+                        svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
+                    }
+
+                    // Expanded Power Off / Sleep / Restart menu (visible when expanded)
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
@@ -1751,6 +1589,9 @@ ShellRoot {
                         anchors.topMargin: 10
                         anchors.bottomMargin: 10
                         spacing: 7
+                        opacity: root.powerMenuOpen ? 1 : 0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 200 } }
 
                         Repeater {
                             model: [
@@ -1765,7 +1606,9 @@ ShellRoot {
                                 Layout.fillHeight: true
                                 radius: 13
                                 antialiasing: true
-                                color: pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#282E3B") : "#1D212B"
+                                color: pItemMouse.containsMouse
+                                    ? (powerActionItem.modelData.accent ? "#FEE2E2" : "#E8ECF2")
+                                    : "#F4F5F7"
 
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1776,14 +1619,14 @@ ShellRoot {
                                     VectorIcon {
                                         anchors.verticalCenter: parent.verticalCenter
                                         iconSize: 17
-                                        strokeColor: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA"
+                                        strokeColor: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#DC2626" : "#1B212A"
                                         svgPath: powerActionItem.modelData.svg
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: powerActionItem.modelData.label
-                                        color: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF8E9C" : "#F5F7FA"
+                                        color: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#DC2626" : "#1B212A"
                                         font.family: root.uiFont
                                         font.pixelSize: 13
                                         font.weight: Font.Medium
@@ -1804,53 +1647,6 @@ ShellRoot {
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            // Idle screen bottom-right always-dark Power Button
-            Rectangle {
-                id: powerBtn
-                visible: win.isPrimary && !root.unlockOpen && opacity > 0.01
-                z: 15
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: 24
-                anchors.bottomMargin: 22
-                width: 42
-                height: 42
-                radius: 21
-                antialiasing: true
-                opacity: root.powerMenuOpen ? 0 : win.enterProgress
-                scale: root.powerMenuOpen ? 0.72 : 1.0
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                color: powerBtnMouse.containsMouse ? "#252B38" : "#14171F"
-                border.width: 1
-                border.color: "#28FFFFFF"
-
-                VectorIcon {
-                    anchors.centerIn: parent
-                    iconSize: 18
-                    strokeColor: "#F5F7FA"
-                    svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
-                }
-
-                MouseArea {
-                    id: powerBtnMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    enabled: !root.powerMenuOpen
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: {
-                        root.powerBtnHovered = true;
-                        powerCloseTimer.stop();
-                        root.powerMenuOpen = true;
-                    }
-                    onExited: root.powerBtnHovered = false
-                    onClicked: {
-                        powerCloseTimer.stop();
-                        root.powerMenuOpen = true;
                     }
                 }
             }
