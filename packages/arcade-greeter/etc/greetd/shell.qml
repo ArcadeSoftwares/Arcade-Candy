@@ -1040,12 +1040,14 @@ ShellRoot {
                 z: 15
 
                 transform: Translate {
-                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 28
-                    Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                    x: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : win.width * 0.18
+                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 22
+                    Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
                 }
 
-                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
 
                 MacActionBtn {
                     label: "Shut Down"
@@ -1525,25 +1527,36 @@ ShellRoot {
                 CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
             }
 
-            // Right-edge Solid Black Bookmark Power Tab: joined to right border, expands on hover into Power Off / Sleep / Restart
+            // Right-edge Bookmark Power Tab: slides smoothly toward bottom-center when password opens (Power Off & Restart)
             Item {
                 id: powerBookmark
-                visible: win.isPrimary && !root.unlockOpen
+                visible: win.isPrimary && opacity > 0.01
                 z: 29
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 8
                 anchors.bottomMargin: 20
-                width: root.powerMenuOpen ? 168 : 48
-                height: root.powerMenuOpen ? 158 : 46
-                opacity: win.enterProgress
+                width: root.powerMenuOpen && !root.unlockOpen ? 168 : 48
+                height: root.powerMenuOpen && !root.unlockOpen ? 112 : 46
+                opacity: root.unlockOpen ? 0 : win.enterProgress
+                scale: root.unlockOpen ? 0.85 : 1.0
 
+                transform: Translate {
+                    x: root.unlockOpen ? -(win.width * 0.34) : 0
+                    y: root.unlockOpen ? 10 : 0
+                    Behavior on x { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                }
+
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.InOutCubic } }
                 Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 HoverHandler {
+                    enabled: !root.unlockOpen
                     onHoveredChanged: {
-                        if (hovered) {
+                        if (hovered && !root.unlockOpen) {
                             powerCloseTimer.stop();
                             root.powerMenuOpen = true;
                         } else {
@@ -1552,18 +1565,22 @@ ShellRoot {
                     }
                 }
 
-                // Smooth S-curve fillets joining the bookmark tab seamlessly to the right black edge
+                // Smooth S-curve fillets joining the bookmark tab to the right edge (fade when sliding off edge)
                 CornerFillet {
                     anchors.bottom: parent.top
                     anchors.right: parent.right
                     filletSize: 14
                     rotation: 180
+                    opacity: root.unlockOpen ? 0 : 1
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
                 CornerFillet {
                     anchors.top: parent.bottom
                     anchors.right: parent.right
                     filletSize: 14
                     rotation: 90
+                    opacity: root.unlockOpen ? 0 : 1
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
                 Item {
@@ -1575,7 +1592,7 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.rightMargin: -22
+                        anchors.rightMargin: root.unlockOpen ? 0 : -22
                         radius: 22
                         antialiasing: true
                         color: root.themeSurface
@@ -1592,7 +1609,7 @@ ShellRoot {
                         svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
                     }
 
-                    // Expanded Power Off / Sleep / Restart menu (visible when expanded)
+                    // Expanded Power Off / Restart menu (visible when hovered)
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
@@ -1600,14 +1617,13 @@ ShellRoot {
                         anchors.topMargin: 10
                         anchors.bottomMargin: 10
                         spacing: 7
-                        opacity: root.powerMenuOpen ? 1 : 0
+                        opacity: root.powerMenuOpen && !root.unlockOpen ? 1 : 0
                         visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: 200 } }
 
                         Repeater {
                             model: [
                                 { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
-                                { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"], accent: false },
                                 { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
                             ]
                             delegate: Rectangle {
