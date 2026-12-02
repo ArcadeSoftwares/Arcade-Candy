@@ -19,13 +19,9 @@ ShellRoot {
     // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
     property int dockIconSize: 38
 
-    // Active workspace & window state polled from Hyprland
-    property string activeAddress: ""
-    property int activeWorkspaceId: 1
-    property var dockItems: []
     property var pinnedApps: []
-    property var iconCache: ({})
-    property var seenWindowAddresses: ({})
+    readonly property var liveToplevels: ToplevelManager.toplevels.values
+    readonly property var dockItems: buildDockItems(pinnedApps, liveToplevels)
 
     // Poll gsettings theme every 10s
     Process {
@@ -49,7 +45,7 @@ ShellRoot {
         }
     }
 
-    // Discover installed pinned apps and resolve icon paths from .desktop files
+    // Discover installed pinned apps and resolve icon paths
     Process {
         id: pinnedAppsProc
         command: [
@@ -91,80 +87,9 @@ ShellRoot {
                     list.push({ appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" });
                 }
                 root.pinnedApps = list;
-                root.rebuildDockItems([]);
             }
         }
         Component.onCompleted: running = true
-    }
-
-    // Poll Hyprland active workspace, active window, and all client windows
-    Process {
-        id: windowPollProc
-        command: ["sh", "-c", "hyprctl -j activeworkspace 2>/dev/null; echo '---SEP---'; hyprctl -j activewindow 2>/dev/null; echo '---SEP---'; hyprctl -j clients 2>/dev/null"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const parts = text.split("---SEP---");
-                if (parts.length < 3)
-                    return;
-
-                try {
-                    const ws = JSON.parse(parts[0].trim() || "{}");
-                    if (ws && typeof ws.id === "number")
-                        root.activeWorkspaceId = ws.id;
-                } catch (e) {}
-
-                try {
-                    const win = JSON.parse(parts[1].trim() || "{}");
-                    root.activeAddress = win.address || "";
-                } catch (e) {
-                    root.activeAddress = "";
-                }
-
-                try {
-                    const clients = JSON.parse(parts[2].trim() || "[]");
-                    // Auto-float and size newly opened windows (including startup windows) like KDE/GNOME
-                    const toFloat = [];
-                    const nextSeen = Object.assign({}, root.seenWindowAddresses);
-                    for (let i = 0; i < clients.length; i++) {
-                        const c = clients[i];
-                        if (!c || !c.address) continue;
-                        if (!nextSeen[c.address]) {
-                            nextSeen[c.address] = true;
-                            if (!c.floating) {
-                                toFloat.push(c.address);
-                            }
-                        }
-                    }
-                    root.seenWindowAddresses = nextSeen;
-
-                    if (toFloat.length > 0) {
-                        const cmds = [];
-                        for (let j = 0; j < toFloat.length; j++) {
-                            const addr = toFloat[j];
-                            cmds.push("hyprctl dispatch setfloating address:" + addr + " && hyprctl dispatch focuswindow address:" + addr + " && hyprctl dispatch resizeactive exact 68% 72% && hyprctl dispatch centerwindow");
-                        }
-                        root.runHypr(cmds.join(" && "));
-                    }
-
-                    root.rebuildDockItems(clients);
-                } catch (e) {}
-            }
-        }
-    }
-
-    Timer {
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        interval: 350
-        onTriggered: {
-            if (!windowPollProc.running)
-                windowPollProc.running = true;
-        }
-    }
-
-    function runHypr(cmd) {
-        Quickshell.execDetached(["sh", "-c", cmd]);
     }
 
     function fallbackSvgForApp(appClass, title) {
@@ -182,72 +107,67 @@ ShellRoot {
         return "M 4 5 L 20 5 L 20 19 L 4 19 Z M 4 9 L 20 9";
     }
 
-    function rebuildDockItems(clients) {
+    function buildDockItems(pinned, toplevels) {
         const items = [];
-        const matchedClientAddrs = {};
+        const matched = [];
+        const tls = toplevels || [];
 
-        // 1. Pinned apps (attach running/minimized state if open)
-        for (let i = 0; i < root.pinnedApps.length; i++) {
-            const p = root.pinnedApps[i];
-            let matched = null;
-            for (let j = 0; j < clients.length; j++) {
-                const c = clients[j];
-                if (!c || !c.address) continue;
-                const cClass = (c["class"] || "").toLowerCase();
+        // 1. Pinned apps (attach live Wayland toplevel if open)
+        for (let i = 0; i < pinned.length; i++) {
+            const p = pinned[i];
+            let found = null;
+            for (let j = 0; j < tls.length; j++) {
+                const tl = tls[j];
+                if (!tl || matched.indexOf(tl) !== -1) continue;
+                const appId = (tl.appId || "").toLowerCase();
                 const pClass = p.appClass.toLowerCase();
                 const pBin = p.execCmd.toLowerCase();
-                if (cClass === pClass || cClass.indexOf(pBin) !== -1 || pClass.indexOf(cClass) !== -1 && cClass.length > 2) {
-                    matched = c;
-                    matchedClientAddrs[c.address] = true;
+                if (appId === pClass || appId.indexOf(pBin) !== -1 || (appId.length > 2 && pClass.indexOf(appId) !== -1)) {
+                    found = tl;
+                    matched.push(tl);
                     break;
                 }
             }
             items.push({
-                address: matched ? matched.address : "",
-                appClass: matched ? (matched["class"] || p.appClass) : p.appClass,
-                title: matched ? (matched.title || p.title) : p.title,
+                toplevel: found,
+                appClass: found ? (found.appId || p.appClass) : p.appClass,
+                title: found ? (found.title || p.title) : p.title,
                 execCmd: p.execCmd,
-                iconPath: p.iconPath,
-                isRunning: Boolean(matched),
-                isMinimized: Boolean(matched && matched.workspace && matched.workspace.name === "special:minimized"),
-                isActive: Boolean(matched && matched.address === root.activeAddress)
+                iconPath: p.iconPath
             });
         }
 
-        // 2. Any other running or minimized windows not in pinnedApps
-        for (let j = 0; j < clients.length; j++) {
-            const c = clients[j];
-            if (!c || !c.address || matchedClientAddrs[c.address]) continue;
-            const cClass = c["class"] || "Window";
+        // 2. Any other open/minimized Wayland windows not in pinnedApps
+        for (let j = 0; j < tls.length; j++) {
+            const tl = tls[j];
+            if (!tl || matched.indexOf(tl) !== -1) continue;
             items.push({
-                address: c.address,
-                appClass: cClass,
-                title: c.title || cClass,
+                toplevel: tl,
+                appClass: tl.appId || "Window",
+                title: tl.title || tl.appId || "Window",
                 execCmd: "",
-                iconPath: "",
-                isRunning: true,
-                isMinimized: Boolean(c.workspace && c.workspace.name === "special:minimized"),
-                isActive: (c.address === root.activeAddress)
+                iconPath: ""
             });
         }
 
-        root.dockItems = items;
+        return items;
     }
 
     function handleDockClick(item) {
         if (!item) return;
-        if (!item.isRunning) {
+        const tl = item.toplevel;
+        if (!tl) {
             if (item.execCmd)
-                runHypr("nohup " + item.execCmd + " >/dev/null 2>&1 &");
+                Quickshell.execDetached(["sh", "-c", "nohup " + item.execCmd + " >/dev/null 2>&1 &"]);
             return;
         }
-        if (item.isMinimized) {
-            const ws = root.activeWorkspaceId > 0 ? root.activeWorkspaceId : 1;
-            runHypr("hyprctl dispatch movetoworkspacesilent " + ws + ",address:" + item.address + " && hyprctl dispatch focuswindow address:" + item.address);
-        } else if (item.isActive) {
-            runHypr("hyprctl dispatch movetoworkspacesilent special:minimized,address:" + item.address);
+        if (tl.minimized) {
+            tl.minimized = false;
+            tl.activate();
+        } else if (tl.activated) {
+            tl.minimized = true;
         } else {
-            runHypr("hyprctl dispatch focuswindow address:" + item.address);
+            tl.activate();
         }
     }
 
@@ -485,6 +405,9 @@ ShellRoot {
                                 delegate: Item {
                                     id: appDelegate
                                     required property var modelData
+                                    readonly property bool isRunning: Boolean(modelData.toplevel)
+                                    readonly property bool isActive: Boolean(modelData.toplevel && modelData.toplevel.activated)
+                                    readonly property bool isMinimized: Boolean(modelData.toplevel && modelData.toplevel.minimized)
                                     width: root.dockIconSize + 10
                                     height: root.dockIconSize + 12
 
@@ -521,10 +444,10 @@ ShellRoot {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         radius: Math.round((root.dockIconSize + 6) * 0.30)
                                         scale: appMouse.pressed ? 0.90 : (appMouse.containsMouse ? 1.12 : 1.0)
-                                        color: appDelegate.modelData.isActive
+                                        color: appDelegate.isActive
                                             ? root.themePillHover
                                             : (appMouse.containsMouse ? root.themePillHover : root.themePillBg)
-                                        opacity: appDelegate.modelData.isMinimized ? 0.62 : 1.0
+                                        opacity: appDelegate.isMinimized ? 0.62 : 1.0
 
                                         Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -552,16 +475,16 @@ ShellRoot {
 
                                     // Running / Active / Minimized indicator dot below icon
                                     Rectangle {
-                                        visible: appDelegate.modelData.isRunning
+                                        visible: appDelegate.isRunning
                                         anchors.bottom: parent.bottom
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: appDelegate.modelData.isActive ? 14 : 5
+                                        width: appDelegate.isActive ? 14 : 5
                                         height: 4
                                         radius: 2
-                                        color: appDelegate.modelData.isActive
+                                        color: appDelegate.isActive
                                             ? root.themeAccent
-                                            : (appDelegate.modelData.isMinimized ? root.themeTextMuted : root.themeTextPrimary)
-                                        opacity: appDelegate.modelData.isMinimized ? 0.55 : 0.9
+                                            : (appDelegate.isMinimized ? root.themeTextMuted : root.themeTextPrimary)
+                                        opacity: appDelegate.isMinimized ? 0.55 : 0.9
 
                                         Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                     }
