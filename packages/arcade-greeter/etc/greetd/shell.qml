@@ -57,6 +57,8 @@ ShellRoot {
     property bool newSessionMode: false
     property bool showPassword: false
     property bool powerMenuOpen: false
+    property bool powerBtnHovered: false
+    property bool powerPanelHovered: false
     property bool transitionActive: false
 
     onUnlockOpenChanged: {
@@ -203,8 +205,11 @@ ShellRoot {
 
     Timer {
         id: powerCloseTimer
-        interval: 180
-        onTriggered: root.powerMenuOpen = false
+        interval: 220
+        onTriggered: {
+            if (!root.powerPanelHovered && !root.powerBtnHovered)
+                root.powerMenuOpen = false;
+        }
     }
 
     Process {
@@ -1633,6 +1638,7 @@ ShellRoot {
 
                 HoverHandler {
                     onHoveredChanged: {
+                        root.powerPanelHovered = hovered;
                         if (hovered)
                             powerCloseTimer.stop();
                         else
@@ -1764,12 +1770,14 @@ ShellRoot {
                     id: powerBtnMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    enabled: !root.powerMenuOpen
                     cursorShape: Qt.PointingHandCursor
                     onEntered: {
+                        root.powerBtnHovered = true;
                         powerCloseTimer.stop();
                         root.powerMenuOpen = true;
                     }
-                    onExited: powerCloseTimer.restart()
+                    onExited: root.powerBtnHovered = false
                     onClicked: {
                         powerCloseTimer.stop();
                         root.powerMenuOpen = true;
