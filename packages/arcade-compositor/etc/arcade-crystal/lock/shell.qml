@@ -45,8 +45,14 @@ ShellRoot {
     property string pendingPassword: ""
     property var primaryPasswordField: null
 
+    // Real system status properties
+    property bool wifiConnected: false
+    property bool ethConnected: false
+    property bool btPowered: false
+
+    readonly property bool isGuestUser: username.trim() === "arcade"
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
-    readonly property int batteryPercent: hasBattery ? Math.round(UPower.displayDevice.percentage) : 100
+    readonly property int batteryPercent: hasBattery ? Math.round(UPower.displayDevice.percentage) : 0
 
     // Pick playing MPRIS player first, otherwise paused player
     readonly property MprisPlayer activePlayer: {
@@ -67,11 +73,38 @@ ShellRoot {
 
     // PipeWire default audio sink for lockscreen media volume control
     readonly property PwNode audioSink: Pipewire.defaultAudioSink
+    readonly property bool hasAudioSink: audioSink !== null && (audioSink?.ready ?? false)
     readonly property real sinkVolume: audioSink?.audio?.volume ?? 0.5
     readonly property bool sinkMuted: audioSink?.audio?.muted ?? false
 
     PwObjectTracker {
         objects: [root.audioSink]
+    }
+
+    Process {
+        id: statusProc
+        command: ["sh", "-c", "wifi=0; for d in /sys/class/net/*; do [ -d \"$d/wireless\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; echo \"$wifi $eth $bt\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = text.trim().split(/\s+/);
+                if (parts.length >= 3) {
+                    root.wifiConnected = parts[0] === "1";
+                    root.ethConnected = parts[1] === "1";
+                    root.btPowered = parts[2] === "1";
+                }
+            }
+        }
+    }
+
+    Timer {
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        interval: 10000
+        onTriggered: {
+            if (!statusProc.running)
+                statusProc.running = true;
+        }
     }
 
     signal authFailed()
@@ -112,50 +145,77 @@ ShellRoot {
         }
     }
 
-    // Artifact-free rounded frosted glass: crops from a single fullscreen pre-blurred source
-    component ThinBlurGlass: Item {
-        id: glassRoot
-        required property Item sourceLayer
-        required property Item rootContainer
-        property real glassRadius: 24
-        property color tintColor: Qt.rgba(1, 1, 1, 0.16)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
+    // Clean neutral frosted glass surface (zero ShaderEffectSource UV/golden artifacts)
+    component GlassPill: Rectangle {
+        property color topTint: Qt.rgba(1, 1, 1, 0.22)
+        property color bottomTint: Qt.rgba(1, 1, 1, 0.13)
+        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
 
-        readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
-
-        ShaderEffectSource {
-            id: bgSlice
-            anchors.fill: parent
-            sourceItem: glassRoot.sourceLayer
-            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
-            live: true
-            visible: false
+        antialiasing: true
+        border.width: 1
+        border.color: rimColor
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: topTint }
+            GradientStop { position: 1.0; color: bottomTint }
         }
+    }
 
-        Rectangle {
-            id: pillMask
-            anchors.fill: parent
-            radius: glassRoot.glassRadius
-            color: "#FFFFFF"
-            visible: false
-            layer.enabled: true
-        }
+    // Avatar badge: Arcade Crystal logo for guest ("arcade"), user silhouette for other accounts
+    component UserAvatar: Rectangle {
+        id: avatarRoot
+        property bool isGuest: true
+        property real size: 34
 
-        MultiEffect {
-            anchors.fill: parent
-            source: bgSlice
-            autoPaddingEnabled: false
-            maskEnabled: true
-            maskSource: pillMask
-        }
+        width: size
+        height: size
+        radius: size / 2
+        color: "#D8FFFFFF"
+        antialiasing: true
 
-        Rectangle {
+        Canvas {
             anchors.fill: parent
-            radius: glassRoot.glassRadius
-            color: glassRoot.tintColor
-            border.width: 1
-            border.color: glassRoot.borderColor
-            antialiasing: true
+            property bool guestMode: avatarRoot.isGuest
+            onGuestModeChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                var cx = width / 2;
+                var cy = height / 2;
+                var s = width;
+
+                if (guestMode) {
+                    ctx.strokeStyle = "#1E293B";
+                    ctx.fillStyle = "#1E293B";
+                    ctx.lineWidth = Math.max(1.8, s * 0.075);
+                    ctx.lineCap = "round";
+                    ctx.lineJoin = "round";
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx, s * 0.22);
+                    ctx.lineTo(s * 0.72, s * 0.76);
+                    ctx.moveTo(cx, s * 0.22);
+                    ctx.lineTo(s * 0.28, s * 0.76);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(s * 0.37, s * 0.59);
+                    ctx.lineTo(s * 0.63, s * 0.59);
+                    ctx.stroke();
+
+                    ctx.fillStyle = "#00B8D4";
+                    ctx.beginPath();
+                    ctx.arc(cx, s * 0.43, Math.max(2.0, s * 0.065), 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = "#4B5563";
+                    ctx.beginPath();
+                    ctx.arc(cx, s * 0.38, s * 0.16, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(cx, s * 0.85, s * 0.30, Math.PI * 1.15, Math.PI * 1.85);
+                    ctx.fill();
+                }
+            }
         }
     }
 
@@ -254,20 +314,6 @@ ShellRoot {
                             }
                         }
 
-                        // Single fullscreen pre-blurred source for all ThinBlurGlass widgets
-                        MultiEffect {
-                            id: bgBlurredFull
-                            anchors.fill: parent
-                            source: bgImages
-                            autoPaddingEnabled: false
-                            blurEnabled: true
-                            blurMax: 48
-                            blur: 0.65
-                            brightness: 0.04
-                            visible: false
-                            layer.enabled: true
-                        }
-
                         MultiEffect {
                             anchors.fill: parent
                             source: bgImages
@@ -323,7 +369,7 @@ ShellRoot {
                         }
                     }
 
-                    // Top-right status icons (Bluetooth, Wi-Fi, Volume, Battery)
+                    // Top-right real system status icons (Bluetooth, Wi-Fi / Ethernet, Volume, Battery)
                     Row {
                         visible: lockSurface.isPrimary
                         anchors.top: parent.top
@@ -334,6 +380,7 @@ ShellRoot {
                         opacity: scene.enterProgress
 
                         Canvas {
+                            visible: root.btPowered
                             width: 14; height: 16
                             anchors.verticalCenter: parent.verticalCenter
                             onPaint: {
@@ -352,6 +399,7 @@ ShellRoot {
                         }
 
                         Canvas {
+                            visible: root.wifiConnected
                             width: 18; height: 16
                             anchors.verticalCenter: parent.verticalCenter
                             onPaint: {
@@ -374,8 +422,29 @@ ShellRoot {
                         }
 
                         Canvas {
+                            visible: !root.wifiConnected && root.ethConnected
+                            width: 16; height: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.strokeStyle = "#E6FFFFFF";
+                                ctx.lineWidth = 1.4;
+                                ctx.strokeRect(2, 3, 12, 9);
+                                ctx.beginPath();
+                                ctx.moveTo(5, 12); ctx.lineTo(5, 14);
+                                ctx.moveTo(11, 12); ctx.lineTo(11, 14);
+                                ctx.moveTo(3, 14); ctx.lineTo(13, 14);
+                                ctx.stroke();
+                            }
+                        }
+
+                        Canvas {
+                            visible: root.hasAudioSink
                             width: 18; height: 16
                             anchors.verticalCenter: parent.verticalCenter
+                            property bool muted: root.sinkMuted
+                            onMutedChanged: requestPaint()
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
@@ -388,16 +457,24 @@ ShellRoot {
                                 ctx.lineTo(9, 13); ctx.lineTo(5, 10); ctx.lineTo(2, 10);
                                 ctx.closePath();
                                 ctx.fill();
-                                ctx.beginPath();
-                                ctx.arc(9.5, 8, 3.2, -0.7, 0.7);
-                                ctx.stroke();
-                                ctx.beginPath();
-                                ctx.arc(9.5, 8, 5.6, -0.7, 0.7);
-                                ctx.stroke();
+                                if (muted) {
+                                    ctx.beginPath();
+                                    ctx.moveTo(12, 5); ctx.lineTo(16, 11);
+                                    ctx.moveTo(16, 5); ctx.lineTo(12, 11);
+                                    ctx.stroke();
+                                } else {
+                                    ctx.beginPath();
+                                    ctx.arc(9.5, 8, 3.2, -0.7, 0.7);
+                                    ctx.stroke();
+                                    ctx.beginPath();
+                                    ctx.arc(9.5, 8, 5.6, -0.7, 0.7);
+                                    ctx.stroke();
+                                }
                             }
                         }
 
                         Item {
+                            visible: root.hasBattery
                             width: 26; height: 14
                             anchors.verticalCenter: parent.verticalCenter
                             Rectangle {
@@ -483,27 +560,10 @@ ShellRoot {
                             anchors.horizontalCenter: parent.horizontalCenter
                             spacing: 12
 
-                            Rectangle {
-                                width: 54
-                                height: 54
-                                radius: 27
+                            UserAvatar {
+                                size: 52
+                                isGuest: root.isGuestUser
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: "#99FFFFFF"
-
-                                Canvas {
-                                    anchors.fill: parent
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.fillStyle = "#4B5563";
-                                        ctx.beginPath();
-                                        ctx.arc(27, 21, 8.5, 0, Math.PI * 2);
-                                        ctx.fill();
-                                        ctx.beginPath();
-                                        ctx.arc(27, 46, 16, Math.PI * 1.15, Math.PI * 1.85);
-                                        ctx.fill();
-                                    }
-                                }
                             }
 
                             Text {
@@ -514,7 +574,7 @@ ShellRoot {
                                 font.pixelSize: 19
                                 font.weight: Font.Medium
                                 style: Text.Raised
-                                styleColor: "#40000000"
+                                styleColor: "#38000000"
                             }
                         }
 
@@ -526,16 +586,17 @@ ShellRoot {
                             font.pixelSize: 20
                             font.weight: Font.Normal
                             style: Text.Raised
-                            styleColor: "#40000000"
+                            styleColor: "#38000000"
                         }
 
-                        Row {
+                        Item {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 12
+                            width: 280
+                            height: 46
 
                             Rectangle {
-                                width: 280
-                                height: 46
+                                id: passPillBox
+                                anchors.fill: parent
                                 radius: 23
                                 color: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.14)
                                 border.width: 1.6
@@ -642,18 +703,16 @@ ShellRoot {
                                 }
                             }
 
-                            Item {
+                            GlassPill {
+                                anchors.left: passPillBox.right
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: passPillBox.verticalCenter
                                 width: 46
                                 height: 46
-
-                                ThinBlurGlass {
-                                    anchors.fill: parent
-                                    sourceLayer: bgBlurredFull
-                                    rootContainer: scene
-                                    glassRadius: 23
-                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
-                                    borderColor: Qt.rgba(1, 1, 1, 0.38)
-                                }
+                                radius: 23
+                                topTint: lockSubmitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
+                                bottomTint: lockSubmitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.12)
+                                rimColor: Qt.rgba(1, 1, 1, 0.40)
 
                                 Canvas {
                                     anchors.centerIn: parent
@@ -706,23 +765,18 @@ ShellRoot {
                     }
 
                     // Bottom-center Cancel pill (when password prompt is open)
-                    Item {
+                    GlassPill {
                         visible: lockSurface.isPrimary && root.unlockOpen
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: Math.max(30, scene.height * 0.045)
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 112
                         height: 44
+                        radius: 22
                         opacity: scene.enterProgress
-
-                        ThinBlurGlass {
-                            anchors.fill: parent
-                            sourceLayer: bgBlurredFull
-                            rootContainer: scene
-                            glassRadius: 22
-                            tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
-                            borderColor: Qt.rgba(1, 1, 1, 0.34)
-                        }
+                        topTint: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
+                        bottomTint: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.12)
+                        rimColor: Qt.rgba(1, 1, 1, 0.38)
 
                         Text {
                             anchors.centerIn: parent
@@ -770,13 +824,12 @@ ShellRoot {
                             width: Math.min(460, scene.width - 40)
                             height: 112
 
-                            ThinBlurGlass {
+                            GlassPill {
                                 anchors.fill: parent
-                                sourceLayer: bgBlurredFull
-                                rootContainer: scene
-                                glassRadius: 26
-                                tintColor: Qt.rgba(0.82, 0.86, 0.92, 0.26)
-                                borderColor: Qt.rgba(1, 1, 1, 0.38)
+                                radius: 26
+                                topTint: Qt.rgba(0.92, 0.94, 0.97, 0.56)
+                                bottomTint: Qt.rgba(0.84, 0.88, 0.93, 0.44)
+                                rimColor: Qt.rgba(1, 1, 1, 0.45)
                             }
 
                             RowLayout {
@@ -1067,57 +1120,37 @@ ShellRoot {
                             }
                         }
 
-                        // Thin-blur frosted User Pill
-                        Item {
+                        // Frosted User Pill
+                        GlassPill {
                             id: userPill
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.max(216, userRow.implicitWidth + 36)
-                            height: 54
-
-                            ThinBlurGlass {
-                                anchors.fill: parent
-                                sourceLayer: bgBlurredFull
-                                rootContainer: scene
-                                glassRadius: 27
-                                tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
-                                borderColor: Qt.rgba(1, 1, 1, 0.36)
-                            }
+                            width: Math.max(210, userRow.implicitWidth + 36)
+                            height: 52
+                            radius: 26
+                            topTint: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.22)
+                            bottomTint: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.14)
+                            rimColor: Qt.rgba(1, 1, 1, 0.38)
 
                             Row {
                                 id: userRow
                                 anchors.centerIn: parent
-                                spacing: 12
+                                spacing: 10
 
-                                Rectangle {
-                                    width: 34
-                                    height: 34
-                                    radius: 17
+                                UserAvatar {
+                                    size: 32
+                                    isGuest: root.isGuestUser
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: "#88FFFFFF"
-
-                                    Canvas {
-                                        anchors.fill: parent
-                                        onPaint: {
-                                            var ctx = getContext("2d");
-                                            ctx.clearRect(0, 0, width, height);
-                                            ctx.fillStyle = "#5B6472";
-                                            ctx.beginPath();
-                                            ctx.arc(17, 13, 5.5, 0, Math.PI * 2);
-                                            ctx.fill();
-                                            ctx.beginPath();
-                                            ctx.arc(17, 29, 10, Math.PI * 1.15, Math.PI * 1.85);
-                                            ctx.fill();
-                                        }
-                                    }
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.username
-                                    color: "#1B212A"
+                                    color: "#FFFFFF"
                                     font.family: root.uiFont
                                     font.pixelSize: 16
                                     font.weight: Font.Medium
+                                    style: Text.Raised
+                                    styleColor: "#28000000"
                                 }
 
                                 Canvas {
@@ -1126,7 +1159,7 @@ ShellRoot {
                                     onPaint: {
                                         var ctx = getContext("2d");
                                         ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#323A45";
+                                        ctx.strokeStyle = "#E6FFFFFF";
                                         ctx.lineWidth = 1.6;
                                         ctx.lineCap = "round";
                                         ctx.lineJoin = "round";
