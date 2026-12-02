@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-greeter
 pkgver=0.1.0
-pkgrel=18
+pkgrel=19
 pkgdesc="Arcade Crystal Apple-style Liquid Glass login greeter (greetd + Hyprland + Quickshell)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
