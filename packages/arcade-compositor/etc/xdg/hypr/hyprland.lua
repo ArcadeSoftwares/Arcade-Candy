@@ -24,6 +24,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprctl setcursor Adwaita 24")
     hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
     hl.exec_cmd("swaybg -i /usr/share/wallpapers/Arcade/contents/images/3840x2160.png -m fill")
+    hl.exec_cmd("quickshell -p /etc/arcade-crystal/desktop/shell.qml")
     hl.exec_cmd("quickshell -p /etc/arcade-crystal/lock/shell.qml")
     hl.exec_cmd("kgx")
     hl.exec_cmd("bash -c 'if [ -d /run/archiso ]; then sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi'")
@@ -32,9 +33,10 @@ end)
 -- Look & Feel (Liquid Glass)
 hl.config({
     general = {
-        gaps_in     = 6,
-        gaps_out    = 10,
-        border_size = 1,
+        gaps_in          = 6,
+        gaps_out         = 10,
+        border_size      = 1,
+        resize_on_border = true,
         col = {
             active_border   = "rgba(00e5ffaa)",
             inactive_border = "rgba(ffffff24)",
