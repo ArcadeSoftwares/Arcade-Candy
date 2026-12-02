@@ -184,7 +184,7 @@ ShellRoot {
 
     Timer {
         id: unlockTimer
-        interval: 280
+        interval: 300
         onTriggered: {
             lock.locked = false;
             root.unlocking = false;
@@ -352,7 +352,6 @@ ShellRoot {
                 Item {
                     id: scene
                     anchors.fill: parent
-                    opacity: enterProgress
                     readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
                     readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
                     property real enterProgress: 0
@@ -391,7 +390,7 @@ ShellRoot {
                     }
 
                     Behavior on enterProgress {
-                        NumberAnimation { duration: 280; easing.type: Easing.InOutCubic }
+                        NumberAnimation { duration: 300; easing.type: Easing.InOutCubic }
                     }
 
                     NumberAnimation {
@@ -400,16 +399,17 @@ ShellRoot {
                         property: "enterProgress"
                         from: 0
                         to: 1
-                        duration: 380
+                        duration: 420
                         easing.type: Easing.OutCubic
                     }
 
-                    // Fullscreen background layer (smooth fade & unblur on unlock, zero black flash)
+                    // Fullscreen background layer (stays opaque during unlock so Wayland never shows a black screen)
                     Item {
                         id: bgLayer
                         anchors.fill: parent
-                        scale: root.unlocking ? 1.03 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                        opacity: root.unlocking ? 1.0 : scene.enterProgress
+                        scale: root.unlocking ? 1.04 : (1.0 + (1.0 - scene.enterProgress) * 0.04)
+                        Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
 
                         Item {
                             id: bgImages
@@ -438,11 +438,11 @@ ShellRoot {
                             }
                         }
 
-                        // Subtle dark scrim on password entry (zero blur)
+                        // Subtle dark scrim on password entry (lifts smoothly on unlock)
                         Rectangle {
                             anchors.fill: parent
                             color: root.unlocking ? "#00000000" : (root.unlockOpen ? "#52000000" : "#1A000000")
-                            Behavior on color { ColorAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                            Behavior on color { ColorAnimation { duration: 300; easing.type: Easing.OutCubic } }
                         }
                     }
 
@@ -661,20 +661,20 @@ ShellRoot {
                         id: centerPasswordArea
                         visible: lockSurface.isPrimary && opacity > 0.01
                         opacity: root.unlockOpen ? scene.enterProgress : 0
-                        scale: root.unlockOpen ? 1.0 : 0.95
+                        scale: root.unlocking ? 1.06 : (root.unlockOpen ? 1.0 : 0.95)
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: 24
                         spacing: 16
 
-                        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
                         property real shakeT: 1
                         readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                         transform: Translate {
                             x: centerPasswordArea.shakeX
-                            y: root.unlockOpen ? 0 : 18
-                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            y: root.unlocking ? -18 : (root.unlockOpen ? 0 : 18)
+                            Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         }
 
                         NumberAnimation {

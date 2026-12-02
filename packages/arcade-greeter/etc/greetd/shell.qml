@@ -201,7 +201,7 @@ ShellRoot {
 
     Timer {
         id: launchTimer
-        interval: 320
+        interval: 260
         onTriggered: Greetd.launch(root.selectedSessionExec.trim().split(/\s+/))
     }
 
@@ -445,8 +445,8 @@ ShellRoot {
                 target: win
                 property: "enterProgress"
                 to: 0
-                duration: 320
-                easing.type: Easing.InOutCubic
+                duration: 260
+                easing.type: Easing.OutCubic
                 running: root.launching
             }
 
@@ -483,13 +483,13 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen sharp wallpaper layer (zero blur)
+            // Fullscreen sharp wallpaper layer (stays opaque during launch so no black fade precedes session handoff)
             Item {
                 id: bgLayer
                 anchors.fill: parent
-                opacity: win.enterProgress
-                scale: root.launching ? 1.03 : 1.0
-                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                opacity: root.launching ? 1.0 : win.enterProgress
+                scale: root.launching ? 1.04 : (1.0 + (1.0 - win.enterProgress) * 0.04)
+                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 Image {
                     id: fallbackBg
@@ -513,11 +513,11 @@ ShellRoot {
                     }
                 }
 
-                // Subtle dark scrim when password/session screen is open for white text contrast
+                // Subtle dark scrim when password/session screen is open (lifts smoothly on launch)
                 Rectangle {
                     anchors.fill: parent
-                    color: root.unlockOpen ? "#52000000" : "#1A000000"
-                    Behavior on color { ColorAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                    color: root.launching ? "#00000000" : (root.unlockOpen ? "#52000000" : "#1A000000")
+                    Behavior on color { ColorAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 }
             }
 
@@ -743,22 +743,22 @@ ShellRoot {
                 id: centerPasswordArea
                 visible: win.isPrimary && opacity > 0.01
                 opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
-                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.96
+                scale: root.launching ? 1.06 : ((root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.96)
                 width: 420
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 32
                 spacing: 16
                 z: 15
 
-                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
-                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
                 property real shakeT: 1
                 readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                 transform: Translate {
                     x: centerPasswordArea.shakeX
-                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : win.height * 0.16
-                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+                    y: root.launching ? -18 : ((root.unlockOpen && !root.sessionPickerOpen) ? 0 : win.height * 0.16)
+                    Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
                 }
 
                 NumberAnimation {
