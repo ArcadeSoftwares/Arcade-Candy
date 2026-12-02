@@ -1028,7 +1028,7 @@ ShellRoot {
                 }
             }
 
-            // Bottom-edge attached Action Dock on Password Screen (grows seamlessly from the bottom border with S-curve fillets)
+            // Bottom-edge liquid-expanding Action Dock on Password Screen (red-highlighted Cancel)
             Item {
                 id: bottomActionDock
                 visible: win.isPrimary && height > 1
@@ -1036,29 +1036,27 @@ ShellRoot {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 8
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: bottomDockRow.implicitWidth + 24
-                height: (root.unlockOpen && !root.sessionPickerOpen) ? 56 : 0
+                width: bottomDockRow.implicitWidth + 28
+                height: (root.unlockOpen && !root.sessionPickerOpen) ? 58 : 0
                 opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
 
-                Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                // Smooth S-curve fillets where the dock meets the bottom page border
+                // Liquid-scaling S-curve fillets where the dock swells out of the bottom edge
                 CornerFillet {
                     anchors.bottom: parent.bottom
                     anchors.right: parent.left
-                    filletSize: 14
+                    filletSize: 16 * Math.min(1, bottomActionDock.height / 36.0)
                     rotation: 180
-                    opacity: bottomActionDock.height > 10 ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    visible: filletSize > 0.5
                 }
                 CornerFillet {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.right
-                    filletSize: 14
+                    filletSize: 16 * Math.min(1, bottomActionDock.height / 36.0)
                     rotation: 270
-                    opacity: bottomActionDock.height > 10 ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    visible: filletSize > 0.5
                 }
 
                 Item {
@@ -1070,8 +1068,8 @@ ShellRoot {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: -22
-                        radius: 22
+                        anchors.bottomMargin: -24
+                        radius: 24
                         antialiasing: true
                         color: root.themeSurface
                     }
@@ -1083,10 +1081,10 @@ ShellRoot {
 
                         Repeater {
                             model: [
-                                { key: "power", label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", accent: true },
-                                { key: "restart", label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", accent: false },
-                                { key: "switch", label: "Switch Session", svg: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87", accent: false },
-                                { key: "cancel", label: "Cancel", svg: "M18 6 L6 18 M6 6 L18 18", accent: false }
+                                { key: "power", label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", isCancel: false },
+                                { key: "restart", label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", isCancel: false },
+                                { key: "switch", label: "Switch Session", svg: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87", isCancel: false },
+                                { key: "cancel", label: "Cancel", svg: "M18 6 L6 18 M6 6 L18 18", isCancel: true }
                             ]
                             delegate: Rectangle {
                                 id: dockActionItem
@@ -1096,9 +1094,14 @@ ShellRoot {
                                 radius: 13
                                 antialiasing: true
                                 color: {
+                                    if (dockActionItem.modelData.isCancel) {
+                                        if (root.isDarkTheme)
+                                            return dockMouse.containsMouse ? "#561E27" : "#3B181E";
+                                        return dockMouse.containsMouse ? "#FECACA" : "#FEE2E2";
+                                    }
                                     if (root.isDarkTheme)
-                                        return dockMouse.containsMouse ? (dockActionItem.modelData.accent ? "#3D2026" : "#252A36") : "#161922";
-                                    return dockMouse.containsMouse ? (dockActionItem.modelData.accent ? "#FEE2E2" : "#E8ECF2") : "#F4F5F7";
+                                        return dockMouse.containsMouse ? "#252A36" : "#161922";
+                                    return dockMouse.containsMouse ? "#E8ECF2" : "#F4F5F7";
                                 }
 
                                 Row {
@@ -1110,8 +1113,8 @@ ShellRoot {
                                         anchors.verticalCenter: parent.verticalCenter
                                         iconSize: 16
                                         strokeColor: {
-                                            if (dockActionItem.modelData.accent && dockMouse.containsMouse)
-                                                return root.isDarkTheme ? "#FF7B8B" : "#DC2626";
+                                            if (dockActionItem.modelData.isCancel)
+                                                return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
                                             return root.themeText;
                                         }
                                         svgPath: dockActionItem.modelData.svg
@@ -1121,7 +1124,7 @@ ShellRoot {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: dockActionItem.modelData.label
                                         color: {
-                                            if (dockActionItem.modelData.accent && dockMouse.containsMouse)
+                                            if (dockActionItem.modelData.isCancel)
                                                 return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
                                             return root.themeText;
                                         }
@@ -1599,31 +1602,22 @@ ShellRoot {
                 CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
             }
 
-            // Right-edge Bookmark Power Tab: slides smoothly toward bottom-center when password opens (Power Off & Restart)
+            // Right-edge Bookmark Power Tab: shrinks smoothly into the right edge when password screen opens
             Item {
                 id: powerBookmark
-                visible: win.isPrimary && opacity > 0.01
+                visible: win.isPrimary && width > 1
                 z: 29
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 8
                 anchors.bottomMargin: 20
-                width: root.powerMenuOpen && !root.unlockOpen ? 168 : 48
-                height: root.powerMenuOpen && !root.unlockOpen ? 112 : 46
+                width: root.unlockOpen ? 0 : (root.powerMenuOpen ? 168 : 48)
+                height: root.unlockOpen ? 46 : (root.powerMenuOpen ? 112 : 46)
                 opacity: root.unlockOpen ? 0 : win.enterProgress
-                scale: root.unlockOpen ? 0.85 : 1.0
 
-                transform: Translate {
-                    x: root.unlockOpen ? -(win.width * 0.34) : 0
-                    y: root.unlockOpen ? 10 : 0
-                    Behavior on x { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
-                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
-                }
-
-                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
-                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.InOutCubic } }
-                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.InOutCubic } }
+                Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.InOutCubic } }
 
                 HoverHandler {
                     enabled: !root.unlockOpen
@@ -1637,22 +1631,20 @@ ShellRoot {
                     }
                 }
 
-                // Smooth S-curve fillets joining the bookmark tab to the right edge (fade when sliding off edge)
+                // Smooth S-curve fillets scaling cleanly with the bookmark tab
                 CornerFillet {
                     anchors.bottom: parent.top
                     anchors.right: parent.right
-                    filletSize: 14
+                    filletSize: 14 * Math.min(1, powerBookmark.width / 32.0)
                     rotation: 180
-                    opacity: root.unlockOpen ? 0 : 1
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    visible: filletSize > 0.5
                 }
                 CornerFillet {
                     anchors.top: parent.bottom
                     anchors.right: parent.right
-                    filletSize: 14
+                    filletSize: 14 * Math.min(1, powerBookmark.width / 32.0)
                     rotation: 90
-                    opacity: root.unlockOpen ? 0 : 1
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    visible: filletSize > 0.5
                 }
 
                 Item {
@@ -1664,7 +1656,7 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.rightMargin: root.unlockOpen ? 0 : -22
+                        anchors.rightMargin: -22
                         radius: 22
                         antialiasing: true
                         color: root.themeSurface
