@@ -86,7 +86,6 @@ ShellRoot {
     property bool ethConnected: false
     property bool btPowered: false
     property bool capsLockOn: false
-    property bool isDarkTheme: false
 
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
@@ -158,17 +157,16 @@ ShellRoot {
 
     Process {
         id: statusProc
-        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; dark=0; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi \"dark\"; then dark=1; fi; echo \"$wifi $has_wifi $eth $bt $caps $dark\""]
+        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; echo \"$wifi $has_wifi $eth $bt $caps\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split(/\s+/);
-                if (parts.length >= 6) {
+                if (parts.length >= 5) {
                     root.wifiConnected = parts[0] === "1";
                     root.hasWifiHardware = parts[1] === "1";
                     root.ethConnected = parts[2] === "1";
                     root.btPowered = parts[3] === "1";
                     root.capsLockOn = parts[4] === "1";
-                    root.isDarkTheme = parts[5] === "1";
                 }
             }
         }
@@ -274,6 +272,30 @@ ShellRoot {
 
         function onError(error) {
             root.resetAttempt("Login failed. Please try again.");
+        }
+    }
+
+    // Concave quarter-circle fillet for smooth curved inner corners and edge S-curves
+    component CornerFillet: Item {
+        id: filletRoot
+        property real filletSize: 16
+        property color filletColor: "#14171F"
+        width: filletSize
+        height: filletSize
+
+        Shape {
+            width: 16
+            height: 16
+            scale: filletRoot.filletSize / 16.0
+            transformOrigin: Item.TopLeft
+            antialiasing: true
+            layer.enabled: true
+            layer.samples: 4
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: filletRoot.filletColor
+                PathSvg { path: "M 0 0 L 16 0 A 16 16 0 0 0 0 16 Z" }
+            }
         }
     }
 
@@ -657,24 +679,49 @@ ShellRoot {
                 }
             }
 
-            // Top-right status bar: Wi-Fi status, Bluetooth, Volume, Battery (if laptop), and shifted Clock on password screen
-            GlassSurface {
+            // Top-right dark edge-docked Status Bar (expands smoothly with curved edges to show date & time on password screen)
+            Item {
+                id: topStatusDock
                 visible: win.isPrimary
-                blurSource: bgBlurredFull
-                rootContainer: win.contentItem
+                z: 29
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 14
-                anchors.rightMargin: 20
-                width: statusRow.implicitWidth + 24
-                height: 32
-                radius: 16
+                anchors.topMargin: 8
+                anchors.rightMargin: 8
+                width: statusRow.implicitWidth + 28
+                height: 34
                 opacity: win.enterProgress
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.34)
-                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.44)
-                rimColor: Qt.rgba(1, 1, 1, 0.26)
 
-                Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                // Dark curved tab growing seamlessly from top & right dark page edge
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: -18
+                    anchors.rightMargin: -18
+                    width: parent.width + 18
+                    height: parent.height + 18
+                    radius: 18
+                    antialiasing: true
+                    color: "#14171F"
+                }
+
+                // Smooth S-curve fillet where left side of status bar meets top page edge
+                CornerFillet {
+                    anchors.top: parent.top
+                    anchors.right: parent.left
+                    filletSize: 14
+                    rotation: 90
+                }
+
+                // Smooth S-curve fillet where bottom of status bar meets right page edge
+                CornerFillet {
+                    anchors.top: parent.bottom
+                    anchors.right: parent.right
+                    filletSize: 14
+                    rotation: 90
+                }
 
                 Row {
                     id: statusRow
@@ -1620,30 +1667,40 @@ ShellRoot {
                 }
             }
 
-            // Theme-matched outer page border frame so the right-wall power panel grows seamlessly from the edge
-            Rectangle {
+            // Always-dark outer page border frame with curved inner corners (no theme switching)
+            Item {
                 id: pageFrame
                 visible: win.isPrimary
                 anchors.fill: parent
                 z: 28
-                color: "transparent"
-                border.width: 8
-                border.color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
                 opacity: win.enterProgress
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    border.width: 8
+                    border.color: "#14171F"
+                }
+
+                // Smooth curved inner corners around the entire viewport
+                CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
+                CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 90 }
+                CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
+                CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
             }
 
-            // Right-wall bottom-attached solid theme-aware Power Panel (grows seamlessly from the right page border)
+            // Right-wall bottom-attached always-dark Power Panel with smooth curved edges
             Item {
                 id: powerWallPanel
                 visible: win.isPrimary && !root.unlockOpen && width > 1
                 z: 29
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 18
-                width: root.powerMenuOpen ? 172 : 0
+                anchors.rightMargin: 8
+                anchors.bottomMargin: 20
+                width: root.powerMenuOpen ? 168 : 0
                 height: 158
                 opacity: root.powerMenuOpen ? 1 : 0
-                clip: true
 
                 Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -1658,98 +1715,92 @@ ShellRoot {
                     }
                 }
 
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
+                // Smooth S-curve fillets where panel meets the right dark edge
+                CornerFillet {
+                    anchors.bottom: parent.top
                     anchors.right: parent.right
-                    anchors.rightMargin: -20
-                    radius: 20
-                    antialiasing: true
-                    color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
-                    border.width: 1
-                    border.color: root.isDarkTheme ? "#22FFFFFF" : "#14000000"
+                    filletSize: 14
+                    rotation: 180
+                }
+                CornerFillet {
+                    anchors.top: parent.bottom
+                    anchors.right: parent.right
+                    filletSize: 14
+                    rotation: 90
                 }
 
-                // Cover the seam on the right edge so the panel merges seamlessly into the 8px page border
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    anchors.topMargin: 1
-                    anchors.bottomMargin: 1
-                    width: 10
-                    color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
-                }
-
-                ColumnLayout {
+                Item {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 16
-                    anchors.topMargin: 10
-                    anchors.bottomMargin: 10
-                    spacing: 7
+                    clip: true
 
-                    Repeater {
-                        model: [
-                            { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
-                            { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"], accent: false },
-                            { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
-                        ]
-                        delegate: Rectangle {
-                            id: powerActionItem
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: 12
-                            antialiasing: true
-                            color: {
-                                if (root.isDarkTheme)
-                                    return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#282E3B") : "#1D212B";
-                                return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#FADDD9" : "#EDE4E2") : "#F4ECEA";
-                            }
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.rightMargin: -22
+                        radius: 22
+                        antialiasing: true
+                        color: "#14171F"
+                    }
 
-                            Row {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.leftMargin: 12
-                                spacing: 10
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 10
+                        anchors.bottomMargin: 10
+                        spacing: 7
 
-                                VectorIcon {
+                        Repeater {
+                            model: [
+                                { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
+                                { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"], accent: false },
+                                { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
+                            ]
+                            delegate: Rectangle {
+                                id: powerActionItem
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 13
+                                antialiasing: true
+                                color: pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#282E3B") : "#1D212B"
+
+                                Row {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    iconSize: 17
-                                    strokeColor: {
-                                        if (root.isDarkTheme)
-                                            return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA";
-                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    spacing: 10
+
+                                    VectorIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        iconSize: 17
+                                        strokeColor: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA"
+                                        svgPath: powerActionItem.modelData.svg
                                     }
-                                    svgPath: powerActionItem.modelData.svg
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: powerActionItem.modelData.label
+                                        color: powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF8E9C" : "#F5F7FA"
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
                                 }
 
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: powerActionItem.modelData.label
-                                    color: {
-                                        if (root.isDarkTheme)
-                                            return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF8E9C" : "#F5F7FA";
-                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
+                                MouseArea {
+                                    id: pItemMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: powerCloseTimer.stop()
+                                    onClicked: {
+                                        root.powerMenuOpen = false;
+                                        powerProc.command = powerActionItem.modelData.command;
+                                        powerProc.running = true;
                                     }
-                                    font.family: root.uiFont
-                                    font.pixelSize: 13
-                                    font.weight: Font.Medium
-                                }
-                            }
-
-                            MouseArea {
-                                id: pItemMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: powerCloseTimer.stop()
-                                onClicked: {
-                                    root.powerMenuOpen = false;
-                                    powerProc.command = powerActionItem.modelData.command;
-                                    powerProc.running = true;
                                 }
                             }
                         }
@@ -1757,7 +1808,7 @@ ShellRoot {
                 }
             }
 
-            // Idle screen bottom-right solid theme-aware Power Button (hides smoothly when panel opens)
+            // Idle screen bottom-right always-dark Power Button
             Rectangle {
                 id: powerBtn
                 visible: win.isPrimary && !root.unlockOpen && opacity > 0.01
@@ -1774,18 +1825,14 @@ ShellRoot {
                 scale: root.powerMenuOpen ? 0.72 : 1.0
                 Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                color: {
-                    if (root.isDarkTheme)
-                        return powerBtnMouse.containsMouse ? "#252B38" : "#14171F";
-                    return powerBtnMouse.containsMouse ? "#EFE5E3" : "#F8F5F4";
-                }
+                color: powerBtnMouse.containsMouse ? "#252B38" : "#14171F"
                 border.width: 1
-                border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
+                border.color: "#28FFFFFF"
 
                 VectorIcon {
                     anchors.centerIn: parent
                     iconSize: 18
-                    strokeColor: root.isDarkTheme ? "#F5F7FA" : "#2B2120"
+                    strokeColor: "#F5F7FA"
                     svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
                 }
 

@@ -184,6 +184,30 @@ ShellRoot {
         }
     }
 
+    // Concave quarter-circle fillet for smooth curved inner corners and edge S-curves
+    component CornerFillet: Item {
+        id: filletRoot
+        property real filletSize: 16
+        property color filletColor: "#14171F"
+        width: filletSize
+        height: filletSize
+
+        Shape {
+            width: 16
+            height: 16
+            scale: filletRoot.filletSize / 16.0
+            transformOrigin: Item.TopLeft
+            antialiasing: true
+            layer.enabled: true
+            layer.samples: 4
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: filletRoot.filletColor
+                PathSvg { path: "M 0 0 L 16 0 A 16 16 0 0 0 0 16 Z" }
+            }
+        }
+    }
+
     // Native GPU-antialiased vector SVG path icon
     component VectorIcon: Item {
         id: vIcon
@@ -533,24 +557,46 @@ ShellRoot {
                         }
                     }
 
-                    // Top-right status bar: Wi-Fi status, Bluetooth, Volume, Battery (if laptop), and shifted Clock on password screen
-                    GlassSurface {
+                    // Top-right dark edge-docked Status Bar (expands smoothly with curved edges to show date & time on password screen)
+                    Item {
+                        id: lockTopStatusDock
                         visible: lockSurface.isPrimary
-                        blurSource: bgBlurredFull
-                        rootContainer: scene
+                        z: 29
                         anchors.top: parent.top
                         anchors.right: parent.right
-                        anchors.topMargin: 14
-                        anchors.rightMargin: 20
-                        width: lockStatusRow.implicitWidth + 24
-                        height: 32
-                        radius: 16
+                        anchors.topMargin: 8
+                        anchors.rightMargin: 8
+                        width: lockStatusRow.implicitWidth + 28
+                        height: 34
                         opacity: scene.enterProgress
-                        topTint: Qt.rgba(0.10, 0.12, 0.16, 0.34)
-                        bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.44)
-                        rimColor: Qt.rgba(1, 1, 1, 0.26)
 
-                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: -18
+                            anchors.rightMargin: -18
+                            width: parent.width + 18
+                            height: parent.height + 18
+                            radius: 18
+                            antialiasing: true
+                            color: "#14171F"
+                        }
+
+                        CornerFillet {
+                            anchors.top: parent.top
+                            anchors.right: parent.left
+                            filletSize: 14
+                            rotation: 90
+                        }
+
+                        CornerFillet {
+                            anchors.top: parent.bottom
+                            anchors.right: parent.right
+                            filletSize: 14
+                            rotation: 90
+                        }
 
                         Row {
                             id: lockStatusRow
@@ -1473,6 +1519,25 @@ ShellRoot {
                                 font.weight: Font.Normal
                             }
                         }
+                    }
+                    // Always-dark outer page border frame with smooth curved inner corners
+                    Item {
+                        visible: lockSurface.isPrimary
+                        anchors.fill: parent
+                        z: 28
+                        opacity: scene.enterProgress
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "transparent"
+                            border.width: 8
+                            border.color: "#14171F"
+                        }
+
+                        CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
+                        CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 90 }
+                        CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
+                        CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
                     }
                 }
             }
