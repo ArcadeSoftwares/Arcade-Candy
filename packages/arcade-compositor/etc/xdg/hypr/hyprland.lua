@@ -33,10 +33,12 @@ end)
 -- Look & Feel (Liquid Glass)
 hl.config({
     general = {
-        gaps_in          = 6,
-        gaps_out         = 10,
-        border_size      = 1,
-        resize_on_border = true,
+        gaps_in                = 6,
+        gaps_out               = 10,
+        border_size            = 1,
+        resize_on_border       = true,
+        extend_border_grab_area = 15,
+        hover_icon_on_border   = true,
         col = {
             active_border   = "rgba(00e5ffaa)",
             inactive_border = "rgba(ffffff24)",

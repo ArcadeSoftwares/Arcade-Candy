@@ -14,19 +14,19 @@ ShellRoot {
     readonly property color themePillHover: isDarkTheme ? "#282F3E" : "#E5E7EB"
     readonly property color themeTextPrimary: isDarkTheme ? "#F8FAFC" : "#111827"
     readonly property color themeTextMuted: isDarkTheme ? "#9CA3AF" : "#4B5563"
-    readonly property color themeRedBg: isDarkTheme ? "#3B181E" : "#FEE2E2"
-    readonly property color themeRedHover: isDarkTheme ? "#561E27" : "#FECACA"
-    readonly property color themeRedText: isDarkTheme ? "#FF8E9C" : "#DC2626"
+    readonly property color themeAccent: "#00B8D4"
 
-    // Active & minimized window state polled from Hyprland
+    // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
+    property int dockIconSize: 38
+
+    // Active workspace & window state polled from Hyprland
     property string activeAddress: ""
-    property string activeTitle: ""
-    property string activeClass: ""
-    property bool activeFloating: false
-    property bool activeMaximized: false
     property int activeWorkspaceId: 1
-    property var minimizedWindows: []
-    property bool dockExpanded: true
+    property var dockItems: []
+    property var pinnedApps: []
+    property var iconCache: ({})
+    property var seenWindowAddresses: ({})
+    property bool initialPollDone: false
 
     // Poll gsettings theme every 10s
     Process {
@@ -50,7 +50,55 @@ ShellRoot {
         }
     }
 
-    // Poll active window, active workspace, and minimized windows from Hyprland
+    // Discover installed pinned apps and resolve icon paths from .desktop files
+    Process {
+        id: pinnedAppsProc
+        command: [
+            "sh", "-c",
+            "for entry in 'org.gnome.Console|kgx|Terminal|utilities-terminal' 'org.gnome.Nautilus|nautilus|Files|system-file-manager' 'thunar|thunar|Files|system-file-manager' 'dolphin|dolphin|Files|system-file-manager' 'firefox|firefox|Firefox|firefox' 'chromium|chromium|Chromium|chromium' 'org.gnome.Settings|gnome-control-center|Settings|preferences-system'; do " +
+            "  IFS='|' read -r cls bin name iconName <<EOF\n$entry\nEOF\n" +
+            "  if command -v \"$bin\" >/dev/null 2>&1; then " +
+            "    iconPath=''; " +
+            "    for dir in /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
+            "      for ext in png svg; do " +
+            "        if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 2; fi; " +
+            "      done; " +
+            "    done; " +
+            "    echo \"$cls|$bin|$name|$iconPath\"; " +
+            "  fi; " +
+            "done"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                const list = [];
+                const seenNames = {};
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    const p = line.split("|");
+                    if (p.length < 3) continue;
+                    const label = p[2];
+                    if (seenNames[label]) continue;
+                    seenNames[label] = true;
+                    list.push({
+                        appClass: p[0],
+                        execCmd: p[1],
+                        title: label,
+                        iconPath: p[3] || ""
+                    });
+                }
+                if (list.length === 0) {
+                    list.push({ appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" });
+                }
+                root.pinnedApps = list;
+                root.rebuildDockItems([]);
+            }
+        }
+        Component.onCompleted: running = true
+    }
+
+    // Poll Hyprland active workspace, active window, and all client windows
     Process {
         id: windowPollProc
         command: ["sh", "-c", "hyprctl -j activeworkspace 2>/dev/null; echo '---SEP---'; hyprctl -j activewindow 2>/dev/null; echo '---SEP---'; hyprctl -j clients 2>/dev/null"]
@@ -59,6 +107,7 @@ ShellRoot {
                 const parts = text.split("---SEP---");
                 if (parts.length < 3)
                     return;
+
                 try {
                     const ws = JSON.parse(parts[0].trim() || "{}");
                     if (ws && typeof ws.id === "number")
@@ -68,35 +117,38 @@ ShellRoot {
                 try {
                     const win = JSON.parse(parts[1].trim() || "{}");
                     root.activeAddress = win.address || "";
-                    root.activeTitle = win.title || "";
-                    root.activeClass = win["class"] || "";
-                    root.activeFloating = Boolean(win.floating);
-                    root.activeMaximized = (win.fullscreen === 1 || win.fullscreen === 2);
                 } catch (e) {
                     root.activeAddress = "";
-                    root.activeTitle = "";
-                    root.activeClass = "";
-                    root.activeFloating = false;
-                    root.activeMaximized = false;
                 }
 
                 try {
                     const clients = JSON.parse(parts[2].trim() || "[]");
-                    const mins = [];
+                    // Auto-float newly opened normal windows so they behave like KDE/GNOME windows
+                    const toFloat = [];
+                    const nextSeen = Object.assign({}, root.seenWindowAddresses);
                     for (let i = 0; i < clients.length; i++) {
                         const c = clients[i];
-                        if (c && c.workspace && c.workspace.name === "special:minimized") {
-                            mins.push({
-                                address: c.address || "",
-                                title: c.title || c["class"] || "Window",
-                                appClass: c["class"] || ""
-                            });
+                        if (!c || !c.address) continue;
+                        if (!nextSeen[c.address]) {
+                            nextSeen[c.address] = true;
+                            if (root.initialPollDone && !c.floating) {
+                                toFloat.push(c.address);
+                            }
                         }
                     }
-                    root.minimizedWindows = mins;
-                } catch (e) {
-                    root.minimizedWindows = [];
-                }
+                    root.seenWindowAddresses = nextSeen;
+                    root.initialPollDone = true;
+
+                    if (toFloat.length > 0) {
+                        const cmds = [];
+                        for (let j = 0; j < toFloat.length; j++) {
+                            cmds.push("hyprctl dispatch setfloating address:" + toFloat[j]);
+                        }
+                        root.runHypr(cmds.join(" && "));
+                    }
+
+                    root.rebuildDockItems(clients);
+                } catch (e) {}
             }
         }
     }
@@ -121,39 +173,88 @@ ShellRoot {
         hyprDispatchProc.running = true;
     }
 
-    function minimizeActiveWindow() {
-        if (!root.activeAddress)
-            return;
-        runHypr("hyprctl dispatch movetoworkspacesilent special:minimized,address:" + root.activeAddress);
+    function fallbackSvgForApp(appClass, title) {
+        const key = (appClass + " " + title).toLowerCase();
+        if (key.indexOf("console") !== -1 || key.indexOf("kgx") !== -1 || key.indexOf("term") !== -1 || key.indexOf("kitty") !== -1 || key.indexOf("alacritty") !== -1)
+            return "M 4 17 L 10 11 L 4 5 M 12 19 L 20 19";
+        if (key.indexOf("nautilus") !== -1 || key.indexOf("thunar") !== -1 || key.indexOf("dolphin") !== -1 || key.indexOf("files") !== -1)
+            return "M 3 7 L 3 19 L 21 19 L 21 9 L 12 9 L 10 7 Z";
+        if (key.indexOf("firefox") !== -1 || key.indexOf("chrom") !== -1 || key.indexOf("browser") !== -1)
+            return "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 3 12 L 21 12 M 12 3 A 14 14 0 0 1 12 21 M 12 3 A 14 14 0 0 0 12 21";
+        if (key.indexOf("setting") !== -1 || key.indexOf("control") !== -1)
+            return "M 12 8 A 4 4 0 1 0 12 16 A 4 4 0 1 0 12 8 M 12 2 L 12 5 M 12 19 L 12 22 M 2 12 L 5 12 M 19 12 L 22 12";
+        if (key.indexOf("calamares") !== -1)
+            return "M 12 3 L 12 15 M 7 10 L 12 15 L 17 10 M 4 19 L 20 19";
+        return "M 4 5 L 20 5 L 20 19 L 4 19 Z M 4 9 L 20 9";
     }
 
-    function restoreWindow(address) {
-        if (!address)
-            return;
-        const ws = root.activeWorkspaceId > 0 ? root.activeWorkspaceId : 1;
-        runHypr("hyprctl dispatch movetoworkspacesilent " + ws + ",address:" + address + " && hyprctl dispatch focuswindow address:" + address);
-    }
+    function rebuildDockItems(clients) {
+        const items = [];
+        const matchedClientAddrs = {};
 
-    function toggleMaximizeActiveWindow() {
-        if (!root.activeAddress)
-            return;
-        runHypr("hyprctl dispatch fullscreen 1");
-    }
-
-    function toggleFloatResizeActiveWindow() {
-        if (!root.activeAddress)
-            return;
-        if (root.activeFloating) {
-            runHypr("hyprctl dispatch togglefloating address:" + root.activeAddress);
-        } else {
-            runHypr("hyprctl dispatch togglefloating address:" + root.activeAddress + " && hyprctl dispatch resizeactive exact 68% 72% && hyprctl dispatch centerwindow");
+        // 1. Pinned apps (attach running/minimized state if open)
+        for (let i = 0; i < root.pinnedApps.length; i++) {
+            const p = root.pinnedApps[i];
+            let matched = null;
+            for (let j = 0; j < clients.length; j++) {
+                const c = clients[j];
+                if (!c || !c.address) continue;
+                const cClass = (c["class"] || "").toLowerCase();
+                const pClass = p.appClass.toLowerCase();
+                const pBin = p.execCmd.toLowerCase();
+                if (cClass === pClass || cClass.indexOf(pBin) !== -1 || pClass.indexOf(cClass) !== -1 && cClass.length > 2) {
+                    matched = c;
+                    matchedClientAddrs[c.address] = true;
+                    break;
+                }
+            }
+            items.push({
+                address: matched ? matched.address : "",
+                appClass: matched ? (matched["class"] || p.appClass) : p.appClass,
+                title: matched ? (matched.title || p.title) : p.title,
+                execCmd: p.execCmd,
+                iconPath: p.iconPath,
+                isRunning: Boolean(matched),
+                isMinimized: Boolean(matched && matched.workspace && matched.workspace.name === "special:minimized"),
+                isActive: Boolean(matched && matched.address === root.activeAddress)
+            });
         }
+
+        // 2. Any other running or minimized windows not in pinnedApps
+        for (let j = 0; j < clients.length; j++) {
+            const c = clients[j];
+            if (!c || !c.address || matchedClientAddrs[c.address]) continue;
+            const cClass = c["class"] || "Window";
+            items.push({
+                address: c.address,
+                appClass: cClass,
+                title: c.title || cClass,
+                execCmd: "",
+                iconPath: "",
+                isRunning: true,
+                isMinimized: Boolean(c.workspace && c.workspace.name === "special:minimized"),
+                isActive: (c.address === root.activeAddress)
+            });
+        }
+
+        root.dockItems = items;
     }
 
-    function closeActiveWindow() {
-        if (!root.activeAddress)
+    function handleDockClick(item) {
+        if (!item) return;
+        if (!item.isRunning) {
+            if (item.execCmd)
+                runHypr("nohup " + item.execCmd + " >/dev/null 2>&1 &");
             return;
-        runHypr("hyprctl dispatch closewindow address:" + root.activeAddress);
+        }
+        if (item.isMinimized) {
+            const ws = root.activeWorkspaceId > 0 ? root.activeWorkspaceId : 1;
+            runHypr("hyprctl dispatch movetoworkspacesilent " + ws + ",address:" + item.address + " && hyprctl dispatch focuswindow address:" + item.address);
+        } else if (item.isActive) {
+            runHypr("hyprctl dispatch movetoworkspacesilent special:minimized,address:" + item.address);
+        } else {
+            runHypr("hyprctl dispatch focuswindow address:" + item.address);
+        }
     }
 
     component CornerFillet: Item {
@@ -182,7 +283,7 @@ ShellRoot {
     component VectorIcon: Item {
         id: vIcon
         required property string svgPath
-        property real iconSize: 15
+        property real iconSize: 20
         property color strokeColor: root.themeTextPrimary
         property color fillColor: "transparent"
         property real strokeWidth: 1.9
@@ -323,10 +424,10 @@ ShellRoot {
                 CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 270 }
             }
 
-            // Bottom-edge attached window control dock (matching lockscreen S-curve dock)
+            // Bottom-edge attached App Icon Dock (matching lockscreen S-curve dock)
             PanelWindow {
                 id: bottomDockWindow
-                visible: screenScope.isPrimary && (root.activeAddress !== "" || root.minimizedWindows.length > 0)
+                visible: screenScope.isPrimary && root.dockItems.length > 0
                 screen: screenScope.modelData
                 color: "transparent"
                 WlrLayershell.layer: WlrLayer.Overlay
@@ -334,31 +435,40 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 margins.bottom: 8
                 anchors { bottom: true }
-                implicitWidth: bottomActionDock.width + 36
-                implicitHeight: 58
+                implicitWidth: bottomActionDock.width + 40
+                implicitHeight: root.dockIconSize + 44
 
                 Item {
                     id: bottomActionDock
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: bottomActionRow.implicitWidth + 28
-                    height: (root.activeAddress !== "" || root.minimizedWindows.length > 0) ? 54 : 0
+                    width: dockIconsRow.implicitWidth + 24
+                    height: root.dockIconSize + 20
                     clip: false
 
-                    Behavior on height { NumberAnimation { duration: 340; easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    // Scroll wheel anywhere on the dock resizes app icons smoothly (30px - 56px)
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: event => {
+                            const step = event.angleDelta.y > 0 ? 3 : -3;
+                            root.dockIconSize = Math.max(30, Math.min(56, root.dockIconSize + step));
+                        }
+                    }
 
                     // Left & right concave S-curves blending dock smoothly into bottom 8px border
                     CornerFillet {
                         anchors.right: parent.left
                         anchors.bottom: parent.bottom
-                        filletSize: 16 * Math.min(1, bottomActionDock.height / 36.0)
+                        filletSize: 16
                         rotation: 180
                     }
 
                     CornerFillet {
                         anchors.left: parent.right
                         anchors.bottom: parent.bottom
-                        filletSize: 16 * Math.min(1, bottomActionDock.height / 36.0)
+                        filletSize: 16
                         rotation: 270
                     }
 
@@ -371,150 +481,103 @@ ShellRoot {
                         color: root.themeSurface
 
                         Row {
-                            id: bottomActionRow
+                            id: dockIconsRow
                             anchors.centerIn: parent
                             spacing: 8
 
-                            // Window control actions when a window is focused
                             Repeater {
-                                model: root.activeAddress !== "" ? [
-                                    {
-                                        key: "min",
-                                        label: "Minimize",
-                                        icon: "M 5 18 L 19 18",
-                                        isClose: false,
-                                        isActive: false
-                                    },
-                                    {
-                                        key: "max",
-                                        label: root.activeMaximized ? "Restore" : "Maximize",
-                                        icon: root.activeMaximized
-                                            ? "M 8 8 L 19 8 L 19 19 L 8 19 Z M 5 15 L 5 5 L 15 5"
-                                            : "M 5 5 L 19 5 L 19 19 L 5 19 Z",
-                                        isClose: false,
-                                        isActive: root.activeMaximized
-                                    },
-                                    {
-                                        key: "float",
-                                        label: root.activeFloating ? "Tile" : "Resize",
-                                        icon: "M 15 3 L 21 3 L 21 9 M 9 21 L 3 21 L 3 15 M 21 3 L 14 10 M 3 21 L 10 14",
-                                        isClose: false,
-                                        isActive: root.activeFloating
-                                    },
-                                    {
-                                        key: "close",
-                                        label: "Close",
-                                        icon: "M 6 6 L 18 18 M 18 6 L 6 18",
-                                        isClose: true,
-                                        isActive: false
-                                    }
-                                ] : []
+                                model: root.dockItems
 
-                                delegate: Rectangle {
+                                delegate: Item {
+                                    id: appDelegate
                                     required property var modelData
-                                    width: actionInnerRow.implicitWidth + 24
-                                    height: 36
-                                    radius: 18
-                                    color: modelData.isClose
-                                        ? (actionMouse.containsMouse ? root.themeRedHover : root.themeRedBg)
-                                        : (actionMouse.containsMouse || modelData.isActive ? root.themePillHover : root.themePillBg)
+                                    width: root.dockIconSize + 10
+                                    height: root.dockIconSize + 12
 
-                                    Behavior on color { ColorAnimation { duration: 140 } }
-
-                                    Row {
-                                        id: actionInnerRow
-                                        anchors.centerIn: parent
-                                        spacing: 7
-
-                                        VectorIcon {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            iconSize: 14
-                                            svgPath: modelData.icon
-                                            strokeColor: modelData.isClose ? root.themeRedText : root.themeTextPrimary
-                                        }
+                                    // Hover tooltip above icon
+                                    Rectangle {
+                                        visible: appMouse.containsMouse
+                                        anchors.bottom: parent.top
+                                        anchors.bottomMargin: 8
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Math.min(180, tooltipText.implicitWidth + 16)
+                                        height: 24
+                                        radius: 8
+                                        color: root.themeSurface
+                                        z: 20
 
                                         Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: modelData.label
-                                            font.family: "Inter"
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                            color: modelData.isClose ? root.themeRedText : root.themeTextPrimary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: actionMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (modelData.key === "min")
-                                                root.minimizeActiveWindow();
-                                            else if (modelData.key === "max")
-                                                root.toggleMaximizeActiveWindow();
-                                            else if (modelData.key === "float")
-                                                root.toggleFloatResizeActiveWindow();
-                                            else if (modelData.key === "close")
-                                                root.closeActiveWindow();
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Divider if both active controls and minimized windows exist
-                            Rectangle {
-                                visible: root.activeAddress !== "" && root.minimizedWindows.length > 0
-                                width: 1
-                                height: 22
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: root.isDarkTheme ? "#2D3546" : "#D1D5DB"
-                            }
-
-                            // Minimized window restore pills
-                            Repeater {
-                                model: root.minimizedWindows
-
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: Math.min(180, minInnerRow.implicitWidth + 22)
-                                    height: 36
-                                    radius: 18
-                                    clip: true
-                                    color: minMouse.containsMouse ? root.themePillHover : root.themePillBg
-
-                                    Behavior on color { ColorAnimation { duration: 140 } }
-
-                                    Row {
-                                        id: minInnerRow
-                                        anchors.centerIn: parent
-                                        spacing: 6
-
-                                        VectorIcon {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            iconSize: 13
-                                            svgPath: "M 4 12 L 12 4 L 20 12 M 12 4 L 12 20"
-                                            strokeColor: root.themeTextMuted
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.min(130, implicitWidth)
+                                            id: tooltipText
+                                            anchors.centerIn: parent
+                                            width: Math.min(164, implicitWidth)
                                             elide: Text.ElideRight
-                                            text: modelData.title || modelData.appClass || "Window"
+                                            text: appDelegate.modelData.title
                                             font.family: "Inter"
-                                            font.pixelSize: 12
+                                            font.pixelSize: 11
                                             font.weight: Font.Medium
                                             color: root.themeTextPrimary
                                         }
                                     }
 
+                                    Rectangle {
+                                        id: iconTile
+                                        width: root.dockIconSize + 6
+                                        height: root.dockIconSize + 6
+                                        anchors.top: parent.top
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        radius: Math.round((root.dockIconSize + 6) * 0.30)
+                                        scale: appMouse.pressed ? 0.90 : (appMouse.containsMouse ? 1.12 : 1.0)
+                                        color: appDelegate.modelData.isActive
+                                            ? root.themePillHover
+                                            : (appMouse.containsMouse ? root.themePillHover : root.themePillBg)
+                                        opacity: appDelegate.modelData.isMinimized ? 0.62 : 1.0
+
+                                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+                                        Behavior on color { ColorAnimation { duration: 140 } }
+
+                                        Image {
+                                            id: realAppIcon
+                                            anchors.centerIn: parent
+                                            width: root.dockIconSize - 6
+                                            height: root.dockIconSize - 6
+                                            source: appDelegate.modelData.iconPath ? ("file://" + appDelegate.modelData.iconPath) : ""
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            mipmap: true
+                                            visible: status === Image.Ready
+                                        }
+
+                                        VectorIcon {
+                                            anchors.centerIn: parent
+                                            visible: realAppIcon.status !== Image.Ready
+                                            iconSize: Math.round((root.dockIconSize - 8) * 0.72)
+                                            svgPath: root.fallbackSvgForApp(appDelegate.modelData.appClass, appDelegate.modelData.title)
+                                            strokeColor: root.themeTextPrimary
+                                        }
+                                    }
+
+                                    // Running / Active / Minimized indicator dot below icon
+                                    Rectangle {
+                                        visible: appDelegate.modelData.isRunning
+                                        anchors.bottom: parent.bottom
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: appDelegate.modelData.isActive ? 14 : 5
+                                        height: 4
+                                        radius: 2
+                                        color: appDelegate.modelData.isActive
+                                            ? root.themeAccent
+                                            : (appDelegate.modelData.isMinimized ? root.themeTextMuted : root.themeTextPrimary)
+                                        opacity: appDelegate.modelData.isMinimized ? 0.55 : 0.9
+
+                                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                    }
+
                                     MouseArea {
-                                        id: minMouse
+                                        id: appMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.restoreWindow(modelData.address)
+                                        onClicked: root.handleDockClick(appDelegate.modelData)
                                     }
                                 }
                             }
