@@ -2,12 +2,12 @@
 pkgname=arcade-compositor
 pkgver=0.1.0
 pkgrel=5
-pkgdesc="Arcade Crystal Wayland compositor configuration and session (LabWC)"
+pkgdesc="Arcade Crystal Wayland compositor configuration and session (Wayfire)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
 license=('GPL-3.0-or-later')
 depends=(
-    'labwc'
+    'wayfire'
     'quickshell'
     'adwaita-cursors'
     'xdg-desktop-portal-wlr'
@@ -26,9 +26,7 @@ sha256sums=('SKIP' 'SKIP')
 package() {
     install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
-    install -Dm644 "${startdir}/etc/xdg/labwc/autostart" "${pkgdir}/etc/xdg/labwc/autostart"
-    install -Dm644 "${startdir}/etc/xdg/labwc/rc.xml" "${pkgdir}/etc/xdg/labwc/rc.xml"
-    install -Dm644 "${startdir}/etc/xdg/labwc/environment" "${pkgdir}/etc/xdg/labwc/environment"
+    install -Dm644 "${startdir}/etc/xdg/wayfire/wayfire.ini" "${pkgdir}/etc/xdg/wayfire/wayfire.ini"
     install -Dm644 "${startdir}/etc/arcade-crystal/desktop/shell.qml" "${pkgdir}/etc/arcade-crystal/desktop/shell.qml"
     install -Dm644 "${startdir}/etc/arcade-crystal/lock/shell.qml" "${pkgdir}/etc/arcade-crystal/lock/shell.qml"
     install -Dm644 "${startdir}/etc/pam.d/arcade-lock" "${pkgdir}/etc/pam.d/arcade-lock"

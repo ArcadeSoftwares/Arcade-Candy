@@ -9,4 +9,4 @@ export MOZ_ENABLE_WAYLAND=1
 export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=24
 
-exec /usr/bin/labwc -C /etc/xdg/labwc >/tmp/arcade-labwc.log 2>&1
+exec /usr/bin/wayfire -c /etc/xdg/wayfire/wayfire.ini >/tmp/arcade-wayfire.log 2>&1

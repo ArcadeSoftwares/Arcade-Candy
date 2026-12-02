@@ -1,13 +1,13 @@
 # Arcade Crystal
 
-**Arcade Crystal** is the custom Wayland desktop environment for **Arcade OS** — combining a **LabWC** stacking Wayland desktop with **Quickshell** (`wlr-layer-shell` + `ext-session-lock-v1`) and a theme-aware macOS-inspired interface.
+**Arcade Crystal** is the custom Wayland desktop environment for **Arcade OS** — combining a **Wayfire** stacking Wayland desktop with **Quickshell** (`wlr-layer-shell` + `ext-session-lock-v1`) and a theme-aware macOS-inspired interface.
 
 > **New coding session / AI assistant?** Start by reading [PROGRESS.md](PROGRESS.md) — it holds the full project context, solved gotchas, and milestone checklist.
 
 ## Key Components
 
 - **Desktop Session (`arcade-compositor`)**:
-  - **LabWC** stacking Wayland compositor (`Arcade Crystal`) with native floating windows, drag-to-resize borders, rounded corners, drop shadows, and native titlebar minimize/maximize/close (`-`, `□`, `×`).
+  - **Wayfire** stacking Wayland compositor (`Arcade Crystal`) with native floating windows, drag-to-resize borders, Apple Magic Lamp (`magiclamp`) minimize/restore animations, zoom open/close animations, and native titlebar minimize/maximize/close (`-`, `□`, `×`).
   - **Desktop Icons** (`~/Desktop`) rendered on the background layer with double-click launch via `xdg-open` / `gtk-launch`.
   - **Floating App-Icon Dock** powered by Quickshell `ToplevelManager` for launching pinned apps, minimizing/restoring windows, and scroll-wheel icon resizing (`30px`–`56px`).
   - **Screen Lock** (`WlSessionLock` + PAM) with smooth macOS-style lock/unlock transitions, random Unsplash wallpapers with local fallback, live MPRIS media controls, and theme-aware `8px` liquid-edge frame.
@@ -25,7 +25,7 @@ Arcade-Crystal/
 │   ├── design-system.md     # Theme-aware design tokens: colors, radii, typography, motion
 │   └── integration.md       # Packaging & syncing into Arcade-OS/local-repo (arcade-local)
 ├── packages/
-│   ├── arcade-compositor/   # LabWC config, arcade-session, desktop dock/icons, and lockscreen
+│   ├── arcade-compositor/   # Wayfire config, arcade-session, desktop dock/icons, and lockscreen
 │   ├── arcade-shell/        # Top bar, Spotlight launcher, Control Center, OSD modules
 │   └── arcade-greeter/      # greetd + Quickshell login greeter experience
 ├── assets/
