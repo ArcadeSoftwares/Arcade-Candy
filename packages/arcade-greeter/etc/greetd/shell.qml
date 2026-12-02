@@ -19,16 +19,18 @@ ShellRoot {
     readonly property string arcadeLogoPrimary: "file:///usr/share/calamares/branding/arcade/logo.png"
     readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
     readonly property var unsplashWallpapers: [
-        "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85"
+        { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Bailey Zindel on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85", credit: "Photo by v2osk on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Sebastian Unrau on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Casey Horner on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Kalen Emsley on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Pietro De Grandi on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Robert Lukeman on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Blake Verdoorn on Unsplash" }
     ]
-    property string activeWallpaper: unsplashWallpapers[Math.floor(Math.random() * unsplashWallpapers.length)]
+    readonly property int pickedWallpaperIdx: Math.floor(Math.random() * unsplashWallpapers.length)
+    property string activeWallpaper: unsplashWallpapers[pickedWallpaperIdx].url
+    property string activeCredit: unsplashWallpapers[pickedWallpaperIdx].credit
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
@@ -105,7 +107,6 @@ ShellRoot {
         }
     }
 
-    // Scan installed Wayland & X11 desktop sessions
     Process {
         id: sessionsProc
         running: true
@@ -220,16 +221,36 @@ ShellRoot {
         }
     }
 
-    // Real Apple-style frosted blur glass using direct cropped Image + MultiEffect
+    // Crisp HiDPI SVG icon component (2x supersampled vector)
+    component SvgIcon: Image {
+        required property string svgPath
+        property real iconSize: 20
+        property string strokeColor: "#F5FFFFFF"
+
+        width: iconSize
+        height: iconSize
+        sourceSize: Qt.size(Math.round(iconSize * 2), Math.round(iconSize * 2))
+        smooth: true
+        antialiasing: true
+        fillMode: Image.PreserveAspectFit
+        source: "data:image/svg+xml;utf8," + encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" +
+            strokeColor +
+            "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>" +
+            svgPath + "</svg>"
+        )
+    }
+
+    // Balanced dark-tinted frosted glass (high-contrast & visible even over bright white wallpapers)
     component FrostedGlass: Item {
         id: glassRoot
         required property Item rootContainer
         required property string bgSource
         property real glassRadius: 24
-        property color tintColor: Qt.rgba(1, 1, 1, 0.20)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.36)
-        property real blurStrength: 0.72
-        property real glassBrightness: 0.06
+        property color tintColor: Qt.rgba(0.08, 0.10, 0.14, 0.36)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
+        property real blurStrength: 0.56
+        property real glassBrightness: -0.06
 
         readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
 
@@ -265,9 +286,9 @@ ShellRoot {
             source: bgCrop
             autoPaddingEnabled: false
             blurEnabled: true
-            blurMax: 48
+            blurMax: 44
             blur: glassRoot.blurStrength
-            saturation: 0.08
+            saturation: 0.06
             brightness: glassRoot.glassBrightness
             maskEnabled: true
             maskSource: pillMask
@@ -283,7 +304,7 @@ ShellRoot {
         }
     }
 
-    // Avatar badge: Arcade-OS logo for guest ("arcade"), user silhouette for other accounts
+    // Avatar badge: Arcade-OS logo for guest ("arcade"), crisp SVG user silhouette for other accounts
     component UserAvatar: Rectangle {
         id: avatarRoot
         property bool isGuest: true
@@ -292,7 +313,9 @@ ShellRoot {
         width: size
         height: size
         radius: size / 2
-        color: isGuest ? "#E8FFFFFF" : "#D8FFFFFF"
+        color: isGuest ? "#EBFFFFFF" : "#DCFFFFFF"
+        border.width: 1
+        border.color: "#55FFFFFF"
         antialiasing: true
         clip: true
 
@@ -311,60 +334,32 @@ ShellRoot {
             }
         }
 
-        Canvas {
-            anchors.fill: parent
-            visible: !avatarRoot.isGuest || arcadeLogoImg.status !== Image.Ready
-            property bool guestMode: avatarRoot.isGuest
-            onGuestModeChanged: requestPaint()
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.clearRect(0, 0, width, height);
-                var cx = width / 2;
-                var s = width;
+        SvgIcon {
+            anchors.centerIn: parent
+            visible: !avatarRoot.isGuest
+            iconSize: avatarRoot.size * 0.56
+            strokeColor: "#334155"
+            svgPath: "<path d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/>"
+        }
 
-                if (guestMode) {
-                    ctx.strokeStyle = "#1E293B";
-                    ctx.fillStyle = "#1E293B";
-                    ctx.lineWidth = Math.max(1.8, s * 0.075);
-                    ctx.lineCap = "round";
-                    ctx.lineJoin = "round";
-
-                    ctx.beginPath();
-                    ctx.moveTo(cx, s * 0.22);
-                    ctx.lineTo(s * 0.72, s * 0.76);
-                    ctx.moveTo(cx, s * 0.22);
-                    ctx.lineTo(s * 0.28, s * 0.76);
-                    ctx.stroke();
-
-                    ctx.beginPath();
-                    ctx.moveTo(s * 0.37, s * 0.59);
-                    ctx.lineTo(s * 0.63, s * 0.59);
-                    ctx.stroke();
-
-                    ctx.fillStyle = "#00B8D4";
-                    ctx.beginPath();
-                    ctx.arc(cx, s * 0.43, Math.max(2.0, s * 0.065), 0, Math.PI * 2);
-                    ctx.fill();
-                } else {
-                    ctx.fillStyle = "#4B5563";
-                    ctx.beginPath();
-                    ctx.arc(cx, s * 0.38, s * 0.16, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.beginPath();
-                    ctx.arc(cx, s * 0.85, s * 0.30, Math.PI * 1.15, Math.PI * 1.85);
-                    ctx.fill();
-                }
-            }
+        Text {
+            anchors.centerIn: parent
+            visible: avatarRoot.isGuest && arcadeLogoImg.status !== Image.Ready
+            text: "A"
+            color: "#1E293B"
+            font.family: root.uiFont
+            font.pixelSize: avatarRoot.size * 0.52
+            font.weight: Font.Bold
         }
     }
 
-    // Reusable macOS-style circular bottom action button with label below
+    // Reusable macOS-style circular bottom action button with crisp SVG icon
     component MacActionBtn: Column {
         id: actionBtnRoot
         required property Item rootContainer
         required property string bgSource
         required property string label
-        required property string iconType // "power", "restart", "switch", "cancel"
+        required property string svgPath
         signal clicked()
 
         spacing: 7
@@ -379,63 +374,15 @@ ShellRoot {
                 rootContainer: actionBtnRoot.rootContainer
                 bgSource: actionBtnRoot.bgSource
                 glassRadius: 22
-                blurStrength: 0.72
-                tintColor: actionMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(1, 1, 1, 0.20)
-                borderColor: Qt.rgba(1, 1, 1, 0.38)
+                tintColor: actionMouse.containsMouse ? Qt.rgba(0.10, 0.12, 0.18, 0.52) : Qt.rgba(0.08, 0.10, 0.14, 0.38)
+                borderColor: Qt.rgba(1, 1, 1, 0.40)
             }
 
-            Canvas {
+            SvgIcon {
                 anchors.centerIn: parent
-                width: 20
-                height: 20
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    ctx.strokeStyle = "#F2FFFFFF";
-                    ctx.fillStyle = "#F2FFFFFF";
-                    ctx.lineWidth = 1.6;
-                    ctx.lineCap = "round";
-                    ctx.lineJoin = "round";
-
-                    if (actionBtnRoot.iconType === "power") {
-                        ctx.beginPath();
-                        ctx.arc(10, 10.5, 5.5, -Math.PI * 0.28, Math.PI * 1.28);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.moveTo(10, 3.5);
-                        ctx.lineTo(10, 9.5);
-                        ctx.stroke();
-                    } else if (actionBtnRoot.iconType === "restart") {
-                        ctx.beginPath();
-                        ctx.arc(10, 10, 5.5, -Math.PI * 0.65, Math.PI * 0.95);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.moveTo(10, 2.5);
-                        ctx.lineTo(7, 5);
-                        ctx.lineTo(10.5, 6.5);
-                        ctx.closePath();
-                        ctx.fill();
-                    } else if (actionBtnRoot.iconType === "switch") {
-                        // Two-person / switch session icon
-                        ctx.beginPath();
-                        ctx.arc(8, 7.5, 2.6, 0, Math.PI * 2);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.arc(8, 16, 4.6, Math.PI * 1.15, Math.PI * 1.85);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.arc(13.5, 8.5, 2.0, 0, Math.PI * 2);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.arc(13.5, 16, 3.6, Math.PI * 1.2, Math.PI * 1.8);
-                        ctx.stroke();
-                    } else if (actionBtnRoot.iconType === "cancel") {
-                        ctx.beginPath();
-                        ctx.moveTo(5.5, 5.5); ctx.lineTo(14.5, 14.5);
-                        ctx.moveTo(14.5, 5.5); ctx.lineTo(5.5, 14.5);
-                        ctx.stroke();
-                    }
-                }
+                iconSize: 19
+                strokeColor: "#F5FFFFFF"
+                svgPath: actionBtnRoot.svgPath
             }
 
             MouseArea {
@@ -450,12 +397,12 @@ ShellRoot {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: actionBtnRoot.label
-            color: "#EEFFFFFF"
+            color: "#F5FFFFFF"
             font.family: root.uiFont
             font.pixelSize: 11
             font.weight: Font.Medium
             style: Text.Raised
-            styleColor: "#40000000"
+            styleColor: "#66000000"
         }
     }
 
@@ -467,6 +414,7 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
             readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
+            readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
 
             property real enterProgress: 0
             property real swipeStartY: 0
@@ -525,7 +473,7 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth macOS-style blur on password / session screens
+            // Fullscreen wallpaper layer with smooth shutter blur on password / session screens
             Item {
                 id: bgLayer
                 anchors.fill: parent
@@ -564,20 +512,21 @@ ShellRoot {
                     source: bgImages
                     autoPaddingEnabled: false
                     blurEnabled: true
-                    blurMax: 48
-                    blur: root.unlockOpen ? 0.60 : 0.0
-                    brightness: root.unlockOpen ? -0.05 : 0.0
-                    Behavior on blur { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-                    Behavior on brightness { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                    blurMax: 44
+                    blur: root.unlockOpen ? 0.52 : 0.0
+                    brightness: root.unlockOpen ? -0.10 : -0.02
+                    Behavior on blur { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                    Behavior on brightness { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
                 }
 
+                // Subtle top & bottom scrim for guaranteed legibility on bright/white wallpapers
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#38000000" }
-                        GradientStop { position: 0.35; color: "#10000000" }
-                        GradientStop { position: 0.72; color: "#14000000" }
-                        GradientStop { position: 1.0; color: "#44000000" }
+                        GradientStop { position: 0.0; color: "#4D000000" }
+                        GradientStop { position: 0.30; color: "#18000000" }
+                        GradientStop { position: 0.72; color: "#1E000000" }
+                        GradientStop { position: 1.0; color: "#58000000" }
                     }
                 }
             }
@@ -620,133 +569,89 @@ ShellRoot {
                 }
             }
 
-            // Top-right real system status icons (Bluetooth, Wi-Fi / Ethernet, Volume, Battery)
-            Row {
+            // Top-right real system status icons inside a subtle dark-tinted glass pill for white-bg visibility
+            Item {
                 visible: win.isPrimary
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 18
-                anchors.rightMargin: 24
-                spacing: 14
+                anchors.topMargin: 14
+                anchors.rightMargin: 20
+                width: statusRow.implicitWidth + 20
+                height: 30
                 opacity: win.enterProgress
 
-                Canvas {
-                    visible: root.btPowered
-                    width: 14; height: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.strokeStyle = "#E6FFFFFF";
-                        ctx.lineWidth = 1.4;
-                        ctx.lineCap = "round";
-                        ctx.lineJoin = "round";
-                        ctx.beginPath();
-                        ctx.moveTo(7, 2); ctx.lineTo(7, 14);
-                        ctx.moveTo(7, 2); ctx.lineTo(11, 5); ctx.lineTo(3, 11);
-                        ctx.moveTo(3, 5); ctx.lineTo(11, 11); ctx.lineTo(7, 14);
-                        ctx.stroke();
-                    }
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 15
+                    tintColor: Qt.rgba(0.06, 0.08, 0.12, 0.28)
+                    borderColor: Qt.rgba(1, 1, 1, 0.24)
                 }
 
-                Canvas {
-                    visible: root.wifiConnected
-                    width: 18; height: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.strokeStyle = "#E6FFFFFF";
-                        ctx.fillStyle = "#E6FFFFFF";
-                        ctx.lineWidth = 1.5;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.arc(9, 13, 1.3, 0, Math.PI * 2);
-                        ctx.fill();
-                        ctx.beginPath();
-                        ctx.arc(9, 13, 4.5, Math.PI * 1.25, Math.PI * 1.75);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.arc(9, 13, 8.0, Math.PI * 1.22, Math.PI * 1.78);
-                        ctx.stroke();
-                    }
-                }
+                Row {
+                    id: statusRow
+                    anchors.centerIn: parent
+                    spacing: 11
 
-                Canvas {
-                    visible: !root.wifiConnected && root.ethConnected
-                    width: 16; height: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.strokeStyle = "#E6FFFFFF";
-                        ctx.lineWidth = 1.4;
-                        ctx.strokeRect(2, 3, 12, 9);
-                        ctx.beginPath();
-                        ctx.moveTo(5, 12); ctx.lineTo(5, 14);
-                        ctx.moveTo(11, 12); ctx.lineTo(11, 14);
-                        ctx.moveTo(3, 14); ctx.lineTo(13, 14);
-                        ctx.stroke();
+                    SvgIcon {
+                        visible: root.btPowered
+                        iconSize: 15
+                        strokeColor: "#F5FFFFFF"
+                        anchors.verticalCenter: parent.verticalCenter
+                        svgPath: "<polyline points='6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5'/>"
                     }
-                }
 
-                Canvas {
-                    visible: root.hasAudioSink
-                    width: 18; height: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    property bool muted: root.audioMuted
-                    onMutedChanged: requestPaint()
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.fillStyle = "#E6FFFFFF";
-                        ctx.strokeStyle = "#E6FFFFFF";
-                        ctx.lineWidth = 1.4;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.moveTo(2, 6); ctx.lineTo(5, 6); ctx.lineTo(9, 3);
-                        ctx.lineTo(9, 13); ctx.lineTo(5, 10); ctx.lineTo(2, 10);
-                        ctx.closePath();
-                        ctx.fill();
-                        if (muted) {
-                            ctx.beginPath();
-                            ctx.moveTo(12, 5); ctx.lineTo(16, 11);
-                            ctx.moveTo(16, 5); ctx.lineTo(12, 11);
-                            ctx.stroke();
-                        } else {
-                            ctx.beginPath();
-                            ctx.arc(9.5, 8, 3.2, -0.7, 0.7);
-                            ctx.stroke();
-                            ctx.beginPath();
-                            ctx.arc(9.5, 8, 5.6, -0.7, 0.7);
-                            ctx.stroke();
-                        }
+                    SvgIcon {
+                        visible: root.wifiConnected
+                        iconSize: 16
+                        strokeColor: "#F5FFFFFF"
+                        anchors.verticalCenter: parent.verticalCenter
+                        svgPath: "<path d='M5 12.55a11 11 0 0 1 14.08 0'/><path d='M1.42 9a16 16 0 0 1 21.16 0'/><path d='M8.53 16.11a6 6 0 0 1 6.95 0'/><line x1='12' y1='20' x2='12.01' y2='20'/>"
                     }
-                }
 
-                Item {
-                    visible: root.hasBattery
-                    width: 26; height: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    Rectangle {
-                        x: 0; y: 1; width: 22; height: 12; radius: 3
-                        color: "transparent"
-                        border.width: 1.3
-                        border.color: "#E6FFFFFF"
+                    SvgIcon {
+                        visible: !root.wifiConnected && root.ethConnected
+                        iconSize: 15
+                        strokeColor: "#F5FFFFFF"
+                        anchors.verticalCenter: parent.verticalCenter
+                        svgPath: "<rect x='2' y='3' width='20' height='14' rx='2'/><line x1='8' y1='21' x2='16' y2='21'/><line x1='12' y1='17' x2='12' y2='21'/>"
+                    }
+
+                    SvgIcon {
+                        visible: root.hasAudioSink
+                        iconSize: 16
+                        strokeColor: "#F5FFFFFF"
+                        anchors.verticalCenter: parent.verticalCenter
+                        svgPath: root.audioMuted
+                            ? "<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><line x1='23' y1='9' x2='17' y2='15'/><line x1='17' y1='9' x2='23' y2='15'/>"
+                            : "<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><path d='M15.54 8.46a5 5 0 0 1 0 7.07'/><path d='M19.07 4.93a10 10 0 0 1 0 14.14'/>"
+                    }
+
+                    Item {
+                        visible: root.hasBattery
+                        width: 24; height: 13
+                        anchors.verticalCenter: parent.verticalCenter
                         Rectangle {
-                            x: 2; y: 2; height: 8; radius: 1.5
-                            width: Math.max(2, 18 * Math.min(100, root.batteryPercent) / 100)
-                            color: "#E6FFFFFF"
+                            x: 0; y: 1; width: 20; height: 11; radius: 3
+                            color: "transparent"
+                            border.width: 1.4
+                            border.color: "#F5FFFFFF"
+                            Rectangle {
+                                x: 2; y: 2; height: 7; radius: 1.2
+                                width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
+                                color: "#F5FFFFFF"
+                            }
                         }
-                    }
-                    Rectangle {
-                        x: 23; y: 4; width: 2; height: 6; radius: 1
-                        color: "#CCFFFFFF"
+                        Rectangle {
+                            x: 21; y: 4; width: 2; height: 5; radius: 1
+                            color: "#DDFFFFFF"
+                        }
                     }
                 }
             }
 
-            // Top-center large modern clock & date (hidden in fullscreen session picker for clean macOS feel)
+            // Top-center large modern clock & date (slides up slightly like a shutter when password opens)
             Column {
                 id: clockBlock
                 anchors.top: parent.top
@@ -755,9 +660,12 @@ ShellRoot {
                 spacing: 2
                 opacity: root.sessionPickerOpen ? 0 : win.enterProgress
                 visible: opacity > 0.01
-                transform: Translate { y: (1 - win.enterProgress) * -14 }
+                transform: Translate {
+                    y: (1 - win.enterProgress) * -14 + (root.unlockOpen ? -18 : 0)
+                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                }
 
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -768,42 +676,42 @@ ShellRoot {
                     font.weight: Font.DemiBold
                     font.letterSpacing: -4
                     style: Text.Raised
-                    styleColor: "#38000000"
+                    styleColor: "#55000000"
                 }
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatDate(clock.date, "dddd, MMMM d")
-                    color: "#F2FFFFFF"
+                    color: "#F5FFFFFF"
                     font.family: root.uiFont
                     font.pixelSize: Math.min(25, Math.max(18, win.height * 0.026))
                     font.weight: Font.Medium
                     style: Text.Raised
-                    styleColor: "#38000000"
+                    styleColor: "#55000000"
                 }
             }
 
-            // 1. CENTER PASSWORD ENTRY VIEW
+            // 1. CENTER PASSWORD ENTRY VIEW (shutter slide-up + fade open/close transition)
             Column {
                 id: centerPasswordArea
                 visible: win.isPrimary && opacity > 0.01
                 opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
-                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.95
+                scale: (root.unlockOpen && !root.sessionPickerOpen) ? 1.0 : 0.96
                 width: 420
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 32
                 spacing: 16
                 z: 15
 
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
 
                 property real shakeT: 1
                 readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                 transform: Translate {
                     x: centerPasswordArea.shakeX
-                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 14
-                    Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : win.height * 0.16
+                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
                 }
 
                 NumberAnimation {
@@ -842,33 +750,24 @@ ShellRoot {
                                 font.pixelSize: 19
                                 font.weight: Font.Medium
                                 style: Text.Raised
-                                styleColor: "#38000000"
+                                styleColor: "#55000000"
                             }
                             Text {
                                 text: root.selectedSessionName
-                                color: "#CCFFFFFF"
+                                color: "#D9FFFFFF"
                                 font.family: root.uiFont
                                 font.pixelSize: 11
                                 font.weight: Font.Normal
                                 style: Text.Raised
-                                styleColor: "#38000000"
+                                styleColor: "#55000000"
                             }
                         }
 
-                        Canvas {
-                            width: 12; height: 12
+                        SvgIcon {
+                            iconSize: 14
+                            strokeColor: "#F2FFFFFF"
                             anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.8;
-                                ctx.lineCap = "round";
-                                ctx.lineJoin = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(2, 4); ctx.lineTo(6, 8); ctx.lineTo(10, 4);
-                                ctx.stroke();
-                            }
+                            svgPath: "<polyline points='6 9 12 15 18 9'/>"
                         }
                     }
 
@@ -890,10 +789,10 @@ ShellRoot {
                     font.pixelSize: 20
                     font.weight: Font.Normal
                     style: Text.Raised
-                    styleColor: "#38000000"
+                    styleColor: "#55000000"
                 }
 
-                // Centered frosted password pill with '>' button floating neatly to its right
+                // Centered dark-frosted password pill with crisp SVG eye & '>' submit button
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 280
@@ -905,8 +804,7 @@ ShellRoot {
                         rootContainer: win.contentItem
                         bgSource: win.currentBgUrl
                         glassRadius: 23
-                        blurStrength: 0.72
-                        tintColor: root.errorText.length > 0 ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.18)
+                        tintColor: root.errorText.length > 0 ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.08, 0.10, 0.15, 0.42)
                         borderColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
 
                         RowLayout {
@@ -922,7 +820,7 @@ ShellRoot {
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 readOnly: root.busy
                                 placeholderText: root.passwordless ? "Guest (optional)" : ""
-                                placeholderTextColor: "#B0FFFFFF"
+                                placeholderTextColor: "#B8FFFFFF"
                                 color: root.showPassword ? "#FFFFFF" : "transparent"
                                 cursorVisible: root.showPassword || text.length === 0
                                 selectionColor: "#66FFFFFF"
@@ -968,43 +866,18 @@ ShellRoot {
                                 }
                             }
 
-                            // Crisp eye / eye-off toggle icon
+                            // Crisp vector SVG eye / eye-off toggle
                             Item {
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: 28
 
-                                Canvas {
+                                SvgIcon {
                                     anchors.centerIn: parent
-                                    width: 22
-                                    height: 16
-                                    property bool revealed: root.showPassword
-                                    onRevealedChanged: requestPaint()
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#F0FFFFFF";
-                                        ctx.fillStyle = "#F0FFFFFF";
-                                        ctx.lineWidth = 1.6;
-                                        ctx.lineCap = "round";
-                                        ctx.lineJoin = "round";
-
-                                        ctx.beginPath();
-                                        ctx.moveTo(2, 8);
-                                        ctx.bezierCurveTo(6, 2.5, 16, 2.5, 20, 8);
-                                        ctx.bezierCurveTo(16, 13.5, 6, 13.5, 2, 8);
-                                        ctx.stroke();
-
-                                        ctx.beginPath();
-                                        ctx.arc(11, 8, 2.4, 0, Math.PI * 2);
-                                        ctx.fill();
-
-                                        if (revealed) {
-                                            ctx.beginPath();
-                                            ctx.moveTo(4, 13.5);
-                                            ctx.lineTo(18, 2.5);
-                                            ctx.stroke();
-                                        }
-                                    }
+                                    iconSize: 18
+                                    strokeColor: "#F5FFFFFF"
+                                    svgPath: root.showPassword
+                                        ? "<path d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24'/><line x1='1' y1='1' x2='23' y2='23'/>"
+                                        : "<path d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'/><circle cx='12' cy='12' r='3'/>"
                                 }
 
                                 MouseArea {
@@ -1029,26 +902,16 @@ ShellRoot {
                             rootContainer: win.contentItem
                             bgSource: win.currentBgUrl
                             glassRadius: 23
-                            blurStrength: 0.72
-                            tintColor: submitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                            borderColor: Qt.rgba(1, 1, 1, 0.40)
+                            tintColor: submitMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.40)
+                            borderColor: Qt.rgba(1, 1, 1, 0.42)
                         }
 
-                        Canvas {
+                        SvgIcon {
                             anchors.centerIn: parent
-                            width: 14; height: 14
                             visible: !root.busy
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#FFFFFF";
-                                ctx.lineWidth = 1.8;
-                                ctx.lineCap = "round";
-                                ctx.lineJoin = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(4, 2); ctx.lineTo(10, 7); ctx.lineTo(4, 12);
-                                ctx.stroke();
-                            }
+                            iconSize: 18
+                            strokeColor: "#F5FFFFFF"
+                            svgPath: "<polyline points='9 18 15 12 9 6'/>"
                         }
 
                         Text {
@@ -1071,21 +934,20 @@ ShellRoot {
                     }
                 }
 
-                // Centered status / error message directly under the password pill
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: root.errorText.length > 0 || root.busy
                     text: root.errorText.length > 0 ? root.errorText : "Signing in…"
-                    color: root.errorText.length > 0 ? "#FFD2D2" : "#E6FFFFFF"
+                    color: root.errorText.length > 0 ? "#FFD2D2" : "#F5FFFFFF"
                     font.family: root.uiFont
                     font.pixelSize: 13
                     font.weight: Font.Medium
                     style: Text.Raised
-                    styleColor: "#38000000"
+                    styleColor: "#55000000"
                 }
             }
 
-            // Bottom macOS-style Action Row on Password Screen (Shut Down, Restart, Switch Session, Cancel)
+            // Bottom macOS-style Action Row on Password Screen
             Row {
                 visible: win.isPrimary && opacity > 0.01
                 opacity: (root.unlockOpen && !root.sessionPickerOpen) ? win.enterProgress : 0
@@ -1096,14 +958,19 @@ ShellRoot {
                 spacing: 32
                 z: 15
 
-                Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                transform: Translate {
+                    y: (root.unlockOpen && !root.sessionPickerOpen) ? 0 : 28
+                    Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                }
+
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 MacActionBtn {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     label: "Shut Down"
-                    iconType: "power"
+                    svgPath: "<path d='M18.36 6.64a9 9 0 1 1-12.73 0'/><line x1='12' y1='2' x2='12' y2='12'/>"
                     onClicked: {
                         powerProc.command = ["systemctl", "poweroff"];
                         powerProc.running = true;
@@ -1114,7 +981,7 @@ ShellRoot {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     label: "Restart"
-                    iconType: "restart"
+                    svgPath: "<polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/>"
                     onClicked: {
                         powerProc.command = ["systemctl", "reboot"];
                         powerProc.running = true;
@@ -1125,7 +992,7 @@ ShellRoot {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     label: "Switch Session"
-                    iconType: "switch"
+                    svgPath: "<path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/>"
                     onClicked: {
                         root.newSessionMode = false;
                         root.sessionPickerOpen = true;
@@ -1136,7 +1003,7 @@ ShellRoot {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     label: "Cancel"
-                    iconType: "cancel"
+                    svgPath: "<line x1='18' y1='6' x2='6' y2='18'/><line x1='6' y1='6' x2='18' y2='18'/>"
                     onClicked: {
                         passField.text = "";
                         root.errorText = "";
@@ -1154,15 +1021,14 @@ ShellRoot {
                 anchors.fill: parent
                 z: 20
 
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
                 Column {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: -20
                     spacing: 28
 
-                    // Horizontal row of circular user avatars + '+' New Session circle
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 36
@@ -1186,7 +1052,7 @@ ShellRoot {
                                         radius: 44
                                         color: "transparent"
                                         border.width: pickerUserMouse.containsMouse || pickerUserCol.isCurrent ? 2.5 : 0
-                                        border.color: "#E6FFFFFF"
+                                        border.color: "#F0FFFFFF"
                                     }
 
                                     UserAvatar {
@@ -1222,15 +1088,17 @@ ShellRoot {
                                         font.pixelSize: 15
                                         font.weight: Font.Medium
                                         style: Text.Raised
-                                        styleColor: "#38000000"
+                                        styleColor: "#55000000"
                                     }
                                     Text {
                                         visible: pickerUserCol.isGuest
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         text: pickerUserCol.modelData
-                                        color: "#BBFFFFFF"
+                                        color: "#D0FFFFFF"
                                         font.family: root.uiFont
                                         font.pixelSize: 11
+                                        style: Text.Raised
+                                        styleColor: "#40000000"
                                     }
                                 }
                             }
@@ -1252,28 +1120,17 @@ ShellRoot {
                                     rootContainer: win.contentItem
                                     bgSource: win.currentBgUrl
                                     glassRadius: 40
-                                    blurStrength: 0.72
-                                    tintColor: newSessMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
-                                    borderColor: root.newSessionMode ? "#E6FFFFFF" : Qt.rgba(1, 1, 1, 0.42)
+                                    tintColor: newSessMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.52) : Qt.rgba(0.08, 0.10, 0.14, 0.38)
+                                    borderColor: root.newSessionMode ? "#F0FFFFFF" : Qt.rgba(1, 1, 1, 0.42)
                                     scale: newSessMouse.containsMouse ? 1.05 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                 }
 
-                                Canvas {
+                                SvgIcon {
                                     anchors.centerIn: parent
-                                    width: 28
-                                    height: 28
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#F2FFFFFF";
-                                        ctx.lineWidth = 2.2;
-                                        ctx.lineCap = "round";
-                                        ctx.beginPath();
-                                        ctx.moveTo(14, 4); ctx.lineTo(14, 24);
-                                        ctx.moveTo(4, 14); ctx.lineTo(24, 14);
-                                        ctx.stroke();
-                                    }
+                                    iconSize: 28
+                                    strokeColor: "#F5FFFFFF"
+                                    svgPath: "<line x1='12' y1='5' x2='12' y2='19'/><line x1='5' y1='12' x2='19' y2='12'/>"
                                 }
 
                                 MouseArea {
@@ -1299,12 +1156,12 @@ ShellRoot {
                                 font.pixelSize: 15
                                 font.weight: Font.Medium
                                 style: Text.Raised
-                                styleColor: "#38000000"
+                                styleColor: "#55000000"
                             }
                         }
                     }
 
-                    // Inline New Session username input (when '+' circle is clicked)
+                    // Inline New Session username input
                     Item {
                         visible: root.newSessionMode
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -1316,8 +1173,7 @@ ShellRoot {
                             rootContainer: win.contentItem
                             bgSource: win.currentBgUrl
                             glassRadius: 22
-                            blurStrength: 0.72
-                            tintColor: Qt.rgba(1, 1, 1, 0.18)
+                            tintColor: Qt.rgba(0.08, 0.10, 0.15, 0.46)
                             borderColor: "#E6FFFFFF"
                         }
 
@@ -1353,12 +1209,11 @@ ShellRoot {
                                 Layout.preferredHeight: 30
                                 radius: 15
                                 color: newGoMouse.containsMouse ? "#45FFFFFF" : "#25FFFFFF"
-                                Text {
+                                SvgIcon {
                                     anchors.centerIn: parent
-                                    text: "→"
-                                    color: "#FFFFFF"
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
+                                    iconSize: 15
+                                    strokeColor: "#F5FFFFFF"
+                                    svgPath: "<polyline points='9 18 15 12 9 6'/>"
                                 }
                                 MouseArea {
                                     id: newGoMouse
@@ -1371,7 +1226,7 @@ ShellRoot {
                         }
                     }
 
-                    // Available Desktop Sessions selector (e.g., Arcade Crystal / any installed .desktop session)
+                    // Available Desktop Sessions selector
                     Column {
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 8
@@ -1379,12 +1234,12 @@ ShellRoot {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Desktop Session"
-                            color: "#CCFFFFFF"
+                            color: "#D9FFFFFF"
                             font.family: root.uiFont
                             font.pixelSize: 12
                             font.weight: Font.Medium
                             style: Text.Raised
-                            styleColor: "#38000000"
+                            styleColor: "#55000000"
                         }
 
                         Row {
@@ -1405,9 +1260,8 @@ ShellRoot {
                                         rootContainer: win.contentItem
                                         bgSource: win.currentBgUrl
                                         glassRadius: 17
-                                        blurStrength: 0.70
-                                        tintColor: sessItem.active ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.14)
-                                        borderColor: sessItem.active ? "#E6FFFFFF" : Qt.rgba(1, 1, 1, 0.28)
+                                        tintColor: sessItem.active ? Qt.rgba(0.14, 0.18, 0.25, 0.58) : Qt.rgba(0.08, 0.10, 0.14, 0.34)
+                                        borderColor: sessItem.active ? "#F0FFFFFF" : Qt.rgba(1, 1, 1, 0.28)
                                     }
 
                                     Text {
@@ -1434,7 +1288,7 @@ ShellRoot {
                     }
                 }
 
-                // Bottom macOS-style Action Row on Session Picker (Shut Down, Restart, Back)
+                // Bottom macOS-style Action Row on Session Picker
                 Row {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Math.max(28, win.height * 0.045)
@@ -1445,7 +1299,7 @@ ShellRoot {
                         rootContainer: win.contentItem
                         bgSource: win.currentBgUrl
                         label: "Shut Down"
-                        iconType: "power"
+                        svgPath: "<path d='M18.36 6.64a9 9 0 1 1-12.73 0'/><line x1='12' y1='2' x2='12' y2='12'/>"
                         onClicked: {
                             powerProc.command = ["systemctl", "poweroff"];
                             powerProc.running = true;
@@ -1456,7 +1310,7 @@ ShellRoot {
                         rootContainer: win.contentItem
                         bgSource: win.currentBgUrl
                         label: "Restart"
-                        iconType: "restart"
+                        svgPath: "<polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/>"
                         onClicked: {
                             powerProc.command = ["systemctl", "reboot"];
                             powerProc.running = true;
@@ -1467,7 +1321,7 @@ ShellRoot {
                         rootContainer: win.contentItem
                         bgSource: win.currentBgUrl
                         label: "Back"
-                        iconType: "cancel"
+                        svgPath: "<line x1='18' y1='6' x2='6' y2='18'/><line x1='6' y1='6' x2='18' y2='18'/>"
                         onClicked: {
                             root.newSessionMode = false;
                             root.sessionPickerOpen = false;
@@ -1476,7 +1330,7 @@ ShellRoot {
                 }
             }
 
-            // 3. IDLE BOTTOM-CENTER FROSTED USER PILL
+            // 3. IDLE BOTTOM-CENTER FROSTED USER PILL (shutter-slides upward on unlock)
             Column {
                 id: idleBottomArea
                 visible: win.isPrimary && opacity > 0.01
@@ -1487,8 +1341,13 @@ ShellRoot {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
 
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                transform: Translate {
+                    y: root.unlockOpen ? -win.height * 0.22 : 0
+                    Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                }
+
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
 
                 Item {
                     id: userPill
@@ -1501,8 +1360,7 @@ ShellRoot {
                         rootContainer: win.contentItem
                         bgSource: win.currentBgUrl
                         glassRadius: 26
-                        blurStrength: 0.74
-                        tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
+                        tintColor: userPillMouse.containsMouse ? Qt.rgba(0.10, 0.12, 0.18, 0.48) : Qt.rgba(0.08, 0.10, 0.14, 0.36)
                         borderColor: Qt.rgba(1, 1, 1, 0.38)
                     }
 
@@ -1525,23 +1383,14 @@ ShellRoot {
                             font.pixelSize: 16
                             font.weight: Font.Medium
                             style: Text.Raised
-                            styleColor: "#28000000"
+                            styleColor: "#40000000"
                         }
 
-                        Canvas {
-                            width: 12; height: 12
+                        SvgIcon {
+                            iconSize: 13
+                            strokeColor: "#F0FFFFFF"
                             anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.6;
-                                ctx.lineCap = "round";
-                                ctx.lineJoin = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(2, 4); ctx.lineTo(6, 8); ctx.lineTo(10, 4);
-                                ctx.stroke();
-                            }
+                            svgPath: "<polyline points='6 9 12 15 18 9'/>"
                         }
                     }
 
@@ -1561,23 +1410,67 @@ ShellRoot {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Swipe or press any key to unlock"
-                        color: "#E6FFFFFF"
+                        color: "#F5FFFFFF"
                         font.family: root.uiFont
                         font.pixelSize: 12
                         font.weight: Font.Normal
                         style: Text.Raised
-                        styleColor: "#40000000"
+                        styleColor: "#55000000"
                     }
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.passwordless ? "Guest" : "Password"
-                        color: "#CCFFFFFF"
+                        color: "#DDFFFFFF"
                         font.family: root.uiFont
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         style: Text.Raised
-                        styleColor: "#40000000"
+                        styleColor: "#55000000"
+                    }
+                }
+            }
+
+            // Bottom-left Image Credit pill (visible on white/bright backgrounds too)
+            Item {
+                visible: win.isPrimary
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 22
+                anchors.bottomMargin: 22
+                width: creditRow.implicitWidth + 20
+                height: 28
+                opacity: win.enterProgress * 0.92
+                z: 15
+
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 14
+                    tintColor: Qt.rgba(0.06, 0.08, 0.12, 0.32)
+                    borderColor: Qt.rgba(1, 1, 1, 0.22)
+                }
+
+                Row {
+                    id: creditRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    SvgIcon {
+                        iconSize: 12
+                        strokeColor: "#E6FFFFFF"
+                        anchors.verticalCenter: parent.verticalCenter
+                        svgPath: "<path d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/><circle cx='12' cy='13' r='4'/>"
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.currentCredit
+                        color: "#E6FFFFFF"
+                        font.family: root.uiFont
+                        font.pixelSize: 11
+                        font.weight: Font.Normal
                     }
                 }
             }
@@ -1598,9 +1491,7 @@ ShellRoot {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     glassRadius: 18
-                    blurStrength: 0.78
-                    glassBrightness: -0.10
-                    tintColor: Qt.rgba(0.10, 0.12, 0.16, 0.60)
+                    tintColor: Qt.rgba(0.08, 0.10, 0.14, 0.68)
                     borderColor: Qt.rgba(1, 1, 1, 0.30)
                 }
 
@@ -1667,29 +1558,15 @@ ShellRoot {
                     rootContainer: win.contentItem
                     bgSource: win.currentBgUrl
                     glassRadius: 21
-                    blurStrength: 0.74
-                    tintColor: powerBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                    borderColor: Qt.rgba(1, 1, 1, 0.38)
+                    tintColor: powerBtnMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.52) : Qt.rgba(0.08, 0.10, 0.14, 0.38)
+                    borderColor: Qt.rgba(1, 1, 1, 0.40)
                 }
 
-                Canvas {
+                SvgIcon {
                     anchors.centerIn: parent
-                    width: 18
-                    height: 18
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.strokeStyle = "#E6FFFFFF";
-                        ctx.lineWidth = 1.6;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.arc(9, 9.5, 5.5, -Math.PI * 0.28, Math.PI * 1.28);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.moveTo(9, 2.5);
-                        ctx.lineTo(9, 8.5);
-                        ctx.stroke();
-                    }
+                    iconSize: 18
+                    strokeColor: "#F5FFFFFF"
+                    svgPath: "<path d='M18.36 6.64a9 9 0 1 1-12.73 0'/><line x1='12' y1='2' x2='12' y2='12'/>"
                 }
 
                 MouseArea {

@@ -20,16 +20,17 @@ ShellRoot {
     readonly property string arcadeLogoPrimary: "file:///usr/share/calamares/branding/arcade/logo.png"
     readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
     readonly property var unsplashWallpapers: [
-        "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85",
-        "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85"
+        { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Bailey Zindel on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85", credit: "Photo by v2osk on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Sebastian Unrau on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Casey Horner on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Kalen Emsley on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Pietro De Grandi on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Robert Lukeman on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Blake Verdoorn on Unsplash" }
     ]
-    property string activeWallpaper: unsplashWallpapers[0]
+    property string activeWallpaper: unsplashWallpapers[0].url
+    property string activeCredit: unsplashWallpapers[0].credit
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
@@ -113,7 +114,8 @@ ShellRoot {
 
     function pickRandomWallpaper() {
         const idx = Math.floor(Math.random() * unsplashWallpapers.length);
-        activeWallpaper = unsplashWallpapers[idx];
+        activeWallpaper = unsplashWallpapers[idx].url;
+        activeCredit = unsplashWallpapers[idx].credit;
     }
 
     function formatDuration(seconds) {
@@ -147,16 +149,36 @@ ShellRoot {
         }
     }
 
-    // Real Apple-style frosted blur glass using direct cropped Image + MultiEffect
+    // Crisp HiDPI SVG icon component
+    component SvgIcon: Image {
+        required property string svgPath
+        property real iconSize: 20
+        property string strokeColor: "#F5FFFFFF"
+
+        width: iconSize
+        height: iconSize
+        sourceSize: Qt.size(Math.round(iconSize * 2), Math.round(iconSize * 2))
+        smooth: true
+        antialiasing: true
+        fillMode: Image.PreserveAspectFit
+        source: "data:image/svg+xml;utf8," + encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" +
+            strokeColor +
+            "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>" +
+            svgPath + "</svg>"
+        )
+    }
+
+    // Balanced dark-tinted frosted glass (high-contrast & visible even over bright white wallpapers)
     component FrostedGlass: Item {
         id: glassRoot
         required property Item rootContainer
         required property string bgSource
         property real glassRadius: 24
-        property color tintColor: Qt.rgba(1, 1, 1, 0.20)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.36)
-        property real blurStrength: 0.72
-        property real glassBrightness: 0.06
+        property color tintColor: Qt.rgba(0.08, 0.10, 0.14, 0.36)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
+        property real blurStrength: 0.56
+        property real glassBrightness: -0.06
 
         readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
 
@@ -300,6 +322,7 @@ ShellRoot {
                     id: scene
                     anchors.fill: parent
                     readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
+                    readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
                     property real enterProgress: 0
                     property real swipeStartY: 0
                     property real mediaPos: root.activePlayer ? root.activePlayer.position : 0
@@ -669,8 +692,7 @@ ShellRoot {
                                 rootContainer: scene
                                 bgSource: scene.currentBgUrl
                                 glassRadius: 23
-                                blurStrength: 0.72
-                                tintColor: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.18)
+                                tintColor: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.08, 0.10, 0.15, 0.42)
                                 borderColor: root.statusText.length > 0 && !pam.active ? "#EEFF6B6B" : "#E6FFFFFF"
 
                                 RowLayout {
@@ -745,38 +767,13 @@ ShellRoot {
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
 
-                                        Canvas {
+                                        SvgIcon {
                                             anchors.centerIn: parent
-                                            width: 22
-                                            height: 16
-                                            property bool revealed: root.showPassword
-                                            onRevealedChanged: requestPaint()
-                                            onPaint: {
-                                                var ctx = getContext("2d");
-                                                ctx.clearRect(0, 0, width, height);
-                                                ctx.strokeStyle = "#F0FFFFFF";
-                                                ctx.fillStyle = "#F0FFFFFF";
-                                                ctx.lineWidth = 1.6;
-                                                ctx.lineCap = "round";
-                                                ctx.lineJoin = "round";
-
-                                                ctx.beginPath();
-                                                ctx.moveTo(2, 8);
-                                                ctx.bezierCurveTo(6, 2.5, 16, 2.5, 20, 8);
-                                                ctx.bezierCurveTo(16, 13.5, 6, 13.5, 2, 8);
-                                                ctx.stroke();
-
-                                                ctx.beginPath();
-                                                ctx.arc(11, 8, 2.4, 0, Math.PI * 2);
-                                                ctx.fill();
-
-                                                if (revealed) {
-                                                    ctx.beginPath();
-                                                    ctx.moveTo(4, 13.5);
-                                                    ctx.lineTo(18, 2.5);
-                                                    ctx.stroke();
-                                                }
-                                            }
+                                            iconSize: 18
+                                            strokeColor: "#F5FFFFFF"
+                                            svgPath: root.showPassword
+                                                ? "<path d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24'/><line x1='1' y1='1' x2='23' y2='23'/>"
+                                                : "<path d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'/><circle cx='12' cy='12' r='3'/>"
                                         }
 
                                         MouseArea {
@@ -800,26 +797,16 @@ ShellRoot {
                                     rootContainer: scene
                                     bgSource: scene.currentBgUrl
                                     glassRadius: 23
-                                    blurStrength: 0.72
-                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                                    borderColor: Qt.rgba(1, 1, 1, 0.40)
+                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.40)
+                                    borderColor: Qt.rgba(1, 1, 1, 0.42)
                                 }
 
-                                Canvas {
+                                SvgIcon {
                                     anchors.centerIn: parent
-                                    width: 14; height: 14
                                     visible: !pam.active
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#FFFFFF";
-                                        ctx.lineWidth = 1.8;
-                                        ctx.lineCap = "round";
-                                        ctx.lineJoin = "round";
-                                        ctx.beginPath();
-                                        ctx.moveTo(4, 2); ctx.lineTo(10, 7); ctx.lineTo(4, 12);
-                                        ctx.stroke();
-                                    }
+                                    iconSize: 18
+                                    strokeColor: "#F5FFFFFF"
+                                    svgPath: "<polyline points='9 18 15 12 9 6'/>"
                                 }
 
                                 Text {
@@ -874,9 +861,8 @@ ShellRoot {
                             rootContainer: scene
                             bgSource: scene.currentBgUrl
                             glassRadius: 22
-                            blurStrength: 0.72
-                            tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                            borderColor: Qt.rgba(1, 1, 1, 0.38)
+                            tintColor: cancelMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.40)
+                            borderColor: Qt.rgba(1, 1, 1, 0.40)
                         }
 
                         Text {
@@ -914,10 +900,13 @@ ShellRoot {
                         opacity: root.unlockOpen ? 0 : scene.enterProgress
                         scale: root.unlockOpen ? 0.94 : 1.0
 
-                        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
 
-                        transform: Translate { y: (1 - scene.enterProgress) * 16 }
+                        transform: Translate {
+                            y: root.unlockOpen ? -scene.height * 0.22 : (1 - scene.enterProgress) * 16
+                            Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+                        }
 
                         // macOS-style Thin-Blur Media Control Pill (shown only when media is Playing or Paused)
                         Item {
@@ -1238,8 +1227,7 @@ ShellRoot {
                                 rootContainer: scene
                                 bgSource: scene.currentBgUrl
                                 glassRadius: 26
-                                blurStrength: 0.74
-                                tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
+                                tintColor: userPillMouse.containsMouse ? Qt.rgba(0.10, 0.12, 0.18, 0.48) : Qt.rgba(0.08, 0.10, 0.14, 0.36)
                                 borderColor: Qt.rgba(1, 1, 1, 0.38)
                             }
 
@@ -1316,6 +1304,49 @@ ShellRoot {
                                 font.weight: Font.Medium
                                 style: Text.Raised
                                 styleColor: "#40000000"
+                            }
+                        }
+                    }
+
+                    // Bottom-left Image Credit pill
+                    Item {
+                        visible: lockSurface.isPrimary
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 22
+                        anchors.bottomMargin: 22
+                        width: creditRow.implicitWidth + 20
+                        height: 28
+                        opacity: scene.enterProgress * 0.92
+
+                        FrostedGlass {
+                            anchors.fill: parent
+                            rootContainer: scene
+                            bgSource: scene.currentBgUrl
+                            glassRadius: 14
+                            tintColor: Qt.rgba(0.06, 0.08, 0.12, 0.32)
+                            borderColor: Qt.rgba(1, 1, 1, 0.22)
+                        }
+
+                        Row {
+                            id: creditRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            SvgIcon {
+                                iconSize: 12
+                                strokeColor: "#E6FFFFFF"
+                                anchors.verticalCenter: parent.verticalCenter
+                                svgPath: "<path d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/><circle cx='12' cy='13' r='4'/>"
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: scene.currentCredit
+                                color: "#E6FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 11
+                                font.weight: Font.Normal
                             }
                         }
                     }
