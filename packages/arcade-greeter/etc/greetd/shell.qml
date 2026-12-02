@@ -254,18 +254,66 @@ ShellRoot {
         }
     }
 
-    // Clean, uniform smoked-glass surface (zero black-cutout / UV bugs)
-    component GlassSurface: Rectangle {
-        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.42)
-        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.52)
-        property color rimColor: Qt.rgba(1, 1, 1, 0.34)
+    // iOS-style frosted glass surface with live backdrop blur + smoked tint
+    component GlassSurface: Item {
+        id: glassRoot
+        property Item blurSource: null
+        property Item rootContainer: null
+        property real radius: 24
+        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.34)
+        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.44)
+        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
 
-        antialiasing: true
-        border.width: 1
-        border.color: rimColor
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: topTint }
-            GradientStop { position: 1.0; color: bottomTint }
+        property point mappedPos: Qt.point(0, 0)
+        function updateMappedPos() {
+            if (blurSource && rootContainer && width > 0 && height > 0)
+                mappedPos = glassRoot.mapToItem(rootContainer, 0, 0);
+        }
+
+        Component.onCompleted: Qt.callLater(updateMappedPos)
+        onXChanged: updateMappedPos()
+        onYChanged: updateMappedPos()
+        onWidthChanged: updateMappedPos()
+        onHeightChanged: updateMappedPos()
+        onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
+
+        ShaderEffectSource {
+            id: bgSlice
+            anchors.fill: parent
+            visible: false
+            sourceItem: glassRoot.blurSource
+            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
+            live: true
+        }
+
+        Rectangle {
+            id: pillMask
+            anchors.fill: parent
+            radius: glassRoot.radius
+            color: "#FFFFFF"
+            visible: false
+            layer.enabled: true
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            visible: glassRoot.blurSource !== null && glassRoot.rootContainer !== null
+            source: bgSlice
+            autoPaddingEnabled: false
+            maskEnabled: true
+            maskSource: pillMask
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: glassRoot.radius
+            antialiasing: true
+            border.width: 1
+            border.color: glassRoot.rimColor
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: glassRoot.topTint }
+                GradientStop { position: 1.0; color: glassRoot.bottomTint }
+            }
         }
     }
 
@@ -321,6 +369,8 @@ ShellRoot {
     // Reusable macOS-style circular bottom action button with crisp vector icon
     component MacActionBtn: Column {
         id: actionBtnRoot
+        property Item blurSource: null
+        property Item rootContainer: null
         required property string label
         required property string svgPath
         signal clicked()
@@ -329,11 +379,13 @@ ShellRoot {
 
         GlassSurface {
             anchors.horizontalCenter: parent.horizontalCenter
+            blurSource: actionBtnRoot.blurSource
+            rootContainer: actionBtnRoot.rootContainer
             width: 44
             height: 44
             radius: 22
-            topTint: actionMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.16, 0.22, 0.44)
-            bottomTint: actionMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+            topTint: actionMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.16, 0.22, 0.36)
+            bottomTint: actionMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
             rimColor: Qt.rgba(1, 1, 1, 0.40)
 
             VectorIcon {
@@ -465,6 +517,20 @@ ShellRoot {
                     }
                 }
 
+                // Fullscreen iOS-style pre-blurred source for GlassSurface pills
+                MultiEffect {
+                    id: bgBlurredFull
+                    anchors.fill: parent
+                    source: bgImages
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blurMax: 64
+                    blur: 0.88
+                    saturation: 0.22
+                    visible: false
+                    layer.enabled: true
+                }
+
                 MultiEffect {
                     anchors.fill: parent
                     source: bgImages
@@ -526,6 +592,8 @@ ShellRoot {
             // Top-right real system status icons
             GlassSurface {
                 visible: win.isPrimary && statusRow.implicitWidth > 0
+                blurSource: bgBlurredFull
+                rootContainer: win.contentItem
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.topMargin: 14
@@ -534,9 +602,9 @@ ShellRoot {
                 height: 30
                 radius: 15
                 opacity: win.enterProgress
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.36)
-                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.46)
-                rimColor: Qt.rgba(1, 1, 1, 0.24)
+                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.30)
+                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.40)
+                rimColor: Qt.rgba(1, 1, 1, 0.26)
 
                 Row {
                     id: statusRow
@@ -727,9 +795,11 @@ ShellRoot {
                     GlassSurface {
                         id: passPillBox
                         anchors.fill: parent
+                        blurSource: bgBlurredFull
+                        rootContainer: win.contentItem
                         radius: 23
-                        topTint: root.errorText.length > 0 ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                        bottomTint: root.errorText.length > 0 ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                        topTint: root.errorText.length > 0 ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
+                        bottomTint: root.errorText.length > 0 ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
                         rimColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
 
                         RowLayout {
@@ -742,6 +812,7 @@ ShellRoot {
                                 id: passField
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                clip: true
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 readOnly: root.busy
                                 placeholderText: root.passwordless ? "Guest (optional)" : ""
@@ -761,37 +832,62 @@ ShellRoot {
                                     root.unlockOpen = false;
                                 }
 
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    spacing: 7
+                                Item {
+                                    anchors.fill: parent
+                                    clip: true
                                     visible: !root.showPassword && passField.text.length > 0
 
-                                    Repeater {
-                                        model: 16
-                                        delegate: Item {
-                                            id: shapeItem
-                                            required property int index
-                                            readonly property bool active: index < passField.text.length
-                                            width: active ? 9 : 0
-                                            height: 9
-                                            visible: active
-                                            scale: active ? 1 : 0
-                                            Behavior on scale {
-                                                NumberAnimation {
-                                                    duration: 140
-                                                    easing.type: Easing.OutBack
-                                                    easing.overshoot: 1.3
+                                    Row {
+                                        id: passShapeRow
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: Math.min(0, parent.width - implicitWidth)
+                                        spacing: 7
+
+                                        Repeater {
+                                            model: 32
+                                            delegate: Item {
+                                                id: shapeItem
+                                                required property int index
+                                                readonly property bool active: index < passField.text.length
+                                                width: active ? 9 : 0
+                                                height: 9
+                                                visible: active
+                                                scale: active ? 1 : 0
+                                                Behavior on scale {
+                                                    NumberAnimation {
+                                                        duration: 140
+                                                        easing.type: Easing.OutBack
+                                                        easing.overshoot: 1.3
+                                                    }
                                                 }
-                                            }
-                                            Rectangle {
-                                                anchors.centerIn: parent
-                                                width: (shapeItem.index % 4 === 3) ? 10 : ((shapeItem.index % 4 === 2) ? 7.5 : 8.5)
-                                                height: (shapeItem.index % 4 === 3) ? 6 : ((shapeItem.index % 4 === 2) ? 7.5 : 8.5)
-                                                radius: (shapeItem.index % 4 === 0) ? 4.25 : ((shapeItem.index % 4 === 1) ? 2 : ((shapeItem.index % 4 === 2) ? 1.5 : 3))
-                                                rotation: (shapeItem.index % 4 === 2) ? 45 : 0
-                                                color: "#F5FFFFFF"
-                                                antialiasing: true
+
+                                                // 0: Circle, 1: Rounded Square, 2: Diamond
+                                                Rectangle {
+                                                    anchors.centerIn: parent
+                                                    visible: shapeItem.index % 4 !== 3
+                                                    width: (shapeItem.index % 4 === 2) ? 7.5 : 8.5
+                                                    height: (shapeItem.index % 4 === 2) ? 7.5 : 8.5
+                                                    radius: (shapeItem.index % 4 === 0) ? 4.25 : ((shapeItem.index % 4 === 1) ? 2 : 1.5)
+                                                    rotation: (shapeItem.index % 4 === 2) ? 45 : 0
+                                                    color: "#F5FFFFFF"
+                                                    antialiasing: true
+                                                }
+
+                                                // 3: Triangle
+                                                Shape {
+                                                    anchors.centerIn: parent
+                                                    visible: shapeItem.index % 4 === 3
+                                                    width: 9
+                                                    height: 9
+                                                    antialiasing: true
+                                                    layer.enabled: true
+                                                    layer.samples: 4
+                                                    ShapePath {
+                                                        strokeColor: "transparent"
+                                                        fillColor: "#F5FFFFFF"
+                                                        PathSvg { path: "M4.5 0.5 L9 8.5 L0 8.5 Z" }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -823,14 +919,16 @@ ShellRoot {
 
                     // Circular frosted '>' submit button
                     GlassSurface {
+                        blurSource: bgBlurredFull
+                        rootContainer: win.contentItem
                         anchors.left: passPillBox.right
                         anchors.leftMargin: 12
                         anchors.verticalCenter: passPillBox.verticalCenter
                         width: 46
                         height: 46
                         radius: 23
-                        topTint: submitMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                        bottomTint: submitMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                        topTint: submitMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
+                        bottomTint: submitMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
                         rimColor: Qt.rgba(1, 1, 1, 0.42)
 
                         VectorIcon {
@@ -894,6 +992,8 @@ ShellRoot {
                 Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 MacActionBtn {
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
                     label: "Shut Down"
                     svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
                     onClicked: {
@@ -903,6 +1003,8 @@ ShellRoot {
                 }
 
                 MacActionBtn {
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
                     label: "Restart"
                     svgPath: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10"
                     onClicked: {
@@ -912,6 +1014,8 @@ ShellRoot {
                 }
 
                 MacActionBtn {
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
                     label: "Switch Session"
                     svgPath: "M17 21 L17 19 A4 4 0 0 0 13 15 L5 15 A4 4 0 0 0 1 19 L1 21 M9 11 A4 4 0 1 0 9 3 A4 4 0 1 0 9 11 M23 21 L23 19 A4 4 0 0 0 20 15.13 M16 3.13 A4 4 0 0 1 16 10.87"
                     onClicked: {
@@ -921,6 +1025,8 @@ ShellRoot {
                 }
 
                 MacActionBtn {
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
                     label: "Cancel"
                     svgPath: "M18 6 L6 18 M6 6 L18 18"
                     onClicked: {
@@ -1251,13 +1357,15 @@ ShellRoot {
 
                 GlassSurface {
                     id: userPill
+                    blurSource: bgBlurredFull
+                    rootContainer: win.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 6 + 40 + 12 + idleUserName.implicitWidth + 20
                     height: 52
                     radius: 26
-                    topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.42)
-                    bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.50)
-                    rimColor: Qt.rgba(1, 1, 1, 0.38)
+                    topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.46) : Qt.rgba(0.14, 0.17, 0.22, 0.34)
+                    bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.42)
+                    rimColor: Qt.rgba(1, 1, 1, 0.40)
 
                     UserAvatar {
                         id: idleAvatar
@@ -1322,6 +1430,8 @@ ShellRoot {
             // Bottom-left Image Credit pill
             GlassSurface {
                 visible: win.isPrimary
+                blurSource: bgBlurredFull
+                rootContainer: win.contentItem
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.leftMargin: 22
@@ -1331,9 +1441,9 @@ ShellRoot {
                 radius: 14
                 opacity: win.enterProgress * 0.92
                 z: 15
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.36)
-                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.46)
-                rimColor: Qt.rgba(1, 1, 1, 0.24)
+                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.30)
+                bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.40)
+                rimColor: Qt.rgba(1, 1, 1, 0.26)
 
                 Row {
                     id: creditRow
@@ -1422,6 +1532,8 @@ ShellRoot {
             GlassSurface {
                 id: powerBtn
                 visible: win.isPrimary && !root.unlockOpen
+                blurSource: bgBlurredFull
+                rootContainer: win.contentItem
                 z: 15
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -1431,8 +1543,8 @@ ShellRoot {
                 height: 42
                 radius: 21
                 opacity: win.enterProgress
-                topTint: powerBtnMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                bottomTint: powerBtnMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                topTint: powerBtnMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
+                bottomTint: powerBtnMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
                 rimColor: Qt.rgba(1, 1, 1, 0.40)
 
                 VectorIcon {

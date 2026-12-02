@@ -182,18 +182,66 @@ ShellRoot {
         }
     }
 
-    // Clean, uniform smoked-glass surface (zero black-cutout / UV bugs)
-    component GlassSurface: Rectangle {
-        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.42)
-        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.52)
-        property color rimColor: Qt.rgba(1, 1, 1, 0.34)
+    // iOS-style frosted glass surface with live backdrop blur + smoked tint
+    component GlassSurface: Item {
+        id: glassRoot
+        property Item blurSource: null
+        property Item rootContainer: null
+        property real radius: 24
+        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.34)
+        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.44)
+        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
 
-        antialiasing: true
-        border.width: 1
-        border.color: rimColor
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: topTint }
-            GradientStop { position: 1.0; color: bottomTint }
+        property point mappedPos: Qt.point(0, 0)
+        function updateMappedPos() {
+            if (blurSource && rootContainer && width > 0 && height > 0)
+                mappedPos = glassRoot.mapToItem(rootContainer, 0, 0);
+        }
+
+        Component.onCompleted: Qt.callLater(updateMappedPos)
+        onXChanged: updateMappedPos()
+        onYChanged: updateMappedPos()
+        onWidthChanged: updateMappedPos()
+        onHeightChanged: updateMappedPos()
+        onVisibleChanged: if (visible) Qt.callLater(updateMappedPos)
+
+        ShaderEffectSource {
+            id: bgSlice
+            anchors.fill: parent
+            visible: false
+            sourceItem: glassRoot.blurSource
+            sourceRect: Qt.rect(glassRoot.mappedPos.x, glassRoot.mappedPos.y, glassRoot.width, glassRoot.height)
+            live: true
+        }
+
+        Rectangle {
+            id: pillMask
+            anchors.fill: parent
+            radius: glassRoot.radius
+            color: "#FFFFFF"
+            visible: false
+            layer.enabled: true
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            visible: glassRoot.blurSource !== null && glassRoot.rootContainer !== null
+            source: bgSlice
+            autoPaddingEnabled: false
+            maskEnabled: true
+            maskSource: pillMask
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: glassRoot.radius
+            antialiasing: true
+            border.width: 1
+            border.color: glassRoot.rimColor
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: glassRoot.topTint }
+                GradientStop { position: 1.0; color: glassRoot.bottomTint }
+            }
         }
     }
 
@@ -370,6 +418,20 @@ ShellRoot {
                                         source = "";
                                 }
                             }
+                        }
+
+                        // Fullscreen iOS-style pre-blurred source for GlassSurface pills
+                        MultiEffect {
+                            id: bgBlurredFull
+                            anchors.fill: parent
+                            source: bgImages
+                            autoPaddingEnabled: false
+                            blurEnabled: true
+                            blurMax: 64
+                            blur: 0.88
+                            saturation: 0.22
+                            visible: false
+                            layer.enabled: true
                         }
 
                         MultiEffect {
@@ -654,10 +716,12 @@ ShellRoot {
                             GlassSurface {
                                 id: passPillBox
                                 anchors.fill: parent
+                                blurSource: bgBlurredFull
+                                rootContainer: scene
                                 radius: 23
-                                topTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                                bottomTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
-                                rimColor: root.statusText.length > 0 && !pam.active ? "#EEFF6B6B" : "#E6FFFFFF"
+                                topTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
+                                bottomTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
+                                rimColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -669,6 +733,7 @@ ShellRoot {
                                         id: passwordField
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
+                                        clip: true
                                         echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                         enabled: !pam.active && !root.unlocking
                                         placeholderText: ""
@@ -697,37 +762,59 @@ ShellRoot {
                                                 root.primaryPasswordField = passwordField;
                                         }
 
-                                        Row {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            spacing: 7
+                                        Item {
+                                            anchors.fill: parent
+                                            clip: true
                                             visible: !root.showPassword && passwordField.text.length > 0
 
-                                            Repeater {
-                                                model: 16
-                                                delegate: Item {
-                                                    id: lockShapeItem
-                                                    required property int index
-                                                    readonly property bool active: index < passwordField.text.length
-                                                    width: active ? 9 : 0
-                                                    height: 9
-                                                    visible: active
-                                                    scale: active ? 1 : 0
-                                                    Behavior on scale {
-                                                        NumberAnimation {
-                                                            duration: 140
-                                                            easing.type: Easing.OutBack
-                                                            easing.overshoot: 1.3
+                                            Row {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: Math.min(0, parent.width - implicitWidth)
+                                                spacing: 7
+
+                                                Repeater {
+                                                    model: 32
+                                                    delegate: Item {
+                                                        id: lockShapeItem
+                                                        required property int index
+                                                        readonly property bool active: index < passwordField.text.length
+                                                        width: active ? 9 : 0
+                                                        height: 9
+                                                        visible: active
+                                                        scale: active ? 1 : 0
+                                                        Behavior on scale {
+                                                            NumberAnimation {
+                                                                duration: 140
+                                                                easing.type: Easing.OutBack
+                                                                easing.overshoot: 1.3
+                                                            }
                                                         }
-                                                    }
-                                                    Rectangle {
-                                                        anchors.centerIn: parent
-                                                        width: (lockShapeItem.index % 4 === 3) ? 10 : ((lockShapeItem.index % 4 === 2) ? 7.5 : 8.5)
-                                                        height: (lockShapeItem.index % 4 === 3) ? 6 : ((lockShapeItem.index % 4 === 2) ? 7.5 : 8.5)
-                                                        radius: (lockShapeItem.index % 4 === 0) ? 4.25 : ((lockShapeItem.index % 4 === 1) ? 2 : ((lockShapeItem.index % 4 === 2) ? 1.5 : 3))
-                                                        rotation: (lockShapeItem.index % 4 === 2) ? 45 : 0
-                                                        color: "#F5FFFFFF"
-                                                        antialiasing: true
+
+                                                        Rectangle {
+                                                            anchors.centerIn: parent
+                                                            visible: lockShapeItem.index % 4 !== 3
+                                                            width: (lockShapeItem.index % 4 === 2) ? 7.5 : 8.5
+                                                            height: (lockShapeItem.index % 4 === 2) ? 7.5 : 8.5
+                                                            radius: (lockShapeItem.index % 4 === 0) ? 4.25 : ((lockShapeItem.index % 4 === 1) ? 2 : 1.5)
+                                                            rotation: (lockShapeItem.index % 4 === 2) ? 45 : 0
+                                                            color: "#F5FFFFFF"
+                                                            antialiasing: true
+                                                        }
+
+                                                        Shape {
+                                                            anchors.centerIn: parent
+                                                            visible: lockShapeItem.index % 4 === 3
+                                                            width: 9
+                                                            height: 9
+                                                            antialiasing: true
+                                                            layer.enabled: true
+                                                            layer.samples: 4
+                                                            ShapePath {
+                                                                strokeColor: "transparent"
+                                                                fillColor: "#F5FFFFFF"
+                                                                PathSvg { path: "M4.5 0.5 L9 8.5 L0 8.5 Z" }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1190,10 +1277,12 @@ ShellRoot {
 
                             GlassSurface {
                                 anchors.fill: parent
+                                blurSource: bgBlurredFull
+                                rootContainer: scene
                                 radius: 26
-                                topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.42)
-                                bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.50)
-                                rimColor: Qt.rgba(1, 1, 1, 0.38)
+                                topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.46) : Qt.rgba(0.14, 0.17, 0.22, 0.34)
+                                bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.42)
+                                rimColor: Qt.rgba(1, 1, 1, 0.40)
                             }
 
                             UserAvatar {
