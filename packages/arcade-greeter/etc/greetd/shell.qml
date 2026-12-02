@@ -84,6 +84,7 @@ ShellRoot {
     property bool ethConnected: false
     property bool btPowered: false
     property bool capsLockOn: false
+    property bool isDarkTheme: false
 
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
@@ -155,16 +156,17 @@ ShellRoot {
 
     Process {
         id: statusProc
-        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; echo \"$wifi $has_wifi $eth $bt $caps\""]
+        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; dark=0; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi \"dark\"; then dark=1; fi; echo \"$wifi $has_wifi $eth $bt $caps $dark\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split(/\s+/);
-                if (parts.length >= 5) {
+                if (parts.length >= 6) {
                     root.wifiConnected = parts[0] === "1";
                     root.hasWifiHardware = parts[1] === "1";
                     root.ethConnected = parts[2] === "1";
                     root.btPowered = parts[3] === "1";
                     root.capsLockOn = parts[4] === "1";
+                    root.isDarkTheme = parts[5] === "1";
                 }
             }
         }
@@ -1607,7 +1609,7 @@ ShellRoot {
                 }
             }
 
-            // Right-wall expanded frosted blur Power Panel (Power Off, Sleep, Restart)
+            // Right-wall expanded solid theme-aware Power Bar (no frost: black/white based on desktop theme)
             Item {
                 id: powerWallPanel
                 visible: win.isPrimary && !root.unlockOpen && width > 1
@@ -1615,81 +1617,63 @@ ShellRoot {
                 anchors.right: parent.right
                 anchors.bottom: powerBtn.top
                 anchors.bottomMargin: 12
-                width: root.powerMenuOpen ? 182 : 0
-                height: 156
+                width: root.powerMenuOpen ? 60 : 0
+                height: 158
                 opacity: root.powerMenuOpen ? 1 : 0
                 clip: true
 
-                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-                GlassSurface {
+                Rectangle {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.rightMargin: -26
-                    blurSource: bgBlurredFull
-                    rootContainer: win.contentItem
-                    radius: 26
-                    topTint: Qt.rgba(0.14, 0.17, 0.22, 0.44)
-                    bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.56)
-                    rimColor: Qt.rgba(1, 1, 1, 0.36)
+                    anchors.rightMargin: -18
+                    radius: 18
+                    antialiasing: true
+                    color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
+                    border.width: 1
+                    border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
                 }
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 14
-                    anchors.topMargin: 12
-                    anchors.bottomMargin: 12
-                    spacing: 6
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 9
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 10
+                    spacing: 8
 
                     Repeater {
                         model: [
-                            { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"] },
-                            { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"] },
-                            { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"] }
+                            { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
+                            { label: "Sleep", svg: "M21 12.79 A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79 Z", command: ["systemctl", "suspend"], accent: false },
+                            { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
                         ]
                         delegate: Rectangle {
                             id: powerActionItem
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 14
-                            color: pItemMouse.containsMouse ? "#30FFFFFF" : "#12FFFFFF"
-                            border.width: 1
-                            border.color: pItemMouse.containsMouse ? "#48FFFFFF" : "#18FFFFFF"
+                            radius: 12
+                            antialiasing: true
+                            color: {
+                                if (root.isDarkTheme)
+                                    return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#282E3B") : "#1D212B";
+                                return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#FADDD9" : "#EDE4E2") : "#F4ECEA";
+                            }
 
-                            Row {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.leftMargin: 10
-                                spacing: 10
-
-                                Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: "#28FFFFFF"
-
-                                    VectorIcon {
-                                        anchors.centerIn: parent
-                                        iconSize: 15
-                                        strokeColor: "#F5FFFFFF"
-                                        svgPath: powerActionItem.modelData.svg
-                                    }
+                            VectorIcon {
+                                anchors.centerIn: parent
+                                iconSize: 18
+                                strokeColor: {
+                                    if (root.isDarkTheme)
+                                        return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#FF7B8B" : "#F5F7FA";
+                                    return powerActionItem.modelData.accent && pItemMouse.containsMouse ? "#B91C1C" : "#2B2120";
                                 }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: powerActionItem.modelData.label
-                                    color: "#F5FFFFFF"
-                                    font.family: root.uiFont
-                                    font.pixelSize: 13
-                                    font.weight: Font.Medium
-                                }
+                                svgPath: powerActionItem.modelData.svg
                             }
 
                             MouseArea {
@@ -1708,12 +1692,10 @@ ShellRoot {
                 }
             }
 
-            // Idle screen bottom-right circular Power Button
-            GlassSurface {
+            // Idle screen bottom-right solid theme-aware Power Button (no frost)
+            Rectangle {
                 id: powerBtn
                 visible: win.isPrimary && !root.unlockOpen
-                blurSource: bgBlurredFull
-                rootContainer: win.contentItem
                 z: 15
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -1722,15 +1704,20 @@ ShellRoot {
                 width: 42
                 height: 42
                 radius: 21
+                antialiasing: true
                 opacity: win.enterProgress
-                topTint: powerBtnMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.36)
-                bottomTint: powerBtnMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.46)
-                rimColor: Qt.rgba(1, 1, 1, 0.40)
+                color: {
+                    if (root.isDarkTheme)
+                        return powerBtnMouse.containsMouse ? "#252B38" : "#14171F";
+                    return powerBtnMouse.containsMouse ? "#EFE5E3" : "#F8F5F4";
+                }
+                border.width: 1
+                border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
 
                 VectorIcon {
                     anchors.centerIn: parent
                     iconSize: 18
-                    strokeColor: "#F5FFFFFF"
+                    strokeColor: root.isDarkTheme ? "#F5F7FA" : "#2B2120"
                     svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
                 }
 
