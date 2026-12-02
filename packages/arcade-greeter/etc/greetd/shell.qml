@@ -16,6 +16,8 @@ ShellRoot {
 
     readonly property string passwordlessUser: "arcade"
     readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    readonly property string arcadeLogoPrimary: "file:///usr/share/calamares/branding/arcade/logo.png"
+    readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
     readonly property var unsplashWallpapers: [
         "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85",
         "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85",
@@ -131,7 +133,7 @@ ShellRoot {
 
     Timer {
         id: launchTimer
-        interval: 360
+        interval: 340
         onTriggered: Greetd.launch(["arcade-session"])
     }
 
@@ -189,22 +191,70 @@ ShellRoot {
         }
     }
 
-    // Clean neutral frosted glass surface (zero ShaderEffectSource UV/golden artifacts)
-    component GlassPill: Rectangle {
-        property color topTint: Qt.rgba(1, 1, 1, 0.22)
-        property color bottomTint: Qt.rgba(1, 1, 1, 0.13)
-        property color rimColor: Qt.rgba(1, 1, 1, 0.36)
+    // Real Apple-style frosted blur glass using direct cropped Image + MultiEffect (zero ShaderEffectSource artifacts)
+    component FrostedGlass: Item {
+        id: glassRoot
+        required property Item rootContainer
+        required property string bgSource
+        property real glassRadius: 24
+        property color tintColor: Qt.rgba(1, 1, 1, 0.20)
+        property color borderColor: Qt.rgba(1, 1, 1, 0.36)
+        property real blurStrength: 0.72
+        property real glassBrightness: 0.06
 
-        antialiasing: true
-        border.width: 1
-        border.color: rimColor
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: topTint }
-            GradientStop { position: 1.0; color: bottomTint }
+        readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
+
+        Item {
+            id: bgCrop
+            anchors.fill: parent
+            visible: false
+            clip: true
+            layer.enabled: true
+
+            Image {
+                x: -glassRoot.mappedPos.x
+                y: -glassRoot.mappedPos.y
+                width: glassRoot.rootContainer.width
+                height: glassRoot.rootContainer.height
+                source: glassRoot.bgSource
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+        }
+
+        Rectangle {
+            id: pillMask
+            anchors.fill: parent
+            radius: glassRoot.glassRadius
+            color: "#FFFFFF"
+            visible: false
+            layer.enabled: true
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: bgCrop
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 48
+            blur: glassRoot.blurStrength
+            saturation: 0.08
+            brightness: glassRoot.glassBrightness
+            maskEnabled: true
+            maskSource: pillMask
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: glassRoot.glassRadius
+            color: glassRoot.tintColor
+            border.width: 1
+            border.color: glassRoot.borderColor
+            antialiasing: true
         }
     }
 
-    // Avatar badge: Arcade Crystal logo for guest ("arcade"), user silhouette for other accounts
+    // Avatar badge: Arcade-OS logo for guest ("arcade"), user silhouette for other accounts
     component UserAvatar: Rectangle {
         id: avatarRoot
         property bool isGuest: true
@@ -213,29 +263,43 @@ ShellRoot {
         width: size
         height: size
         radius: size / 2
-        color: "#D8FFFFFF"
+        color: isGuest ? "#E8FFFFFF" : "#D8FFFFFF"
         antialiasing: true
+        clip: true
+
+        Image {
+            id: arcadeLogoImg
+            visible: avatarRoot.isGuest && status === Image.Ready
+            anchors.fill: parent
+            anchors.margins: Math.max(3, avatarRoot.size * 0.10)
+            source: root.arcadeLogoPrimary
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            mipmap: true
+            onStatusChanged: {
+                if (status === Image.Error && source === root.arcadeLogoPrimary)
+                    source = root.arcadeLogoSecondary;
+            }
+        }
 
         Canvas {
             anchors.fill: parent
+            visible: !avatarRoot.isGuest || arcadeLogoImg.status !== Image.Ready
             property bool guestMode: avatarRoot.isGuest
             onGuestModeChanged: requestPaint()
             onPaint: {
                 var ctx = getContext("2d");
                 ctx.clearRect(0, 0, width, height);
                 var cx = width / 2;
-                var cy = height / 2;
                 var s = width;
 
                 if (guestMode) {
-                    // Geometric Arcade Crystal "A" emblem
                     ctx.strokeStyle = "#1E293B";
                     ctx.fillStyle = "#1E293B";
                     ctx.lineWidth = Math.max(1.8, s * 0.075);
                     ctx.lineCap = "round";
                     ctx.lineJoin = "round";
 
-                    // Outer A-frame
                     ctx.beginPath();
                     ctx.moveTo(cx, s * 0.22);
                     ctx.lineTo(s * 0.72, s * 0.76);
@@ -243,19 +307,16 @@ ShellRoot {
                     ctx.lineTo(s * 0.28, s * 0.76);
                     ctx.stroke();
 
-                    // Crystal crossbar
                     ctx.beginPath();
                     ctx.moveTo(s * 0.37, s * 0.59);
                     ctx.lineTo(s * 0.63, s * 0.59);
                     ctx.stroke();
 
-                    // Cyan crystal core dot
                     ctx.fillStyle = "#00B8D4";
                     ctx.beginPath();
                     ctx.arc(cx, s * 0.43, Math.max(2.0, s * 0.065), 0, Math.PI * 2);
                     ctx.fill();
                 } else {
-                    // Standard user profile silhouette
                     ctx.fillStyle = "#4B5563";
                     ctx.beginPath();
                     ctx.arc(cx, s * 0.38, s * 0.16, 0, Math.PI * 2);
@@ -275,6 +336,7 @@ ShellRoot {
             id: win
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
+            readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
 
             property real enterProgress: 0
             property real swipeStartY: 0
@@ -285,7 +347,7 @@ ShellRoot {
                 property: "enterProgress"
                 from: 0
                 to: 1
-                duration: 420
+                duration: 460
                 easing.type: Easing.OutCubic
                 running: true
             }
@@ -295,8 +357,8 @@ ShellRoot {
                 target: win
                 property: "enterProgress"
                 to: 0
-                duration: 280
-                easing.type: Easing.InCubic
+                duration: 320
+                easing.type: Easing.InOutCubic
                 running: root.launching
             }
 
@@ -329,10 +391,12 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth blur on password entry
+            // Fullscreen wallpaper layer with smooth macOS-style blur on password entry
             Item {
                 id: bgLayer
                 anchors.fill: parent
+                scale: root.launching ? 1.03 : 1.0
+                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
 
                 Item {
                     id: bgImages
@@ -353,7 +417,7 @@ ShellRoot {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         opacity: status === Image.Ready ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
                         onStatusChanged: {
                             if (status === Image.Error)
                                 source = "";
@@ -367,10 +431,10 @@ ShellRoot {
                     autoPaddingEnabled: false
                     blurEnabled: true
                     blurMax: 48
-                    blur: root.unlockOpen ? 0.56 : 0.0
+                    blur: root.unlockOpen ? 0.60 : 0.0
                     brightness: root.unlockOpen ? -0.05 : 0.0
-                    Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                    Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    Behavior on blur { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                    Behavior on brightness { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
                 }
 
                 Rectangle {
@@ -445,7 +509,6 @@ ShellRoot {
                 spacing: 14
                 opacity: win.enterProgress
 
-                // Real Bluetooth icon (shown only when BT adapter is powered)
                 Canvas {
                     visible: root.btPowered
                     width: 14; height: 16
@@ -465,7 +528,6 @@ ShellRoot {
                     }
                 }
 
-                // Real Wi-Fi icon (shown when wireless interface is up)
                 Canvas {
                     visible: root.wifiConnected
                     width: 18; height: 16
@@ -489,7 +551,6 @@ ShellRoot {
                     }
                 }
 
-                // Real Ethernet icon (shown when wired is up and Wi-Fi is not)
                 Canvas {
                     visible: !root.wifiConnected && root.ethConnected
                     width: 16; height: 16
@@ -508,7 +569,6 @@ ShellRoot {
                     }
                 }
 
-                // Real Speaker / Volume icon (shown when PipeWire sink is available)
                 Canvas {
                     visible: root.hasAudioSink
                     width: 18; height: 16
@@ -543,7 +603,6 @@ ShellRoot {
                     }
                 }
 
-                // Real Battery icon (shown only when a battery is present)
                 Item {
                     visible: root.hasBattery
                     width: 26; height: 14
@@ -600,25 +659,27 @@ ShellRoot {
                 }
             }
 
-            // CENTER PASSWORD ENTRY VIEW (all elements dead-center on screen)
+            // CENTER PASSWORD ENTRY VIEW (smooth macOS fade + scale transition)
             Column {
                 id: centerPasswordArea
                 visible: win.isPrimary && opacity > 0.01
                 opacity: root.unlockOpen ? win.enterProgress : 0
+                scale: root.unlockOpen ? 1.0 : 0.95
                 width: 420
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 32
                 spacing: 16
                 z: 15
 
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                 property real shakeT: 1
                 readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                 transform: Translate {
                     x: centerPasswordArea.shakeX
-                    y: root.unlockOpen ? 0 : 18
-                    Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    y: root.unlockOpen ? 0 : 14
+                    Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 }
 
                 NumberAnimation {
@@ -663,7 +724,7 @@ ShellRoot {
                             width: 12; height: 12
                             anchors.verticalCenter: parent.verticalCenter
                             rotation: root.userMenuOpen ? 180 : 0
-                            Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             onPaint: {
                                 var ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
@@ -700,20 +761,21 @@ ShellRoot {
                     styleColor: "#38000000"
                 }
 
-                // Centered password pill with '>' button floating neatly to its right
+                // Centered frosted password pill with '>' button floating neatly to its right
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 280
                     height: 46
 
-                    Rectangle {
+                    FrostedGlass {
                         id: passPillBox
                         anchors.fill: parent
-                        radius: 23
-                        color: root.errorText.length > 0 ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.14)
-                        border.width: 1.6
-                        border.color: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
-                        antialiasing: true
+                        rootContainer: win.contentItem
+                        bgSource: win.currentBgUrl
+                        glassRadius: 23
+                        blurStrength: 0.72
+                        tintColor: root.errorText.length > 0 ? Qt.rgba(0.85, 0.22, 0.26, 0.28) : Qt.rgba(1, 1, 1, 0.18)
+                        borderColor: root.errorText.length > 0 ? "#EEFF6B6B" : "#E6FFFFFF"
 
                         RowLayout {
                             anchors.fill: parent
@@ -728,7 +790,7 @@ ShellRoot {
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 readOnly: root.busy
                                 placeholderText: root.passwordless ? "Guest (optional)" : ""
-                                placeholderTextColor: "#99FFFFFF"
+                                placeholderTextColor: "#B0FFFFFF"
                                 color: root.showPassword ? "#FFFFFF" : "transparent"
                                 cursorVisible: root.showPassword || text.length === 0
                                 selectionColor: "#66FFFFFF"
@@ -775,27 +837,46 @@ ShellRoot {
                                 }
                             }
 
-                            // Eye toggle icon inside right of password pill
+                            // Crisp eye / eye-off toggle icon
                             Item {
-                                Layout.preferredWidth: 26
-                                Layout.preferredHeight: 26
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
 
                                 Canvas {
+                                    id: eyeCanvas
                                     anchors.centerIn: parent
-                                    width: 18; height: 14
+                                    width: 22
+                                    height: 16
+                                    property bool revealed: root.showPassword
+                                    onRevealedChanged: requestPaint()
                                     onPaint: {
                                         var ctx = getContext("2d");
                                         ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#E6FFFFFF";
-                                        ctx.lineWidth = 1.4;
+                                        ctx.strokeStyle = "#F0FFFFFF";
+                                        ctx.fillStyle = "#F0FFFFFF";
+                                        ctx.lineWidth = 1.6;
+                                        ctx.lineCap = "round";
+                                        ctx.lineJoin = "round";
+
+                                        // Upper & lower eyelid curves
                                         ctx.beginPath();
-                                        ctx.moveTo(1, 7);
-                                        ctx.quadraticCurveTo(9, 1, 17, 7);
-                                        ctx.quadraticCurveTo(9, 13, 1, 7);
+                                        ctx.moveTo(2, 8);
+                                        ctx.bezierCurveTo(6, 2.5, 16, 2.5, 20, 8);
+                                        ctx.bezierCurveTo(16, 13.5, 6, 13.5, 2, 8);
                                         ctx.stroke();
+
+                                        // Iris / pupil
                                         ctx.beginPath();
-                                        ctx.arc(9, 7, 2.3, 0, Math.PI * 2);
-                                        ctx.stroke();
+                                        ctx.arc(11, 8, 2.4, 0, Math.PI * 2);
+                                        ctx.fill();
+
+                                        // Diagonal slash when password is visible (click to hide)
+                                        if (revealed) {
+                                            ctx.beginPath();
+                                            ctx.moveTo(4, 13.5);
+                                            ctx.lineTo(18, 2.5);
+                                            ctx.stroke();
+                                        }
                                     }
                                 }
 
@@ -808,17 +889,23 @@ ShellRoot {
                         }
                     }
 
-                    // Circular '>' submit button anchored to the right of the centered password pill
-                    GlassPill {
+                    // Circular frosted '>' submit button anchored to the right of the centered password pill
+                    Item {
                         anchors.left: passPillBox.right
                         anchors.leftMargin: 12
                         anchors.verticalCenter: passPillBox.verticalCenter
                         width: 46
                         height: 46
-                        radius: 23
-                        topTint: submitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                        bottomTint: submitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.12)
-                        rimColor: Qt.rgba(1, 1, 1, 0.40)
+
+                        FrostedGlass {
+                            anchors.fill: parent
+                            rootContainer: win.contentItem
+                            bgSource: win.currentBgUrl
+                            glassRadius: 23
+                            blurStrength: 0.72
+                            tintColor: submitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
+                            borderColor: Qt.rgba(1, 1, 1, 0.40)
+                        }
 
                         Canvas {
                             anchors.centerIn: parent
@@ -872,7 +959,7 @@ ShellRoot {
             }
 
             // Floating professional User Switcher Popover (z: 25)
-            GlassPill {
+            Item {
                 id: userPopover
                 visible: win.isPrimary && root.userMenuOpen
                 z: 25
@@ -881,10 +968,17 @@ ShellRoot {
                 anchors.topMargin: 64
                 width: 268
                 height: popoverCol.implicitHeight + 16
-                radius: 18
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.78)
-                bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.84)
-                rimColor: Qt.rgba(1, 1, 1, 0.28)
+
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 18
+                    blurStrength: 0.78
+                    glassBrightness: -0.10
+                    tintColor: Qt.rgba(0.10, 0.12, 0.16, 0.60)
+                    borderColor: Qt.rgba(1, 1, 1, 0.30)
+                }
 
                 ColumnLayout {
                     id: popoverCol
@@ -1025,20 +1119,30 @@ ShellRoot {
                 }
             }
 
-            // Bottom-center Cancel pill (when password prompt is open)
-            GlassPill {
-                visible: win.isPrimary && root.unlockOpen
+            // Bottom-center frosted Cancel pill (when password prompt is open)
+            Item {
+                visible: win.isPrimary && opacity > 0.01
+                opacity: root.unlockOpen ? win.enterProgress : 0
+                scale: root.unlockOpen ? 1.0 : 0.92
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Math.max(30, win.height * 0.045)
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 112
                 height: 44
-                radius: 22
-                opacity: win.enterProgress
                 z: 15
-                topTint: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                bottomTint: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.12)
-                rimColor: Qt.rgba(1, 1, 1, 0.38)
+
+                Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 22
+                    blurStrength: 0.72
+                    tintColor: cancelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
+                    borderColor: Qt.rgba(1, 1, 1, 0.38)
+                }
 
                 Text {
                     anchors.centerIn: parent
@@ -1063,27 +1167,35 @@ ShellRoot {
                 }
             }
 
-            // IDLE BOTTOM-CENTER USER PILL (dead-center on screen)
+            // IDLE BOTTOM-CENTER FROSTED USER PILL (smooth macOS fade + scale transition)
             Column {
                 id: idleBottomArea
                 visible: win.isPrimary && opacity > 0.01
                 opacity: root.unlockOpen ? 0 : win.enterProgress
+                scale: root.unlockOpen ? 0.94 : 1.0
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Math.max(34, win.height * 0.055)
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
 
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
-                GlassPill {
+                Item {
                     id: userPill
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.max(210, userRow.implicitWidth + 36)
                     height: 52
-                    radius: 26
-                    topTint: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.22)
-                    bottomTint: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.14)
-                    rimColor: Qt.rgba(1, 1, 1, 0.38)
+
+                    FrostedGlass {
+                        anchors.fill: parent
+                        rootContainer: win.contentItem
+                        bgSource: win.currentBgUrl
+                        glassRadius: 26
+                        blurStrength: 0.74
+                        tintColor: userPillMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.20)
+                        borderColor: Qt.rgba(1, 1, 1, 0.38)
+                    }
 
                     Row {
                         id: userRow
@@ -1162,7 +1274,7 @@ ShellRoot {
             }
 
             // Bottom-right Power Menu popover
-            GlassPill {
+            Item {
                 visible: win.isPrimary && root.powerMenuOpen
                 z: 25
                 anchors.right: parent.right
@@ -1171,10 +1283,17 @@ ShellRoot {
                 anchors.bottomMargin: 10
                 width: 156
                 height: 86
-                radius: 18
-                topTint: Qt.rgba(0.10, 0.12, 0.16, 0.78)
-                bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.84)
-                rimColor: Qt.rgba(1, 1, 1, 0.28)
+
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 18
+                    blurStrength: 0.78
+                    glassBrightness: -0.10
+                    tintColor: Qt.rgba(0.10, 0.12, 0.16, 0.60)
+                    borderColor: Qt.rgba(1, 1, 1, 0.30)
+                }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -1222,7 +1341,7 @@ ShellRoot {
             }
 
             // Bottom-right circular frosted Power Button
-            GlassPill {
+            Item {
                 id: powerBtn
                 visible: win.isPrimary
                 z: 15
@@ -1232,11 +1351,17 @@ ShellRoot {
                 anchors.bottomMargin: 22
                 width: 42
                 height: 42
-                radius: 21
                 opacity: win.enterProgress
-                topTint: powerBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
-                bottomTint: powerBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.12)
-                rimColor: Qt.rgba(1, 1, 1, 0.38)
+
+                FrostedGlass {
+                    anchors.fill: parent
+                    rootContainer: win.contentItem
+                    bgSource: win.currentBgUrl
+                    glassRadius: 21
+                    blurStrength: 0.74
+                    tintColor: powerBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.20)
+                    borderColor: Qt.rgba(1, 1, 1, 0.38)
+                }
 
                 Canvas {
                     anchors.centerIn: parent
