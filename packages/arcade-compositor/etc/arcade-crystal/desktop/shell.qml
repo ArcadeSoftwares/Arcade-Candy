@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import Quickshell.Wayland
 
 ShellRoot {
@@ -23,6 +25,33 @@ ShellRoot {
     // Desktop icons state (~/Desktop)
     property var desktopEntries: []
     property string selectedDesktopPath: ""
+
+    // Top bar live system metrics
+    property string cpuText: "0%"
+    property string cpuDetailText: "0%"
+    property int brightnessPct: 100
+    property bool hasBrightness: false
+    property string netLabel: "Offline"
+    property string netDetail: "No connection"
+    property bool wifiUp: false
+    property bool ethUp: false
+    property bool powerExpanded: false
+
+    readonly property var audioSink: Pipewire.defaultAudioSink
+    readonly property bool hasBattery: UPower.displayDevice.isLaptopBattery
+    readonly property int batteryPct: Math.round((UPower.displayDevice.percentage || 0) * 100)
+    readonly property bool batteryCharging: UPower.displayDevice.state === UPowerDeviceState.Charging || UPower.displayDevice.state === UPowerDeviceState.FullyCharged
+    readonly property int volPct: audioSink && audioSink.audio ? Math.round((audioSink.audio.volume || 0) * 100) : 0
+    readonly property bool volMuted: audioSink && audioSink.audio ? Boolean(audioSink.audio.muted) : false
+
+    PwObjectTracker {
+        objects: root.audioSink ? [root.audioSink] : []
+    }
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+    }
 
     property var pinnedApps: []
     readonly property var liveToplevels: ToplevelManager.toplevels.values
@@ -47,6 +76,67 @@ ShellRoot {
         onTriggered: {
             if (!themeProc.running)
                 themeProc.running = true;
+        }
+    }
+
+    // Poll CPU, brightness, and network status for top bar
+    Process {
+        id: sysStatsProc
+        command: [
+            "sh", "-c",
+            "cpu_line=$(head -n1 /proc/stat); set -- $cpu_line; tot=$(( $2+$3+$4+$5+$6+$7+$8 )); idle=$5; " +
+            "used_pct=$(awk '/cpu /{printf \"%d\", ($2+$4)*100/($2+$4+$5)}' /proc/stat 2>/dev/null || echo 0); " +
+            "freq=$(awk -F: '/cpu MHz/{printf \"%.2fGHz\", $2/1000; exit}' /proc/cpuinfo 2>/dev/null || echo ''); " +
+            "mem=$(free -m 2>/dev/null | awk '/Mem:/{printf \"%d%%\", $3*100/$2}'); " +
+            "bri=-1; if command -v brightnessctl >/dev/null 2>&1; then bri=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%'); fi; " +
+            "wifi=0; eth=0; ssid=''; " +
+            "for d in /sys/class/net/*; do " +
+            "  [ -d \"$d/wireless\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; " +
+            "  [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; " +
+            "done; " +
+            "if [ \"$wifi\" = \"1\" ] && command -v iwgetid >/dev/null 2>&1; then ssid=$(iwgetid -r 2>/dev/null); fi; " +
+            "echo \"${used_pct}|${freq}|${mem}|${bri}|${wifi}|${eth}|${ssid}\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim().split("|");
+                if (p.length < 6) return;
+                root.cpuText = (p[0] || "0") + "%";
+                const freq = p[1] ? (p[1] + " · ") : "";
+                const mem = p[2] ? (" · RAM " + p[2]) : "";
+                root.cpuDetailText = freq + (p[0] || "0") + "%" + mem;
+                const b = parseInt(p[3], 10);
+                if (!isNaN(b) && b >= 0) {
+                    root.hasBrightness = true;
+                    root.brightnessPct = b;
+                } else {
+                    root.hasBrightness = false;
+                }
+                root.wifiUp = p[4] === "1";
+                root.ethUp = p[5] === "1";
+                const ssid = (p[6] || "").trim();
+                if (root.wifiUp) {
+                    root.netLabel = ssid.length > 0 ? ssid : "Wi-Fi";
+                    root.netDetail = ssid.length > 0 ? ("Wi-Fi · " + ssid) : "Wi-Fi Connected";
+                } else if (root.ethUp) {
+                    root.netLabel = "Wired";
+                    root.netDetail = "Ethernet Connected";
+                } else {
+                    root.netLabel = "Offline";
+                    root.netDetail = "Disconnected";
+                }
+            }
+        }
+    }
+
+    Timer {
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        interval: 3000
+        onTriggered: {
+            if (!sysStatsProc.running)
+                sysStatsProc.running = true;
         }
     }
 
@@ -143,6 +233,17 @@ ShellRoot {
                 }
                 if (list.length === 0) {
                     list.push({ appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" });
+                }
+                // Always pin Firefox in the dock
+                let hasFirefox = false;
+                for (let k = 0; k < list.length; k++) {
+                    if (list[k].execCmd === "firefox") {
+                        hasFirefox = true;
+                        break;
+                    }
+                }
+                if (!hasFirefox) {
+                    list.push({ appClass: "firefox", execCmd: "firefox", title: "Firefox", iconPath: "" });
                 }
                 root.pinnedApps = list;
             }
@@ -277,6 +378,539 @@ ShellRoot {
             id: screenScope
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
+
+            // Solid Top Bar with smooth hover-expanding pills (Left: Power/Time/Lock, Center: Windows, Right: Metrics)
+            PanelWindow {
+                id: topBarWindow
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Auto
+                exclusiveZone: 40
+                implicitHeight: 40
+                anchors { top: true; left: true; right: true }
+
+                Item {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    anchors.topMargin: 6
+
+                    // LEFT CLUSTER: Power + Time/Date + Lock
+                    Row {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        // Accent Power Pill (expands smoothly on hover to show Lock / Reboot / Off)
+                        Rectangle {
+                            id: topPowerPill
+                            height: 28
+                            width: topPowerRow.implicitWidth + 16
+                            radius: 14
+                            color: root.powerExpanded ? root.themeSurface : "#2563EB"
+                            border.width: root.powerExpanded ? 1 : 0
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 160 } }
+
+                            MouseArea {
+                                id: topPowerHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                                onEntered: root.powerExpanded = true
+                                onExited: root.powerExpanded = false
+                            }
+
+                            Row {
+                                id: topPowerRow
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                Rectangle {
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: "#2563EB"
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 13
+                                        strokeColor: "#FFFFFF"
+                                        svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.powerExpanded = !root.powerExpanded
+                                    }
+                                }
+
+                                Row {
+                                    visible: root.powerExpanded
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 4
+
+                                    Rectangle {
+                                        width: lockLbl.implicitWidth + 14
+                                        height: 22
+                                        radius: 11
+                                        color: lockBtnM.containsMouse ? root.themePillHover : root.themePillBg
+                                        Text {
+                                            id: lockLbl
+                                            anchors.centerIn: parent
+                                            text: "Lock"
+                                            color: root.themeTextPrimary
+                                            font.family: "Inter"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                        }
+                                        MouseArea {
+                                            id: lockBtnM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: Quickshell.execDetached(["qs", "ipc", "call", "arcade-lock", "activate"])
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: rebLbl.implicitWidth + 14
+                                        height: 22
+                                        radius: 11
+                                        color: rebBtnM.containsMouse ? root.themePillHover : root.themePillBg
+                                        Text {
+                                            id: rebLbl
+                                            anchors.centerIn: parent
+                                            text: "Restart"
+                                            color: root.themeTextPrimary
+                                            font.family: "Inter"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                        }
+                                        MouseArea {
+                                            id: rebBtnM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: Quickshell.execDetached(["systemctl", "reboot"])
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: offLbl.implicitWidth + 14
+                                        height: 22
+                                        radius: 11
+                                        color: offBtnM.containsMouse ? (root.isDarkTheme ? "#561E27" : "#FECACA") : (root.isDarkTheme ? "#3B181E" : "#FEE2E2")
+                                        Text {
+                                            id: offLbl
+                                            anchors.centerIn: parent
+                                            text: "Shut Down"
+                                            color: root.isDarkTheme ? "#FF8E9C" : "#DC2626"
+                                            font.family: "Inter"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                        }
+                                        MouseArea {
+                                            id: offBtnM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: Quickshell.execDetached(["systemctl", "poweroff"])
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Time Pill (expands smoothly on hover to include full date)
+                        Rectangle {
+                            height: 28
+                            width: topClockText.implicitWidth + 20
+                            radius: 14
+                            color: topClockMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Text {
+                                id: topClockText
+                                anchors.centerIn: parent
+                                text: topClockMouse.containsMouse
+                                    ? Qt.formatDate(clock.date, "ddd, MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm AP")
+                                    : Qt.formatTime(clock.date, "hh:mm AP")
+                                color: root.themeTextPrimary
+                                font.family: "Inter"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: topClockMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                        }
+
+                        // Quick Lock Pill (expands on hover)
+                        Rectangle {
+                            height: 28
+                            width: topLockRow.implicitWidth + 16
+                            radius: 14
+                            color: topLockMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Row {
+                                id: topLockRow
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 13
+                                    strokeColor: root.themeTextPrimary
+                                    svgPath: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11"
+                                }
+
+                                Text {
+                                    visible: topLockMouse.containsMouse
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Lock"
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: topLockMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "arcade-lock", "activate"])
+                            }
+                        }
+                    }
+
+                    // CENTER CLUSTER: Open Window / Task Pills (like 1 2 3 4 in reference bar)
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Repeater {
+                            model: root.liveToplevels
+                            delegate: Rectangle {
+                                id: centerWinPill
+                                required property var modelData
+                                required property int index
+                                readonly property bool isAct: Boolean(modelData && modelData.activated)
+                                height: 28
+                                width: centerWinMouse.containsMouse
+                                    ? Math.min(140, centerWinRow.implicitWidth + 20)
+                                    : 34
+                                radius: 14
+                                clip: true
+                                color: isAct
+                                    ? "#2563EB"
+                                    : (centerWinMouse.containsMouse ? root.themePillHover : root.themeSurface)
+                                border.width: isAct ? 0 : 1
+                                border.color: root.themeSurfaceBorder
+
+                                Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                Row {
+                                    id: centerWinRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: (centerWinPill.index + 1).toString()
+                                        color: centerWinPill.isAct ? "#FFFFFF" : root.themeTextPrimary
+                                        font.family: "Inter"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    Text {
+                                        visible: centerWinMouse.containsMouse
+                                        width: Math.min(92, implicitWidth)
+                                        elide: Text.ElideRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: centerWinPill.modelData ? (centerWinPill.modelData.title || centerWinPill.modelData.appId || "App") : ""
+                                        color: centerWinPill.isAct ? "#FFFFFF" : root.themeTextPrimary
+                                        font.family: "Inter"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: centerWinMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!centerWinPill.modelData) return;
+                                        if (centerWinPill.modelData.minimized) {
+                                            centerWinPill.modelData.minimized = false;
+                                            centerWinPill.modelData.activate();
+                                        } else {
+                                            centerWinPill.modelData.activate();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // RIGHT CLUSTER: CPU/RAM + Brightness + Volume + Battery + Wi-Fi
+                    Row {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        // CPU Pill (expands on hover to show Frequency & RAM)
+                        Rectangle {
+                            height: 28
+                            width: cpuTextItem.implicitWidth + 18
+                            radius: 14
+                            color: cpuMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Text {
+                                id: cpuTextItem
+                                anchors.centerIn: parent
+                                text: cpuMouse.containsMouse ? root.cpuDetailText : root.cpuText
+                                color: root.themeTextPrimary
+                                font.family: "Inter"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: cpuMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                        }
+
+                        // Brightness Pill (when available; scroll adjusts brightness)
+                        Rectangle {
+                            visible: root.hasBrightness
+                            height: 28
+                            width: briRow.implicitWidth + 16
+                            radius: 14
+                            color: briMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Row {
+                                id: briRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: briMouse.containsMouse ? ("Bri " + root.brightnessPct + "%") : (root.brightnessPct + "%")
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 13
+                                    strokeColor: root.themeTextPrimary
+                                    svgPath: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 L4 12 M20 12 L22 12 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93"
+                                }
+                            }
+
+                            MouseArea {
+                                id: briMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onWheel: wheel => {
+                                    const dir = wheel.angleDelta.y > 0 ? "5%+" : "5%-";
+                                    Quickshell.execDetached(["brightnessctl", "set", dir]);
+                                }
+                            }
+                        }
+
+                        // Volume Pill (click to mute, scroll to adjust, expands on hover)
+                        Rectangle {
+                            height: 28
+                            width: volRow.implicitWidth + 16
+                            radius: 14
+                            color: volMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Row {
+                                id: volRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.volMuted
+                                        ? (volMouse.containsMouse ? "Muted" : "0%")
+                                        : (volMouse.containsMouse ? ("Vol " + root.volPct + "%") : (root.volPct + "%"))
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 13
+                                    strokeColor: root.themeTextPrimary
+                                    svgPath: root.volMuted
+                                        ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
+                                        : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54"
+                                }
+                            }
+
+                            MouseArea {
+                                id: volMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.audioSink && root.audioSink.audio)
+                                        root.audioSink.audio.muted = !root.audioSink.audio.muted;
+                                }
+                                onWheel: wheel => {
+                                    if (!root.audioSink || !root.audioSink.audio) return;
+                                    const step = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+                                    root.audioSink.audio.volume = Math.max(0, Math.min(1.0, root.audioSink.audio.volume + step));
+                                }
+                            }
+                        }
+
+                        // Battery Pill (when laptop battery exists; expands on hover)
+                        Rectangle {
+                            visible: root.hasBattery
+                            height: 28
+                            width: batRow.implicitWidth + 16
+                            radius: 14
+                            color: batMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Row {
+                                id: batRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: batMouse.containsMouse
+                                        ? (root.batteryPct + "% · " + (root.batteryCharging ? "Charging" : "Battery"))
+                                        : (root.batteryPct + "%")
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 13
+                                    strokeColor: root.batteryCharging ? "#10B981" : root.themeTextPrimary
+                                    svgPath: "M2 7 L18 7 L18 17 L2 17 Z M22 10 L22 14"
+                                }
+                            }
+
+                            MouseArea {
+                                id: batMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                        }
+
+                        // Network Pill (Wi-Fi / Wired; expands on hover)
+                        Rectangle {
+                            height: 28
+                            width: netRow.implicitWidth + 16
+                            radius: 14
+                            color: netMouse.containsMouse ? root.themePillHover : root.themeSurface
+                            border.width: 1
+                            border.color: root.themeSurfaceBorder
+                            clip: true
+
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Row {
+                                id: netRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 13
+                                    strokeColor: root.themeTextPrimary
+                                    svgPath: root.wifiUp
+                                        ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20"
+                                        : "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M2 12 L22 12"
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: netMouse.containsMouse ? root.netDetail : root.netLabel
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: netMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                        }
+                    }
+                }
+            }
 
             // Desktop Icons Grid on Bottom layer (transparent, below all windows)
             PanelWindow {

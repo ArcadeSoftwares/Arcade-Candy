@@ -12,6 +12,7 @@ depends=(
     'adwaita-cursors'
     'xdg-desktop-portal-wlr'
     'gnome-console'
+    'firefox'
     'swaybg'
     'qt6-wayland'
     'polkit'
