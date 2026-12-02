@@ -163,7 +163,7 @@ ShellRoot {
 
     Timer {
         id: launchTimer
-        interval: 340
+        interval: 320
         onTriggered: Greetd.launch(root.selectedSessionExec.trim().split(/\s+/))
     }
 
@@ -430,10 +430,11 @@ ShellRoot {
                 right: true
             }
 
-            // Fullscreen wallpaper layer with smooth shutter blur on password / session screens
+            // Fullscreen wallpaper layer with smooth shutter blur & launch fade
             Item {
                 id: bgLayer
                 anchors.fill: parent
+                opacity: win.enterProgress
                 scale: root.launching ? 1.03 : 1.0
                 Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
 
@@ -470,8 +471,8 @@ ShellRoot {
                     autoPaddingEnabled: false
                     blurEnabled: true
                     blurMax: 48
-                    blur: root.unlockOpen ? 0.56 : 0.0
-                    brightness: root.unlockOpen ? -0.10 : -0.02
+                    blur: root.launching ? 0.0 : (root.unlockOpen ? 0.56 : 0.0)
+                    brightness: root.launching ? 0.0 : (root.unlockOpen ? -0.10 : -0.02)
                     Behavior on blur { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
                     Behavior on brightness { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
                 }

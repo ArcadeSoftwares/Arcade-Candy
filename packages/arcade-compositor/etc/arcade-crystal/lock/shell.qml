@@ -279,13 +279,14 @@ ShellRoot {
         surface: Component {
             WlSessionLockSurface {
                 id: lockSurface
-                color: "#0E1318"
+                color: "transparent"
 
                 readonly property bool isPrimary: lockSurface.screen === Quickshell.screens[0]
 
                 Item {
                     id: scene
                     anchors.fill: parent
+                    opacity: enterProgress
                     readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
                     readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
                     property real enterProgress: 0
@@ -337,10 +338,12 @@ ShellRoot {
                         easing.type: Easing.OutCubic
                     }
 
-                    // Fullscreen background layer (Unsplash random + local fallback, blurs when password prompt opens)
+                    // Fullscreen background layer (smooth fade & unblur on unlock, zero black flash)
                     Item {
                         id: bgLayer
                         anchors.fill: parent
+                        scale: root.unlocking ? 1.03 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
 
                         Item {
                             id: bgImages
@@ -375,8 +378,8 @@ ShellRoot {
                             autoPaddingEnabled: false
                             blurEnabled: true
                             blurMax: 48
-                            blur: root.unlockOpen ? 0.56 : 0.0
-                            brightness: root.unlockOpen ? -0.05 : 0.0
+                            blur: root.unlocking ? 0.0 : (root.unlockOpen ? 0.56 : 0.0)
+                            brightness: root.unlocking ? 0.0 : (root.unlockOpen ? -0.05 : 0.0)
                             Behavior on blur { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                             Behavior on brightness { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         }
