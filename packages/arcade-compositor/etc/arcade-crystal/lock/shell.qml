@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -149,86 +150,50 @@ ShellRoot {
         }
     }
 
-    // Crisp HiDPI SVG icon component
-    component SvgIcon: Image {
+    // Native GPU-antialiased vector SVG path icon
+    component VectorIcon: Item {
+        id: vIcon
         required property string svgPath
         property real iconSize: 20
-        property string strokeColor: "#F5FFFFFF"
+        property color strokeColor: "#F5FFFFFF"
+        property color fillColor: "transparent"
+        property real strokeWidth: 1.9
 
         width: iconSize
         height: iconSize
-        sourceSize: Qt.size(Math.round(iconSize * 2), Math.round(iconSize * 2))
-        smooth: true
-        antialiasing: true
-        fillMode: Image.PreserveAspectFit
-        source: "data:image/svg+xml;utf8," + encodeURIComponent(
-            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" +
-            strokeColor +
-            "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>" +
-            svgPath + "</svg>"
-        )
-    }
 
-    // Balanced dark-tinted frosted glass (high-contrast & visible even over bright white wallpapers)
-    component FrostedGlass: Item {
-        id: glassRoot
-        required property Item rootContainer
-        required property string bgSource
-        property real glassRadius: 24
-        property color tintColor: Qt.rgba(0.08, 0.10, 0.14, 0.36)
-        property color borderColor: Qt.rgba(1, 1, 1, 0.34)
-        property real blurStrength: 0.56
-        property real glassBrightness: -0.06
-
-        readonly property point mappedPos: glassRoot.mapToItem(rootContainer, 0, 0)
-
-        Item {
-            id: bgCrop
-            anchors.fill: parent
-            visible: false
-            clip: true
+        Shape {
+            width: 24
+            height: 24
+            scale: vIcon.iconSize / 24.0
+            transformOrigin: Item.TopLeft
+            antialiasing: true
             layer.enabled: true
+            layer.samples: 4
 
-            Image {
-                x: -glassRoot.mappedPos.x
-                y: -glassRoot.mappedPos.y
-                width: glassRoot.rootContainer.width
-                height: glassRoot.rootContainer.height
-                source: glassRoot.bgSource
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
+            ShapePath {
+                strokeColor: vIcon.strokeColor
+                fillColor: vIcon.fillColor
+                strokeWidth: vIcon.strokeWidth
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: vIcon.svgPath }
             }
         }
+    }
 
-        Rectangle {
-            id: pillMask
-            anchors.fill: parent
-            radius: glassRoot.glassRadius
-            color: "#FFFFFF"
-            visible: false
-            layer.enabled: true
-        }
+    // Clean, uniform smoked-glass surface (zero black-cutout / UV bugs)
+    component GlassSurface: Rectangle {
+        property color topTint: Qt.rgba(0.14, 0.17, 0.22, 0.42)
+        property color bottomTint: Qt.rgba(0.08, 0.10, 0.14, 0.52)
+        property color rimColor: Qt.rgba(1, 1, 1, 0.34)
 
-        MultiEffect {
-            anchors.fill: parent
-            source: bgCrop
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blurMax: 48
-            blur: glassRoot.blurStrength
-            saturation: 0.08
-            brightness: glassRoot.glassBrightness
-            maskEnabled: true
-            maskSource: pillMask
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: glassRoot.glassRadius
-            color: glassRoot.tintColor
-            border.width: 1
-            border.color: glassRoot.borderColor
-            antialiasing: true
+        antialiasing: true
+        border.width: 1
+        border.color: rimColor
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: topTint }
+            GradientStop { position: 1.0; color: bottomTint }
         }
     }
 
@@ -686,14 +651,13 @@ ShellRoot {
                             width: 280
                             height: 46
 
-                            FrostedGlass {
+                            GlassSurface {
                                 id: passPillBox
                                 anchors.fill: parent
-                                rootContainer: scene
-                                bgSource: scene.currentBgUrl
-                                glassRadius: 23
-                                tintColor: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.08, 0.10, 0.15, 0.42)
-                                borderColor: root.statusText.length > 0 && !pam.active ? "#EEFF6B6B" : "#E6FFFFFF"
+                                radius: 23
+                                topTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.82, 0.18, 0.22, 0.48) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
+                                bottomTint: root.statusText.length > 0 && !pam.active ? Qt.rgba(0.72, 0.14, 0.18, 0.56) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                                rimColor: root.statusText.length > 0 && !pam.active ? "#EEFF6B6B" : "#E6FFFFFF"
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -767,13 +731,13 @@ ShellRoot {
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
 
-                                        SvgIcon {
+                                        VectorIcon {
                                             anchors.centerIn: parent
                                             iconSize: 18
                                             strokeColor: "#F5FFFFFF"
                                             svgPath: root.showPassword
-                                                ? "<path d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24'/><line x1='1' y1='1' x2='23' y2='23'/>"
-                                                : "<path d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'/><circle cx='12' cy='12' r='3'/>"
+                                                ? "M17.94 17.94 A10.07 10.07 0 0 1 12 20 C5 20 1 12 1 12 A18.45 18.45 0 0 1 6.06 6.06 M9.9 4.24 A9.12 9.12 0 0 1 12 4 C19 4 23 12 23 12 A18.5 18.5 0 0 1 20.84 15.19 M1 1 L23 23"
+                                                : "M1 12 C4 6 8 4 12 4 C16 4 20 6 23 12 C20 18 16 20 12 20 C8 20 4 18 1 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9"
                                         }
 
                                         MouseArea {
@@ -792,21 +756,20 @@ ShellRoot {
                                 width: 46
                                 height: 46
 
-                                FrostedGlass {
+                                GlassSurface {
                                     anchors.fill: parent
-                                    rootContainer: scene
-                                    bgSource: scene.currentBgUrl
-                                    glassRadius: 23
-                                    tintColor: lockSubmitMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.40)
-                                    borderColor: Qt.rgba(1, 1, 1, 0.42)
+                                    radius: 23
+                                    topTint: lockSubmitMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
+                                    bottomTint: lockSubmitMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                                    rimColor: Qt.rgba(1, 1, 1, 0.42)
                                 }
 
-                                SvgIcon {
+                                VectorIcon {
                                     anchors.centerIn: parent
                                     visible: !pam.active
                                     iconSize: 18
                                     strokeColor: "#F5FFFFFF"
-                                    svgPath: "<polyline points='9 18 15 12 9 6'/>"
+                                    svgPath: "M9 18 L15 12 L9 6"
                                 }
 
                                 Text {
@@ -856,13 +819,12 @@ ShellRoot {
                         Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-                        FrostedGlass {
+                        GlassSurface {
                             anchors.fill: parent
-                            rootContainer: scene
-                            bgSource: scene.currentBgUrl
-                            glassRadius: 22
-                            tintColor: cancelMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.54) : Qt.rgba(0.08, 0.10, 0.14, 0.40)
-                            borderColor: Qt.rgba(1, 1, 1, 0.40)
+                            radius: 22
+                            topTint: cancelMouse.containsMouse ? Qt.rgba(0.22, 0.25, 0.32, 0.58) : Qt.rgba(0.14, 0.17, 0.22, 0.44)
+                            bottomTint: cancelMouse.containsMouse ? Qt.rgba(0.14, 0.17, 0.22, 0.66) : Qt.rgba(0.08, 0.10, 0.14, 0.54)
+                            rimColor: Qt.rgba(1, 1, 1, 0.40)
                         }
 
                         Text {
@@ -916,15 +878,12 @@ ShellRoot {
                             width: Math.min(460, scene.width - 40)
                             height: 112
 
-                            FrostedGlass {
+                            GlassSurface {
                                 anchors.fill: parent
-                                rootContainer: scene
-                                bgSource: scene.currentBgUrl
-                                glassRadius: 26
-                                blurStrength: 0.78
-                                glassBrightness: 0.10
-                                tintColor: Qt.rgba(0.90, 0.93, 0.96, 0.38)
-                                borderColor: Qt.rgba(1, 1, 1, 0.45)
+                                radius: 26
+                                topTint: Qt.rgba(0.88, 0.91, 0.96, 0.72)
+                                bottomTint: Qt.rgba(0.80, 0.84, 0.90, 0.64)
+                                rimColor: Qt.rgba(1, 1, 1, 0.48)
                             }
 
                             RowLayout {
@@ -1222,13 +1181,12 @@ ShellRoot {
                             width: Math.max(210, userRow.implicitWidth + 36)
                             height: 52
 
-                            FrostedGlass {
+                            GlassSurface {
                                 anchors.fill: parent
-                                rootContainer: scene
-                                bgSource: scene.currentBgUrl
-                                glassRadius: 26
-                                tintColor: userPillMouse.containsMouse ? Qt.rgba(0.10, 0.12, 0.18, 0.48) : Qt.rgba(0.08, 0.10, 0.14, 0.36)
-                                borderColor: Qt.rgba(1, 1, 1, 0.38)
+                                radius: 26
+                                topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.42)
+                                bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.50)
+                                rimColor: Qt.rgba(1, 1, 1, 0.38)
                             }
 
                             Row {
@@ -1319,13 +1277,12 @@ ShellRoot {
                         height: 28
                         opacity: scene.enterProgress * 0.92
 
-                        FrostedGlass {
+                        GlassSurface {
                             anchors.fill: parent
-                            rootContainer: scene
-                            bgSource: scene.currentBgUrl
-                            glassRadius: 14
-                            tintColor: Qt.rgba(0.06, 0.08, 0.12, 0.32)
-                            borderColor: Qt.rgba(1, 1, 1, 0.22)
+                            radius: 14
+                            topTint: Qt.rgba(0.10, 0.12, 0.16, 0.36)
+                            bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.46)
+                            rimColor: Qt.rgba(1, 1, 1, 0.24)
                         }
 
                         Row {
@@ -1333,11 +1290,11 @@ ShellRoot {
                             anchors.centerIn: parent
                             spacing: 6
 
-                            SvgIcon {
-                                iconSize: 12
+                            VectorIcon {
+                                iconSize: 13
                                 strokeColor: "#E6FFFFFF"
                                 anchors.verticalCenter: parent.verticalCenter
-                                svgPath: "<path d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/><circle cx='12' cy='13' r='4'/>"
+                                svgPath: "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17"
                             }
 
                             Text {
