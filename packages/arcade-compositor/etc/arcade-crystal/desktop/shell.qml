@@ -289,9 +289,11 @@ ShellRoot {
                 const tl = tls[j];
                 if (!tl || matched.indexOf(tl) !== -1) continue;
                 const appId = (tl.appId || "").toLowerCase();
+                const tlTitle = (tl.title || "").toLowerCase();
                 const pClass = p.appClass.toLowerCase();
                 const pBin = p.execCmd.toLowerCase();
-                if (appId === pClass || appId.indexOf(pBin) !== -1 || (appId.length > 2 && pClass.indexOf(appId) !== -1)) {
+                const pTitle = p.title.toLowerCase();
+                if (appId === pClass || appId.indexOf(pBin) !== -1 || (appId.length > 2 && pClass.indexOf(appId) !== -1) || (pTitle.length > 2 && tlTitle.indexOf(pTitle) !== -1)) {
                     found = tl;
                     matched.push(tl);
                     break;
