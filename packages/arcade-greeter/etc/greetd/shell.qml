@@ -1620,15 +1620,27 @@ ShellRoot {
                 }
             }
 
-            // Right-wall bottom-attached solid theme-aware Power Panel (opens on hover, hides powerBtn, shows labels)
+            // Theme-matched outer page border frame so the right-wall power panel grows seamlessly from the edge
+            Rectangle {
+                id: pageFrame
+                visible: win.isPrimary
+                anchors.fill: parent
+                z: 28
+                color: "transparent"
+                border.width: 8
+                border.color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
+                opacity: win.enterProgress
+            }
+
+            // Right-wall bottom-attached solid theme-aware Power Panel (grows seamlessly from the right page border)
             Item {
                 id: powerWallPanel
                 visible: win.isPrimary && !root.unlockOpen && width > 1
-                z: 25
+                z: 29
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 18
-                width: root.powerMenuOpen ? 168 : 0
+                width: root.powerMenuOpen ? 172 : 0
                 height: 158
                 opacity: root.powerMenuOpen ? 1 : 0
                 clip: true
@@ -1656,13 +1668,24 @@ ShellRoot {
                     antialiasing: true
                     color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
                     border.width: 1
-                    border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
+                    border.color: root.isDarkTheme ? "#22FFFFFF" : "#14000000"
+                }
+
+                // Cover the seam on the right edge so the panel merges seamlessly into the 8px page border
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.topMargin: 1
+                    anchors.bottomMargin: 1
+                    width: 10
+                    color: root.isDarkTheme ? "#14171F" : "#F8F5F4"
                 }
 
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 10
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 16
                     anchors.topMargin: 10
                     anchors.bottomMargin: 10
                     spacing: 7
