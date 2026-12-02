@@ -106,6 +106,7 @@ hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("sudo --preserve-env=WAYLAND_DIS
 hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
 hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen({ mode = 0 }))
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + H",      hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized"))
 hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.exit()'"))
 hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("qs ipc call arcade-lock activate"))
 

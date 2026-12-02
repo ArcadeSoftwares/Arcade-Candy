@@ -26,7 +26,6 @@ ShellRoot {
     property var pinnedApps: []
     property var iconCache: ({})
     property var seenWindowAddresses: ({})
-    property bool initialPollDone: false
 
     // Poll gsettings theme every 10s
     Process {
@@ -123,7 +122,7 @@ ShellRoot {
 
                 try {
                     const clients = JSON.parse(parts[2].trim() || "[]");
-                    // Auto-float newly opened normal windows so they behave like KDE/GNOME windows
+                    // Auto-float and size newly opened windows (including startup windows) like KDE/GNOME
                     const toFloat = [];
                     const nextSeen = Object.assign({}, root.seenWindowAddresses);
                     for (let i = 0; i < clients.length; i++) {
@@ -131,18 +130,18 @@ ShellRoot {
                         if (!c || !c.address) continue;
                         if (!nextSeen[c.address]) {
                             nextSeen[c.address] = true;
-                            if (root.initialPollDone && !c.floating) {
+                            if (!c.floating) {
                                 toFloat.push(c.address);
                             }
                         }
                     }
                     root.seenWindowAddresses = nextSeen;
-                    root.initialPollDone = true;
 
                     if (toFloat.length > 0) {
                         const cmds = [];
                         for (let j = 0; j < toFloat.length; j++) {
-                            cmds.push("hyprctl dispatch setfloating address:" + toFloat[j]);
+                            const addr = toFloat[j];
+                            cmds.push("hyprctl dispatch setfloating address:" + addr + " && hyprctl dispatch focuswindow address:" + addr + " && hyprctl dispatch resizeactive exact 68% 72% && hyprctl dispatch centerwindow");
                         }
                         root.runHypr(cmds.join(" && "));
                     }
@@ -164,13 +163,8 @@ ShellRoot {
         }
     }
 
-    Process {
-        id: hyprDispatchProc
-    }
-
     function runHypr(cmd) {
-        hyprDispatchProc.command = ["sh", "-c", cmd];
-        hyprDispatchProc.running = true;
+        Quickshell.execDetached(["sh", "-c", cmd]);
     }
 
     function fallbackSvgForApp(appClass, title) {
