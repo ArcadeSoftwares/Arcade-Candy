@@ -405,9 +405,6 @@ ShellRoot {
                             if (!lockSurface.isPrimary || pam.active || root.unlocking) return;
                             if (event.key === Qt.Key_Escape) return;
                             root.unlockOpen = true;
-                            if (event.text && event.text.length > 0 && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) {
-                                passwordField.text += event.text;
-                            }
                             passwordField.forceActiveFocus();
                             event.accepted = true;
                         }
@@ -707,23 +704,30 @@ ShellRoot {
                                             visible: !root.showPassword && passwordField.text.length > 0
 
                                             Repeater {
-                                                model: Math.min(passwordField.text.length, 16)
+                                                model: 16
                                                 delegate: Item {
+                                                    id: lockShapeItem
                                                     required property int index
-                                                    width: 8
-                                                    height: 8
-                                                    scale: 0
-                                                    NumberAnimation on scale {
-                                                        from: 0; to: 1; duration: 140
-                                                        easing.type: Easing.OutBack; easing.overshoot: 1.3
-                                                        running: true
+                                                    readonly property bool active: index < passwordField.text.length
+                                                    width: active ? 9 : 0
+                                                    height: 9
+                                                    visible: active
+                                                    scale: active ? 1 : 0
+                                                    Behavior on scale {
+                                                        NumberAnimation {
+                                                            duration: 140
+                                                            easing.type: Easing.OutBack
+                                                            easing.overshoot: 1.3
+                                                        }
                                                     }
                                                     Rectangle {
                                                         anchors.centerIn: parent
-                                                        width: 7
-                                                        height: 7
-                                                        radius: 3.5
+                                                        width: (lockShapeItem.index % 4 === 3) ? 10 : ((lockShapeItem.index % 4 === 2) ? 7.5 : 8.5)
+                                                        height: (lockShapeItem.index % 4 === 3) ? 6 : ((lockShapeItem.index % 4 === 2) ? 7.5 : 8.5)
+                                                        radius: (lockShapeItem.index % 4 === 0) ? 4.25 : ((lockShapeItem.index % 4 === 1) ? 2 : ((lockShapeItem.index % 4 === 2) ? 1.5 : 3))
+                                                        rotation: (lockShapeItem.index % 4 === 2) ? 45 : 0
                                                         color: "#F5FFFFFF"
+                                                        antialiasing: true
                                                     }
                                                 }
                                             }
@@ -1177,11 +1181,11 @@ ShellRoot {
                             }
                         }
 
-                        // Frosted User Pill
+                        // Frosted User Pill (equal 6px margin around 40px avatar, sized by username)
                         Item {
                             id: userPill
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.max(210, userRow.implicitWidth + 36)
+                            width: 6 + 40 + 12 + lockIdleUserName.implicitWidth + 20
                             height: 52
 
                             GlassSurface {
@@ -1192,43 +1196,27 @@ ShellRoot {
                                 rimColor: Qt.rgba(1, 1, 1, 0.38)
                             }
 
-                            Row {
-                                id: userRow
-                                anchors.centerIn: parent
-                                spacing: 10
+                            UserAvatar {
+                                id: lockIdleAvatar
+                                size: 40
+                                isGuest: root.isGuestUser
+                                anchors.left: parent.left
+                                anchors.leftMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
 
-                                UserAvatar {
-                                    size: 32
-                                    isGuest: root.isGuestUser
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.username
-                                    color: "#FFFFFF"
-                                    font.family: root.uiFont
-                                    font.pixelSize: 16
-                                    font.weight: Font.Medium
-                                    style: Text.Raised
-                                    styleColor: "#28000000"
-                                }
-
-                                Canvas {
-                                    width: 12; height: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.strokeStyle = "#E6FFFFFF";
-                                        ctx.lineWidth = 1.6;
-                                        ctx.lineCap = "round";
-                                        ctx.lineJoin = "round";
-                                        ctx.beginPath();
-                                        ctx.moveTo(2, 4); ctx.lineTo(6, 8); ctx.lineTo(10, 4);
-                                        ctx.stroke();
-                                    }
-                                }
+                            Text {
+                                id: lockIdleUserName
+                                anchors.left: lockIdleAvatar.right
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.username
+                                color: "#FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 16
+                                font.weight: Font.Medium
+                                style: Text.Raised
+                                styleColor: "#28000000"
                             }
 
                             MouseArea {

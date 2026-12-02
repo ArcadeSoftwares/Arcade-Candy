@@ -501,9 +501,6 @@ ShellRoot {
                         return;
                     }
                     root.unlockOpen = true;
-                    if (event.text && event.text.length > 0 && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) {
-                        passField.text += event.text;
-                    }
                     passField.forceActiveFocus();
                     event.accepted = true;
                 }
@@ -675,60 +672,37 @@ ShellRoot {
                     duration: 500
                 }
 
-                // Centered User Avatar + Username + Session subtitle
-                Item {
+                // Centered User Avatar + Username + Session subtitle (no chevron arrow)
+                Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: userHeaderRow.implicitWidth + 16
-                    height: 56
+                    spacing: 12
 
-                    Row {
-                        id: userHeaderRow
-                        anchors.centerIn: parent
-                        spacing: 12
-
-                        UserAvatar {
-                            size: 52
-                            isGuest: root.passwordless
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 1
-                            Text {
-                                text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                                color: "#FFFFFF"
-                                font.family: root.uiFont
-                                font.pixelSize: 19
-                                font.weight: Font.Medium
-                                style: Text.Raised
-                                styleColor: "#55000000"
-                            }
-                            Text {
-                                text: root.selectedSessionName
-                                color: "#D9FFFFFF"
-                                font.family: root.uiFont
-                                font.pixelSize: 11
-                                font.weight: Font.Normal
-                                style: Text.Raised
-                                styleColor: "#55000000"
-                            }
-                        }
-
-                        VectorIcon {
-                            iconSize: 14
-                            strokeColor: "#F2FFFFFF"
-                            anchors.verticalCenter: parent.verticalCenter
-                            svgPath: "M6 9 L12 15 L18 9"
-                        }
+                    UserAvatar {
+                        size: 52
+                        isGuest: root.passwordless
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.newSessionMode = false;
-                            root.sessionPickerOpen = true;
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        Text {
+                            text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
+                            color: "#FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 19
+                            font.weight: Font.Medium
+                            style: Text.Raised
+                            styleColor: "#55000000"
+                        }
+                        Text {
+                            text: root.selectedSessionName
+                            color: "#D9FFFFFF"
+                            font.family: root.uiFont
+                            font.pixelSize: 11
+                            font.weight: Font.Normal
+                            style: Text.Raised
+                            styleColor: "#55000000"
                         }
                     }
                 }
@@ -794,23 +768,30 @@ ShellRoot {
                                     visible: !root.showPassword && passField.text.length > 0
 
                                     Repeater {
-                                        model: Math.min(passField.text.length, 16)
+                                        model: 16
                                         delegate: Item {
+                                            id: shapeItem
                                             required property int index
-                                            width: 8
-                                            height: 8
-                                            scale: 0
-                                            NumberAnimation on scale {
-                                                from: 0; to: 1; duration: 140
-                                                easing.type: Easing.OutBack; easing.overshoot: 1.3
-                                                running: true
+                                            readonly property bool active: index < passField.text.length
+                                            width: active ? 9 : 0
+                                            height: 9
+                                            visible: active
+                                            scale: active ? 1 : 0
+                                            Behavior on scale {
+                                                NumberAnimation {
+                                                    duration: 140
+                                                    easing.type: Easing.OutBack
+                                                    easing.overshoot: 1.3
+                                                }
                                             }
                                             Rectangle {
                                                 anchors.centerIn: parent
-                                                width: 7
-                                                height: 7
-                                                radius: 3.5
+                                                width: (shapeItem.index % 4 === 3) ? 10 : ((shapeItem.index % 4 === 2) ? 7.5 : 8.5)
+                                                height: (shapeItem.index % 4 === 3) ? 6 : ((shapeItem.index % 4 === 2) ? 7.5 : 8.5)
+                                                radius: (shapeItem.index % 4 === 0) ? 4.25 : ((shapeItem.index % 4 === 1) ? 2 : ((shapeItem.index % 4 === 2) ? 1.5 : 3))
+                                                rotation: (shapeItem.index % 4 === 2) ? 45 : 0
                                                 color: "#F5FFFFFF"
+                                                antialiasing: true
                                             }
                                         }
                                     }
@@ -1271,41 +1252,34 @@ ShellRoot {
                 GlassSurface {
                     id: userPill
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.max(210, userRow.implicitWidth + 36)
+                    width: 6 + 40 + 12 + idleUserName.implicitWidth + 20
                     height: 52
                     radius: 26
                     topTint: userPillMouse.containsMouse ? Qt.rgba(0.20, 0.24, 0.30, 0.52) : Qt.rgba(0.14, 0.17, 0.22, 0.42)
                     bottomTint: userPillMouse.containsMouse ? Qt.rgba(0.12, 0.14, 0.20, 0.60) : Qt.rgba(0.08, 0.10, 0.14, 0.50)
                     rimColor: Qt.rgba(1, 1, 1, 0.38)
 
-                    Row {
-                        id: userRow
-                        anchors.centerIn: parent
-                        spacing: 10
+                    UserAvatar {
+                        id: idleAvatar
+                        size: 40
+                        isGuest: root.passwordless
+                        anchors.left: parent.left
+                        anchors.leftMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
 
-                        UserAvatar {
-                            size: 32
-                            isGuest: root.passwordless
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
-                            color: "#FFFFFF"
-                            font.family: root.uiFont
-                            font.pixelSize: 16
-                            font.weight: Font.Medium
-                            style: Text.Raised
-                            styleColor: "#40000000"
-                        }
-
-                        VectorIcon {
-                            iconSize: 13
-                            strokeColor: "#F0FFFFFF"
-                            anchors.verticalCenter: parent.verticalCenter
-                            svgPath: "M6 9 L12 15 L18 9"
-                        }
+                    Text {
+                        id: idleUserName
+                        anchors.left: idleAvatar.right
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.selectedUser.trim().length ? root.selectedUser.trim() : "Select user"
+                        color: "#FFFFFF"
+                        font.family: root.uiFont
+                        font.pixelSize: 16
+                        font.weight: Font.Medium
+                        style: Text.Raised
+                        styleColor: "#40000000"
                     }
 
                     MouseArea {
