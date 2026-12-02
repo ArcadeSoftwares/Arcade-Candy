@@ -63,8 +63,10 @@ ShellRoot {
 
     // Real system status properties
     property bool wifiConnected: false
+    property bool hasWifiHardware: false
     property bool ethConnected: false
     property bool btPowered: false
+    property bool capsLockOn: false
 
     readonly property bool isGuestUser: username.trim() === "arcade"
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
@@ -99,16 +101,36 @@ ShellRoot {
 
     Process {
         id: statusProc
-        command: ["sh", "-c", "wifi=0; for d in /sys/class/net/*; do [ -d \"$d/wireless\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; echo \"$wifi $eth $bt\""]
+        command: ["sh", "-c", "wifi=0; has_wifi=0; for d in /sys/class/net/*; do if [ -d \"$d/wireless\" ]; then has_wifi=1; [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; fi; done; eth=0; for d in /sys/class/net/*; do [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; done; bt=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q \"Powered: yes\"; then bt=1; fi; fi; caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; echo \"$wifi $has_wifi $eth $bt $caps\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split(/\s+/);
-                if (parts.length >= 3) {
+                if (parts.length >= 5) {
                     root.wifiConnected = parts[0] === "1";
-                    root.ethConnected = parts[1] === "1";
-                    root.btPowered = parts[2] === "1";
+                    root.hasWifiHardware = parts[1] === "1";
+                    root.ethConnected = parts[2] === "1";
+                    root.btPowered = parts[3] === "1";
+                    root.capsLockOn = parts[4] === "1";
                 }
             }
+        }
+    }
+
+    Process {
+        id: capsProc
+        command: ["sh", "-c", "caps=0; for f in /sys/class/leds/*capslock/brightness; do [ -f \"$f\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"1\" ] && caps=1; done; echo \"$caps\""]
+        stdout: StdioCollector {
+            onStreamFinished: root.capsLockOn = text.trim() === "1"
+        }
+    }
+
+    Timer {
+        running: root.unlockOpen
+        repeat: true
+        interval: 300
+        onTriggered: {
+            if (!capsProc.running)
+                capsProc.running = true;
         }
     }
 
@@ -511,140 +533,140 @@ ShellRoot {
                         }
                     }
 
-                    // Top-right real system status icons (Bluetooth, Wi-Fi / Ethernet, Volume, Battery)
-                    Row {
+                    // Top-right status bar: Wi-Fi status, Bluetooth, Volume, Battery (if laptop), and shifted Clock on password screen
+                    GlassSurface {
                         visible: lockSurface.isPrimary
+                        blurSource: bgBlurredFull
+                        rootContainer: scene
                         anchors.top: parent.top
                         anchors.right: parent.right
-                        anchors.topMargin: 18
-                        anchors.rightMargin: 24
-                        spacing: 14
+                        anchors.topMargin: 14
+                        anchors.rightMargin: 20
+                        width: lockStatusRow.implicitWidth + 24
+                        height: 32
+                        radius: 16
                         opacity: scene.enterProgress
+                        topTint: Qt.rgba(0.10, 0.12, 0.16, 0.34)
+                        bottomTint: Qt.rgba(0.06, 0.08, 0.12, 0.44)
+                        rimColor: Qt.rgba(1, 1, 1, 0.26)
 
-                        Canvas {
-                            visible: root.btPowered
-                            width: 14; height: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.4;
-                                ctx.lineCap = "round";
-                                ctx.lineJoin = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(7, 2); ctx.lineTo(7, 14);
-                                ctx.moveTo(7, 2); ctx.lineTo(11, 5); ctx.lineTo(3, 11);
-                                ctx.moveTo(3, 5); ctx.lineTo(11, 11); ctx.lineTo(7, 14);
-                                ctx.stroke();
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                        Row {
+                            id: lockStatusRow
+                            anchors.centerIn: parent
+                            spacing: 12
+
+                            VectorIcon {
+                                visible: root.btPowered
+                                iconSize: 15
+                                strokeColor: "#F5FFFFFF"
+                                anchors.verticalCenter: parent.verticalCenter
+                                svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                             }
-                        }
 
-                        Canvas {
-                            visible: root.wifiConnected
-                            width: 18; height: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.fillStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.5;
-                                ctx.lineCap = "round";
-                                ctx.beginPath();
-                                ctx.arc(9, 13, 1.3, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.beginPath();
-                                ctx.arc(9, 13, 4.5, Math.PI * 1.25, Math.PI * 1.75);
-                                ctx.stroke();
-                                ctx.beginPath();
-                                ctx.arc(9, 13, 8.0, Math.PI * 1.22, Math.PI * 1.78);
-                                ctx.stroke();
-                            }
-                        }
+                            Row {
+                                spacing: 5
+                                anchors.verticalCenter: parent.verticalCenter
 
-                        Canvas {
-                            visible: !root.wifiConnected && root.ethConnected
-                            width: 16; height: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.4;
-                                ctx.strokeRect(2, 3, 12, 9);
-                                ctx.beginPath();
-                                ctx.moveTo(5, 12); ctx.lineTo(5, 14);
-                                ctx.moveTo(11, 12); ctx.lineTo(11, 14);
-                                ctx.moveTo(3, 14); ctx.lineTo(13, 14);
-                                ctx.stroke();
-                            }
-                        }
+                                VectorIcon {
+                                    iconSize: 15
+                                    strokeColor: root.wifiConnected ? "#F5FFFFFF" : "#99FFFFFF"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    svgPath: root.wifiConnected
+                                        ? "M5 12.55 A11 11 0 0 1 19.08 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
+                                        : "M1 1 L23 23 M16.72 11.06 A10.94 10.94 0 0 1 19 12.55 M5 12.55 A10.94 10.94 0 0 1 10.17 10.22 M10.71 5.05 A16 16 0 0 1 22.58 9 M1.42 9 A15.91 15.91 0 0 1 6.18 6.18 M8.53 16.11 A6 6 0 0 1 15.48 16.11 M12 20 L12.01 20"
+                                }
 
-                        Canvas {
-                            visible: root.hasAudioSink
-                            width: 18; height: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            property bool muted: root.sinkMuted
-                            onMutedChanged: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "#E6FFFFFF";
-                                ctx.strokeStyle = "#E6FFFFFF";
-                                ctx.lineWidth = 1.4;
-                                ctx.lineCap = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(2, 6); ctx.lineTo(5, 6); ctx.lineTo(9, 3);
-                                ctx.lineTo(9, 13); ctx.lineTo(5, 10); ctx.lineTo(2, 10);
-                                ctx.closePath();
-                                ctx.fill();
-                                if (muted) {
-                                    ctx.beginPath();
-                                    ctx.moveTo(12, 5); ctx.lineTo(16, 11);
-                                    ctx.moveTo(16, 5); ctx.lineTo(12, 11);
-                                    ctx.stroke();
-                                } else {
-                                    ctx.beginPath();
-                                    ctx.arc(9.5, 8, 3.2, -0.7, 0.7);
-                                    ctx.stroke();
-                                    ctx.beginPath();
-                                    ctx.arc(9.5, 8, 5.6, -0.7, 0.7);
-                                    ctx.stroke();
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.wifiConnected ? "Wi-Fi" : (root.ethConnected ? "Wired" : "Offline")
+                                    color: root.wifiConnected ? "#F0FFFFFF" : "#AAFFFFFF"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
                                 }
                             }
-                        }
 
-                        Item {
-                            visible: root.hasBattery
-                            width: 26; height: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                            Rectangle {
-                                x: 0; y: 1; width: 22; height: 12; radius: 3
-                                color: "transparent"
-                                border.width: 1.3
-                                border.color: "#E6FFFFFF"
-                                Rectangle {
-                                    x: 2; y: 2; height: 8; radius: 1.5
-                                    width: Math.max(2, 18 * Math.min(100, root.batteryPercent) / 100)
-                                    color: "#E6FFFFFF"
+                            VectorIcon {
+                                visible: root.hasAudioSink
+                                iconSize: 15
+                                strokeColor: "#F5FFFFFF"
+                                anchors.verticalCenter: parent.verticalCenter
+                                svgPath: root.sinkMuted
+                                    ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
+                                    : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54 M19.07 4.93 A10 10 0 0 1 19.07 19.07"
+                            }
+
+                            Row {
+                                visible: root.hasBattery
+                                spacing: 5
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.batteryPercent + "%"
+                                    color: "#F0FFFFFF"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+
+                                Item {
+                                    width: 24; height: 13
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Rectangle {
+                                        x: 0; y: 1; width: 20; height: 11; radius: 3
+                                        color: "transparent"
+                                        border.width: 1.4
+                                        border.color: "#F5FFFFFF"
+                                        Rectangle {
+                                            x: 2; y: 2; height: 7; radius: 1.2
+                                            width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
+                                            color: root.batteryPercent <= 15 ? "#FF5C5C" : "#F5FFFFFF"
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: 21; y: 4; width: 2; height: 5; radius: 1
+                                        color: "#DDFFFFFF"
+                                    }
                                 }
                             }
+
                             Rectangle {
-                                x: 23; y: 4; width: 2; height: 6; radius: 1
-                                color: "#CCFFFFFF"
+                                visible: root.unlockOpen
+                                width: 1
+                                height: 14
+                                color: "#38FFFFFF"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                visible: root.unlockOpen
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "hh:mm")
+                                color: "#F5FFFFFF"
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
                             }
                         }
                     }
 
-                    // Top-center large modern clock & date
+                    // Top-center large modern clock & date (hidden when password screen opens)
                     Column {
                         anchors.top: parent.top
                         anchors.topMargin: Math.max(46, scene.height * 0.075)
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 2
-                        opacity: scene.enterProgress
-                        transform: Translate { y: (1 - scene.enterProgress) * -14 }
+                        opacity: root.unlockOpen ? 0 : scene.enterProgress
+                        visible: opacity > 0.01
+                        transform: Translate {
+                            y: (1 - scene.enterProgress) * -14 + (root.unlockOpen ? -36 : 0)
+                            Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                        }
+
+                        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -777,6 +799,10 @@ ShellRoot {
                                             root.statusText = "Checking password…";
                                             pam.start();
                                         }
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_CapsLock && !capsProc.running)
+                                                capsProc.running = true;
+                                        }
                                         Keys.onEscapePressed: {
                                             text = "";
                                             root.statusText = "";
@@ -907,6 +933,42 @@ ShellRoot {
                                     enabled: !pam.active && !root.unlocking
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: passwordField.accepted()
+                                }
+                            }
+                        }
+
+                        // Caps Lock active warning pill
+                        GlassSurface {
+                            visible: root.capsLockOn
+                            blurSource: bgBlurredFull
+                            rootContainer: scene
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: lockCapsRow.implicitWidth + 22
+                            height: 28
+                            radius: 14
+                            topTint: Qt.rgba(0.95, 0.70, 0.18, 0.30)
+                            bottomTint: Qt.rgba(0.85, 0.55, 0.10, 0.38)
+                            rimColor: Qt.rgba(1, 0.85, 0.45, 0.55)
+
+                            Row {
+                                id: lockCapsRow
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                VectorIcon {
+                                    iconSize: 13
+                                    strokeColor: "#FFF3C4"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    svgPath: "M12 3 L4 11 L9 11 L9 17 L15 17 L15 11 L20 11 Z M7 21 L17 21"
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Caps lock is active"
+                                    color: "#FFF7DB"
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
                                 }
                             }
                         }
