@@ -95,7 +95,7 @@ ShellRoot {
         root.activeWallpaper = path;
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
-            "pkill -x swaybg >/dev/null 2>&1 || true; nohup swaybg -i \"" + path + "\" -m fill >/dev/null 2>&1 &"
+            "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
         ]);
     }
 
@@ -185,6 +185,7 @@ ShellRoot {
                 root.wallpapers = list;
             }
         }
+        Component.onCompleted: running = true
     }
 
     // Native file picker to copy a user's custom image into ~/Pictures/Wallpapers and apply it
@@ -198,6 +199,8 @@ ShellRoot {
             "  picked=$(zenity --file-selection --title=\"Select Wallpaper\" --file-filter=\"Images | *.png *.jpg *.jpeg *.webp\" 2>/dev/null || true); " +
             "elif command -v kdialog >/dev/null 2>&1; then " +
             "  picked=$(kdialog --getopenfilename \"$HOME\" \"*.png *.jpg *.jpeg *.webp\" 2>/dev/null || true); " +
+            "elif command -v python3 >/dev/null 2>&1; then " +
+            "  picked=$(python3 -c 'import tkinter as tk, tkinter.filedialog as fd; r=tk.Tk(); r.withdraw(); print(fd.askopenfilename(filetypes=[(\"Images\", \"*.png *.jpg *.jpeg *.webp\")]))' 2>/dev/null || true); " +
             "fi; " +
             "if [ -n \"$picked\" ] && [ -f \"$picked\" ]; then " +
             "  dest=\"$HOME/Pictures/Wallpapers/$(basename \"$picked\")\"; " +
@@ -684,6 +687,59 @@ ShellRoot {
             id: screenScope
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
+
+            // 0. Native Smooth-Crossfade Desktop Wallpaper Layer (instant switching, zero swaybg race)
+            PanelWindow {
+                screen: screenScope.modelData
+                color: root.themeSurfaceSolid
+                WlrLayershell.layer: WlrLayer.Background
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                anchors { top: true; bottom: true; left: true; right: true }
+
+                Item {
+                    id: bgSwitcher
+                    anchors.fill: parent
+                    property bool useLayerB: false
+
+                    Connections {
+                        target: root
+                        function onActiveWallpaperChanged() {
+                            const url = "file://" + root.activeWallpaper;
+                            if (bgSwitcher.useLayerB) {
+                                bgImgA.source = url;
+                                bgSwitcher.useLayerB = false;
+                            } else {
+                                bgImgB.source = url;
+                                bgSwitcher.useLayerB = true;
+                            }
+                        }
+                    }
+
+                    Image {
+                        id: bgImgA
+                        anchors.fill: parent
+                        source: "file://" + root.activeWallpaper
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        opacity: (!bgSwitcher.useLayerB || bgImgB.status !== Image.Ready) ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        onStatusChanged: {
+                            if (status === Image.Ready && screenScope.isPrimary)
+                                Quickshell.execDetached(["sh", "-c", "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"]);
+                        }
+                    }
+
+                    Image {
+                        id: bgImgB
+                        anchors.fill: parent
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        opacity: (bgSwitcher.useLayerB && status === Image.Ready) ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
 
             // 1. Top Bar & Bottom Edge declared BEFORE Left/Right strips so they span full screen width (0..width) with zero side gap!
             PanelWindow {
