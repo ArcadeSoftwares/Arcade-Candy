@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=35
+pkgrel=36
 pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Candy"
@@ -11,6 +11,7 @@ depends=(
     'quickshell'
     'adwaita-cursors'
     'inter-font'
+    'zenity'
     'xdg-desktop-portal-wlr'
     'gnome-console'
     'nautilus'
@@ -35,4 +36,7 @@ package() {
     install -Dm644 "${startdir}/etc/arcade-candy/desktop/shell.qml" "${pkgdir}/etc/arcade-candy/desktop/shell.qml"
     install -Dm644 "${startdir}/etc/arcade-candy/lock/shell.qml" "${pkgdir}/etc/arcade-candy/lock/shell.qml"
     install -Dm644 "${startdir}/etc/pam.d/arcade-lock" "${pkgdir}/etc/pam.d/arcade-lock"
+    for wp in "${startdir}/usr/share/wallpapers/ArcadeCandy/"*; do
+        [ -f "$wp" ] && install -Dm644 "$wp" "${pkgdir}/usr/share/wallpapers/ArcadeCandy/$(basename "$wp")"
+    done
 }

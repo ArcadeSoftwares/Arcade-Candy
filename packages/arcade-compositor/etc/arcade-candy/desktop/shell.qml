@@ -62,10 +62,14 @@ ShellRoot {
     property bool statsHudOpen: false
     property bool appMenuOpen: false
     property int launcherSelectedIndex: 0
+    property var wallpapers: []
+    property string activeWallpaper: "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    readonly property bool isWallpaperMode: root.appSearchQuery.trim().toLowerCase().startsWith(">wallpaper")
     property real uiEnter: 0.0
 
     readonly property var launcherCommands: {
         const cmds = [
+            { isCommand: true, name: "Wallpaper", desc: "Browse desktop wallpapers or add your own", action: "wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19" },
             { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
             { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
             { isCommand: true, name: "Restart", desc: "Reboot the system", action: "reboot", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
@@ -76,6 +80,23 @@ ShellRoot {
         if (root.isLiveBoot)
             cmds.unshift({ isCommand: true, name: "Install Arcade OS", desc: "Launch the Calamares system installer", action: "install", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19" });
         return cmds;
+    }
+
+    function openWallpaperPicker() {
+        root.closeAllPopups();
+        root.appSearchQuery = ">wallpaper";
+        root.appMenuOpen = true;
+        if (!wallpapersProc.running)
+            wallpapersProc.running = true;
+    }
+
+    function setWallpaper(path) {
+        if (!path) return;
+        root.activeWallpaper = path;
+        Quickshell.execDetached(["sh", "-c",
+            "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
+            "pkill -x swaybg >/dev/null 2>&1 || true; nohup swaybg -i \"" + path + "\" -m fill >/dev/null 2>&1 &"
+        ]);
     }
 
     readonly property var launcherResults: {
@@ -96,6 +117,10 @@ ShellRoot {
 
     function executeLauncherItem(item) {
         if (!item) return;
+        if (item.isCommand && item.action === "wallpaper") {
+            root.openWallpaperPicker();
+            return;
+        }
         root.appMenuOpen = false;
         root.appSearchQuery = "";
         if (item.isCommand) {
@@ -124,6 +149,71 @@ ShellRoot {
         root.appMenuOpen = next;
         if (next && root.installedApps.length === 0 && !installedAppsProc.running)
             installedAppsProc.running = true;
+        if (next && root.wallpapers.length === 0 && !wallpapersProc.running)
+            wallpapersProc.running = true;
+    }
+
+    // Discover system + user wallpapers and current selection
+    Process {
+        id: wallpapersProc
+        command: [
+            "sh", "-c",
+            "mkdir -p \"$HOME/Pictures/Wallpapers\"; " +
+            "cur=''; [ -f \"$HOME/.config/arcade-candy/wallpaper\" ] && cur=$(cat \"$HOME/.config/arcade-candy/wallpaper\" 2>/dev/null); " +
+            "echo \"ACTIVE|$cur\"; " +
+            "for f in /usr/share/wallpapers/Arcade/contents/images/3840x2160.png /usr/share/wallpapers/ArcadeCandy/* \"$HOME/Pictures/Wallpapers\"/*; do " +
+            "  [ -f \"$f\" ] || continue; " +
+            "  case \"${f,,}\" in *.png|*.jpg|*.jpeg|*.webp) printf '%s\\t%s\\n' \"$(basename \"$f\" | sed 's/\\.[^.]*$//')\" \"$f\";; esac; " +
+            "done"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                const list = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    if (line.startsWith("ACTIVE|")) {
+                        const cur = line.slice(7).trim();
+                        if (cur) root.activeWallpaper = cur;
+                        continue;
+                    }
+                    const p = line.split("\t");
+                    if (p.length >= 2)
+                        list.push({ name: p[0], path: p[1] });
+                }
+                root.wallpapers = list;
+            }
+        }
+    }
+
+    // Native file picker to copy a user's custom image into ~/Pictures/Wallpapers and apply it
+    Process {
+        id: addWallpaperProc
+        command: [
+            "sh", "-c",
+            "mkdir -p \"$HOME/Pictures/Wallpapers\"; " +
+            "picked=''; " +
+            "if command -v zenity >/dev/null 2>&1; then " +
+            "  picked=$(zenity --file-selection --title=\"Select Wallpaper\" --file-filter=\"Images | *.png *.jpg *.jpeg *.webp\" 2>/dev/null || true); " +
+            "elif command -v kdialog >/dev/null 2>&1; then " +
+            "  picked=$(kdialog --getopenfilename \"$HOME\" \"*.png *.jpg *.jpeg *.webp\" 2>/dev/null || true); " +
+            "fi; " +
+            "if [ -n \"$picked\" ] && [ -f \"$picked\" ]; then " +
+            "  dest=\"$HOME/Pictures/Wallpapers/$(basename \"$picked\")\"; " +
+            "  cp -f \"$picked\" \"$dest\" && echo \"$dest\"; " +
+            "fi"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const dest = text.trim();
+                if (dest) {
+                    root.setWallpaper(dest);
+                    if (!wallpapersProc.running)
+                        wallpapersProc.running = true;
+                }
+            }
+        }
     }
 
     IpcHandler {
@@ -1002,6 +1092,7 @@ ShellRoot {
                             Repeater {
                                 model: {
                                     const items = [
+                                        { label: "Wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19", action: "wallpaper", danger: false },
                                         { label: "Lock Screen", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11", action: "lock", danger: false },
                                         { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
                                     ];
@@ -1048,6 +1139,10 @@ ShellRoot {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
+                                            if (modelData.action === "wallpaper") {
+                                                root.openWallpaperPicker();
+                                                return;
+                                            }
                                             root.closeAllPopups();
                                             if (modelData.action === "lock")
                                                 root.triggerLock();
@@ -1700,12 +1795,15 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 anchors { bottom: true }
                 margins.bottom: 8
-                implicitWidth: 560
+                implicitWidth: 740
                 implicitHeight: 400
 
                 onVisibleChanged: {
-                    if (visible)
+                    if (visible) {
                         launcherInput.forceActiveFocus();
+                        if (root.wallpapers.length === 0 && !wallpapersProc.running)
+                            wallpapersProc.running = true;
+                    }
                 }
 
                 Item {
@@ -1713,14 +1811,17 @@ ShellRoot {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     readonly property int visibleRows: Math.min(6, root.launcherResults.length)
-                    readonly property int targetHeight: 68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44)
-                    width: parent.width
+                    readonly property int targetHeight: root.isWallpaperMode
+                        ? 234
+                        : (68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44))
+                    width: (root.isWallpaperMode ? 696 : 516) + 36
                     height: root.appMenuOpen ? targetHeight : 0
                     opacity: root.appMenuOpen ? 1 : 0
                     clip: true
 
-                    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+                    Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
                     // Liquid fillets curving smoothly into the 8px bottom border on both sides
                     CornerFillet {
@@ -1741,7 +1842,8 @@ ShellRoot {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 516
+                        width: root.isWallpaperMode ? 696 : 516
+                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
                         radius: 22
                         color: root.themeSurfaceSolid
 
@@ -1754,9 +1856,127 @@ ShellRoot {
                             color: root.themeSurfaceSolid
                         }
 
+                        // Caelestia-Style Horizontal Wallpaper Carousel + '+' Add Wallpaper Button
+                        ListView {
+                            id: wallpaperCarousel
+                            visible: root.isWallpaperMode
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: searchPill.top
+                            anchors.topMargin: 16
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.bottomMargin: 12
+                            orientation: ListView.Horizontal
+                            spacing: 12
+                            clip: true
+                            model: root.wallpapers.concat([{ isAddButton: true, name: "Add Wallpaper", path: "" }])
+
+                            delegate: Item {
+                                required property var modelData
+                                readonly property bool isActiveWp: !modelData.isAddButton && modelData.path === root.activeWallpaper
+                                width: modelData.isAddButton ? 116 : 158
+                                height: wallpaperCarousel.height
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: modelData.isAddButton
+                                        ? (wpMouse.containsMouse ? root.themeAccentSoft : root.themePillBg)
+                                        : root.themePillBg
+                                    border.width: isActiveWp ? 2 : 1
+                                    border.color: isActiveWp ? root.themeAccent : (wpMouse.containsMouse ? root.themeTextMuted : root.themeRim)
+                                    scale: wpMouse.containsMouse ? 1.03 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                    clip: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 2
+                                        source: modelData.isAddButton ? "" : ("file://" + modelData.path)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        visible: !modelData.isAddButton
+                                    }
+
+                                    // Bottom gradient label for wallpapers
+                                    Rectangle {
+                                        visible: !modelData.isAddButton
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: 28
+                                        color: "#AA140B0D"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            width: parent.width - 14
+                                            elide: Text.ElideRight
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: modelData.name
+                                            color: "#FFF8F0"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: isActiveWp ? Font.Bold : Font.Medium
+                                        }
+                                    }
+
+                                    // '+' Add Own Wallpaper Button
+                                    Column {
+                                        visible: Boolean(modelData.isAddButton)
+                                        anchors.centerIn: parent
+                                        spacing: 6
+
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 36
+                                            height: 36
+                                            radius: 18
+                                            color: root.themeAccentSoft
+                                            border.width: 1
+                                            border.color: root.themeAccent
+
+                                            VectorIcon {
+                                                anchors.centerIn: parent
+                                                iconSize: 16
+                                                strokeColor: root.themeAccent
+                                                svgPath: "M12 5 L12 19 M5 12 L19 12"
+                                            }
+                                        }
+
+                                        Text {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: "Add Wallpaper"
+                                            color: root.themeTextPrimary
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: Font.SemiBold
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: wpMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (modelData.isAddButton) {
+                                                if (!addWallpaperProc.running)
+                                                    addWallpaperProc.running = true;
+                                            } else {
+                                                root.setWallpaper(modelData.path);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Filtered Apps / Commands List
                         ListView {
                             id: launcherList
+                            visible: !root.isWallpaperMode
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
@@ -1854,7 +2074,7 @@ ShellRoot {
 
                         Text {
                             anchors.centerIn: launcherList
-                            visible: root.launcherResults.length === 0
+                            visible: !root.isWallpaperMode && root.launcherResults.length === 0
                             text: root.appSearchQuery.trim().startsWith(">") ? "No matching command" : "No matching applications"
                             color: root.themeTextMuted
                             font.family: root.uiFont
@@ -1992,16 +2212,16 @@ ShellRoot {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 22
+                        radius: 20
                         color: root.themeSurface
                         border.width: 1
-                        border.color: root.themeSurfaceBorder
+                        border.color: root.themeRim
                         antialiasing: true
 
                         Row {
                             id: dockContentRow
                             anchors.centerIn: parent
-                            spacing: 10
+                            spacing: 12
 
                             Repeater {
                                 model: root.dockItems
@@ -2119,21 +2339,24 @@ ShellRoot {
                                         width: root.dockIconSize
                                         height: root.dockIconSize
                                         opacity: appDelegate.isMinimized ? 0.62 : 1.0
-                                        scale: lampScale * (appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.10 : 1.0))
-                                        transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -3 : 0); Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } } }
-                                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                        scale: lampScale * (appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.15 : 1.0))
+                                        transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -4 : 0); Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
+                                        // Subtle rounded highlight pill only for fallback SVG icons or hover/active backdrop
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: 12
-                                            color: appDelegate.isActive ? root.themePillHover : (appMouse.containsMouse ? root.themePillBg : "#16FFFFFF")
-                                            border.width: 1
+                                            color: !appDelegate.modelData.iconPath
+                                                ? (appDelegate.isActive ? root.themePillHover : "#18FFFFFF")
+                                                : (appMouse.containsMouse ? "#1EFFFFFF" : "transparent")
+                                            border.width: !appDelegate.modelData.iconPath ? 1 : 0
                                             border.color: appDelegate.isActive ? root.themeAccent : root.themeRim
 
                                             Image {
                                                 anchors.centerIn: parent
-                                                width: root.dockIconSize * 0.72
-                                                height: root.dockIconSize * 0.72
+                                                width: root.dockIconSize * 0.88
+                                                height: root.dockIconSize * 0.88
                                                 source: appDelegate.modelData.iconPath ? ("file://" + appDelegate.modelData.iconPath) : ""
                                                 fillMode: Image.PreserveAspectFit
                                                 smooth: true
@@ -2227,8 +2450,8 @@ ShellRoot {
                                     color: root.appMenuOpen ? root.themeAccentSoft : (menuBtnMouse.containsMouse ? root.themePillBg : "#16FFFFFF")
                                     border.width: 1
                                     border.color: root.appMenuOpen ? root.themeAccent : root.themeRim
-                                    scale: menuBtnMouse.pressed ? 0.92 : (menuBtnMouse.containsMouse ? 1.10 : 1.0)
-                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    scale: menuBtnMouse.pressed ? 0.92 : (menuBtnMouse.containsMouse ? 1.15 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
                                     VectorIcon {
                                         anchors.centerIn: parent
