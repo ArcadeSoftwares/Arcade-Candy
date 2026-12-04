@@ -125,17 +125,7 @@ ShellRoot {
                 }
             }
         }
-    }
-
-    Timer {
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        interval: 10000
-        onTriggered: {
-            if (!envCheckProc.running)
-                envCheckProc.running = true;
-        }
+        Component.onCompleted: running = true
     }
 
     // Poll CPU, RAM, brightness, Wi-Fi, and Bluetooth status
@@ -192,7 +182,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: false
-        interval: 8000
+        interval: 15000
         onTriggered: {
             if (!sysStatsProc.running)
                 sysStatsProc.running = true;
@@ -258,7 +248,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: false
-        interval: 10000
+        interval: 30000
         onTriggered: {
             if (!desktopEntriesProc.running)
                 desktopEntriesProc.running = true;
@@ -477,24 +467,27 @@ ShellRoot {
         }
     }
 
-    // Concave corner fillet matching lockscreen & greeter
-    component CornerFillet: Canvas {
+    // Concave corner fillet rendered as lightweight Shape (zero Canvas FBO allocation)
+    component CornerFillet: Item {
+        id: filletItem
         property real filletSize: 16
         property color fillColor: root.themeSurfaceSolid
         width: filletSize
         height: filletSize
-        onFillColorChanged: requestPaint()
-        onFilletSizeChanged: requestPaint()
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.reset();
-            ctx.fillStyle = fillColor;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(width, 0);
-            ctx.arc(width, height, width, -Math.PI / 2, Math.PI, true);
-            ctx.closePath();
-            ctx.fill();
+
+        Shape {
+            width: 16
+            height: 16
+            scale: filletItem.filletSize / 16.0
+            transformOrigin: Item.TopLeft
+            antialiasing: true
+
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: filletItem.fillColor
+                PathSvg { path: "M 0 0 L 16 0 A 16 16 0 0 0 0 16 Z" }
+            }
         }
     }
 

@@ -155,7 +155,7 @@ ShellRoot {
     }
 
     Timer {
-        running: true
+        running: lock.locked
         repeat: true
         triggeredOnStart: true
         interval: 10000
@@ -376,7 +376,7 @@ ShellRoot {
                     Timer {
                         interval: 500
                         repeat: true
-                        running: !root.unlocking && (root.activePlayer?.isPlaying ?? false)
+                        running: lock.locked && !root.unlocking && (root.activePlayer?.isPlaying ?? false)
                         onTriggered: {
                             if (root.activePlayer)
                                 scene.mediaPos = root.activePlayer.position;
@@ -1127,7 +1127,7 @@ ShellRoot {
                                     Timer {
                                         interval: 50
                                         repeat: true
-                                        running: root.hasActiveMedia && scrubTrack.isPlaying && !root.unlockOpen
+                                        running: lock.locked && root.hasActiveMedia && scrubTrack.isPlaying && !root.unlockOpen
                                         onTriggered: {
                                             scrubTrack.wavePhase = (scrubTrack.wavePhase + 0.18) % (Math.PI * 2);
                                             waveCanvas.requestPaint();
