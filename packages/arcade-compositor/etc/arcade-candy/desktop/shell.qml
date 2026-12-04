@@ -11,6 +11,15 @@ import Quickshell.Wayland
 ShellRoot {
     id: root
 
+    readonly property string uiFont: {
+        const installed = Qt.fontFamilies();
+        for (const f of ["SF Pro Display", "SF Pro Text", "Inter", "Noto Sans"]) {
+            if (installed.indexOf(f) >= 0)
+                return f;
+        }
+        return "sans-serif";
+    }
+
     // Warm sunset-mahogany glass palette matched to the default Arcade Candy wallpaper
     property bool isDarkTheme: true
     readonly property color themeSurface: isDarkTheme ? "#E81D1114" : "#E828171B"
@@ -500,7 +509,7 @@ ShellRoot {
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
             // 1. Lightweight 8px Edge Borders (separate thin strips = zero full-screen ARGB lag!)
-            //    exclusiveZone: 13 leaves a crisp 5px Hyprland-style gap between the 8px border and maximized apps.
+            //    exclusiveZone: 11 leaves a crisp 3px gap between the 8px border and maximized apps.
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
@@ -508,7 +517,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 13
+                exclusiveZone: 11
                 implicitWidth: 8
                 anchors { top: true; bottom: true; left: true }
             }
@@ -519,7 +528,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 13
+                exclusiveZone: 11
                 implicitWidth: 8
                 anchors { top: true; bottom: true; right: true }
             }
@@ -530,7 +539,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 13
+                exclusiveZone: 11
                 implicitHeight: 8
                 anchors { bottom: true; left: true; right: true }
             }
@@ -545,7 +554,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 mask: Region {}
                 anchors { top: true; left: true }
-                margins.top: 36
+                margins.top: 32
                 margins.left: 8
                 implicitWidth: 18
                 implicitHeight: 18
@@ -560,7 +569,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 mask: Region {}
                 anchors { top: true; right: true }
-                margins.top: 36
+                margins.top: 32
                 margins.right: 8
                 implicitWidth: 18
                 implicitHeight: 18
@@ -606,8 +615,8 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 41
-                implicitHeight: 36
+                exclusiveZone: 35
+                implicitHeight: 32
                 anchors { top: true; left: true; right: true }
 
                 Rectangle {
@@ -651,7 +660,7 @@ ShellRoot {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Arcade Candy"
                                     color: root.themeTextPrimary
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 12
                                     font.weight: Font.SemiBold
                                 }
@@ -678,14 +687,14 @@ ShellRoot {
                             }
                         }
 
-                        // Apple-style Bold App Name + App Menu Actions (no raw @host title)
+                        // Apple-style Bold App Name + App Menu Actions (no traffic-light dots)
                         Text {
                             visible: root.activeAppName.length > 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.activeAppName
                             color: root.themeTextPrimary
-                            font.family: "Inter"
-                            font.pixelSize: 12
+                            font.family: root.uiFont
+                            font.pixelSize: 13
                             font.weight: Font.Bold
                         }
 
@@ -714,8 +723,8 @@ ShellRoot {
                                     anchors.centerIn: parent
                                     text: modelData.label
                                     color: root.themeTextMuted
-                                    font.family: "Inter"
-                                    font.pixelSize: 11
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
 
@@ -725,46 +734,6 @@ ShellRoot {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: Quickshell.execDetached(["sh", "-c", "nohup " + modelData.cmd + " >/dev/null 2>&1 &"])
-                                }
-                            }
-                        }
-
-                        // Compact Titlebar Window Actions when maximized (Minimize / Restore / Close)
-                        Row {
-                            visible: root.isAppMaximized && Boolean(root.activeToplevel)
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
-
-                            Rectangle {
-                                width: 12; height: 12; radius: 6
-                                color: "#FBBF24"
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (root.activeToplevel) root.activeToplevel.minimized = true
-                                }
-                            }
-                            Rectangle {
-                                width: 12; height: 12; radius: 6
-                                color: "#34D399"
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (root.activeToplevel) {
-                                            root.activeToplevel.maximized = false;
-                                            root.activeToplevel.fullscreen = false;
-                                        }
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                width: 12; height: 12; radius: 6
-                                color: "#F87171"
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (root.activeToplevel) root.activeToplevel.close()
                                 }
                             }
                         }
@@ -788,7 +757,7 @@ ShellRoot {
                                 ? (Qt.formatDate(clock.date, "ddd, MMM d") + "  ·  " + Qt.formatTime(clock.date, "h:mm AP"))
                                 : Qt.formatTime(clock.date, "h:mm AP")
                             color: root.themeTextPrimary
-                            font.family: "Inter"
+                            font.family: root.uiFont
                             font.pixelSize: 12
                             font.weight: Font.Medium
                         }
@@ -867,7 +836,7 @@ ShellRoot {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.batteryPct + "%"
                                     color: root.themeTextPrimary
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
                                 }
@@ -916,7 +885,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; left: true }
-                margins.top: 36
+                margins.top: 32
                 margins.left: 8
                 implicitWidth: 252
                 implicitHeight: systemMenuCol.implicitHeight + 40
@@ -1015,7 +984,7 @@ ShellRoot {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: modelData.label
                                             color: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : root.themeTextPrimary
-                                            font.family: "Inter"
+                                            font.family: root.uiFont
                                             font.pixelSize: 12
                                             font.weight: Font.Medium
                                         }
@@ -1056,7 +1025,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true }
-                margins.top: 36
+                margins.top: 32
                 implicitWidth: 460
                 implicitHeight: 156
 
@@ -1117,8 +1086,8 @@ ShellRoot {
                                 }
                                 Column {
                                     anchors.centerIn: parent
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.cpuText; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 16; font.weight: Font.Bold }
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CPU"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.cpuText; color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 16; font.weight: Font.Bold }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CPU"; color: root.themeTextMuted; font.family: root.uiFont; font.pixelSize: 10 }
                                 }
                             }
 
@@ -1144,8 +1113,8 @@ ShellRoot {
                                 }
                                 Column {
                                     anchors.centerIn: parent
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.ramText; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 16; font.weight: Font.Bold }
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "RAM"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.ramText; color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 16; font.weight: Font.Bold }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "RAM"; color: root.themeTextMuted; font.family: root.uiFont; font.pixelSize: 10 }
                                 }
                             }
 
@@ -1161,7 +1130,7 @@ ShellRoot {
                                     elide: Text.ElideRight
                                     text: root.activePlayer ? (root.activePlayer.trackTitle || "Playing Media") : "No Media Playing"
                                     color: root.themeTextPrimary
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 12
                                     font.weight: Font.SemiBold
                                 }
@@ -1170,7 +1139,7 @@ ShellRoot {
                                     elide: Text.ElideRight
                                     text: root.activePlayer ? (root.activePlayer.trackArtist || "Media Player") : "Arcade Candy"
                                     color: root.themeTextMuted
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 11
                                 }
                                 Row {
@@ -1207,7 +1176,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; right: true }
-                margins.top: 36
+                margins.top: 32
                 margins.right: 8
                 implicitWidth: 324
                 implicitHeight: controlCol.implicitHeight + 44
@@ -1296,8 +1265,8 @@ ShellRoot {
                                     }
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        Text { text: "Wi-Fi"; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 12; font.weight: Font.SemiBold }
-                                        Text { width: 82; elide: Text.ElideRight; text: root.netLabel; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                        Text { text: "Wi-Fi"; color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.SemiBold }
+                                        Text { width: 82; elide: Text.ElideRight; text: root.netLabel; color: root.themeTextMuted; font.family: root.uiFont; font.pixelSize: 10 }
                                     }
                                 }
 
@@ -1335,8 +1304,8 @@ ShellRoot {
                                     }
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        Text { text: "Bluetooth"; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 12; font.weight: Font.SemiBold }
-                                        Text { text: root.btPowered ? "On" : "Off"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                        Text { text: "Bluetooth"; color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.SemiBold }
+                                        Text { text: root.btPowered ? "On" : "Off"; color: root.themeTextMuted; font.family: root.uiFont; font.pixelSize: 10 }
                                     }
                                 }
 
@@ -1361,7 +1330,7 @@ ShellRoot {
                             Text {
                                 text: "WI-FI NETWORKS"
                                 color: root.themeTextMuted
-                                font.family: "Inter"
+                                font.family: root.uiFont
                                 font.pixelSize: 10
                                 font.weight: Font.SemiBold
                             }
@@ -1393,7 +1362,7 @@ ShellRoot {
                                             elide: Text.ElideRight
                                             text: modelData.ssid
                                             color: root.themeTextPrimary
-                                            font.family: "Inter"
+                                            font.family: root.uiFont
                                             font.pixelSize: 11
                                             font.weight: modelData.active ? Font.SemiBold : Font.Normal
                                         }
@@ -1405,7 +1374,7 @@ ShellRoot {
                                         anchors.rightMargin: 8
                                         text: modelData.signal + "%"
                                         color: root.themeTextMuted
-                                        font.family: "Inter"
+                                        font.family: root.uiFont
                                         font.pixelSize: 10
                                     }
 
@@ -1491,7 +1460,7 @@ ShellRoot {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: root.volMuted ? "Muted" : ("Sound " + root.volPct + "%")
                                     color: root.themeTextMuted
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
                                 }
@@ -1562,7 +1531,7 @@ ShellRoot {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: "Bright " + root.brightnessPct + "%"
                                     color: root.themeTextMuted
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
                                 }
@@ -1648,7 +1617,7 @@ ShellRoot {
                                     wrapMode: Text.WordWrap
                                     text: modelData.label
                                     color: "#FFFFFF"
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
                                     style: Text.Raised
@@ -1715,7 +1684,7 @@ ShellRoot {
                                 anchors.rightMargin: 12
                                 verticalAlignment: TextInput.AlignVCenter
                                 color: root.themeTextPrimary
-                                font.family: "Inter"
+                                font.family: root.uiFont
                                 font.pixelSize: 12
                                 text: root.appSearchQuery
                                 onTextChanged: root.appSearchQuery = text
@@ -1724,7 +1693,7 @@ ShellRoot {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Search applications…"
                                     color: root.themeTextMuted
-                                    font.family: "Inter"
+                                    font.family: root.uiFont
                                     font.pixelSize: 12
                                     visible: parent.text.length === 0
                                 }
@@ -1774,7 +1743,7 @@ ShellRoot {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: modelData.name
                                                 color: root.themeTextPrimary
-                                                font.family: "Inter"
+                                                font.family: root.uiFont
                                                 font.pixelSize: 12
                                                 font.weight: Font.Medium
                                             }
@@ -1912,7 +1881,7 @@ ShellRoot {
                                             elide: Text.ElideRight
                                             horizontalAlignment: Text.AlignHCenter
                                             text: appDelegate.modelData.title
-                                            font.family: "Inter"
+                                            font.family: root.uiFont
                                             font.pixelSize: 11
                                             font.weight: Font.Medium
                                             color: root.themeTextPrimary
@@ -2051,7 +2020,7 @@ ShellRoot {
                                         id: menuTipTxt
                                         anchors.centerIn: parent
                                         text: "Applications"
-                                        font.family: "Inter"
+                                        font.family: root.uiFont
                                         font.pixelSize: 11
                                         font.weight: Font.Medium
                                         color: root.themeTextPrimary
