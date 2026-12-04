@@ -1017,351 +1017,362 @@ ShellRoot {
                             Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
                         }
 
-                        // One UI / Album-Backed Media Card with Animated Music Waves
-                        Rectangle {
+                        // Theme-Aware Pill-Shaped Media Control Bar with Animated Music Waves
+                        Item {
                             id: mediaWidget
                             visible: root.hasActiveMedia
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.min(440, scene.width - 40)
-                            height: 158
-                            radius: 26
-                            color: "#D8161115"
-                            border.width: 1
-                            border.color: "#33FFFFFF"
-                            clip: true
+                            width: Math.min(520, scene.width - 40)
+                            height: 96
 
-                            // Full-bleed album art backdrop
-                            Image {
+                            GlassSurface {
                                 anchors.fill: parent
-                                source: root.activePlayer?.trackArtUrl ?? ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                visible: status === Image.Ready
-                                opacity: 0.55
+                                radius: 48
+                                topTint: root.themePillBg
+                                rimColor: root.themePillBorder
                             }
 
-                            // Dark vignette scrim for crisp white typography
-                            Rectangle {
+                            RowLayout {
                                 anchors.fill: parent
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: "#99120D11" }
-                                    GradientStop { position: 0.55; color: "#BA120D11" }
-                                    GradientStop { position: 1.0; color: "#EB0C090C" }
-                                }
-                            }
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 18
+                                anchors.leftMargin: 16
                                 anchors.rightMargin: 18
-                                anchors.topMargin: 13
-                                anchors.bottomMargin: 13
-                                spacing: 4
+                                anchors.topMargin: 12
+                                anchors.bottomMargin: 12
+                                spacing: 14
 
-                                // Top Row: Source label + Volume pill
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
+                                // Album Art Thumbnail (with subtle theme-matched frame)
+                                Rectangle {
+                                    Layout.preferredWidth: 68
+                                    Layout.preferredHeight: 68
+                                    radius: 34
+                                    color: root.isDarkTheme ? "#33FFFFFF" : "#181E242E"
+                                    border.width: 1
+                                    border.color: root.themePillBorder
 
-                                    Text {
-                                        text: root.activePlayer?.identity || "This PC"
-                                        color: "#CCFFFFFF"
-                                        font.family: root.uiFont
-                                        font.pixelSize: 11
-                                        font.weight: Font.Medium
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 2
+                                        source: root.activePlayer?.trackArtUrl ?? ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        visible: status === Image.Ready
                                     }
 
-                                    Item { Layout.fillWidth: true }
-
-                                    // Compact volume control pill (click to mute, scroll to adjust)
-                                    Rectangle {
-                                        height: 22
-                                        width: mediaVolRow.implicitWidth + 14
-                                        radius: 11
-                                        color: "#28FFFFFF"
-
-                                        Row {
-                                            id: mediaVolRow
-                                            anchors.centerIn: parent
-                                            spacing: 5
-
-                                            Canvas {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: 12; height: 12
-                                                onPaint: {
-                                                    var ctx = getContext("2d");
-                                                    ctx.clearRect(0, 0, width, height);
-                                                    ctx.fillStyle = "#FFFFFF";
-                                                    ctx.beginPath();
-                                                    ctx.moveTo(1, 4.5); ctx.lineTo(3.5, 4.5); ctx.lineTo(6.5, 2);
-                                                    ctx.lineTo(6.5, 10); ctx.lineTo(3.5, 7.5); ctx.lineTo(1, 7.5);
-                                                    ctx.closePath();
-                                                    ctx.fill();
-                                                }
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: Math.round(root.sinkVolume * 100) + "%"
-                                                color: "#E6FFFFFF"
-                                                font.family: root.uiFont
-                                                font.pixelSize: 10
-                                                font.weight: Font.Medium
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (root.audioSink?.ready && root.audioSink?.audio)
-                                                    root.audioSink.audio.muted = !root.audioSink.audio.muted;
-                                            }
-                                            onWheel: wheel => {
-                                                if (root.audioSink?.ready && root.audioSink?.audio) {
-                                                    const delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
-                                                    root.audioSink.audio.volume = Math.max(0, Math.min(1, root.sinkVolume + delta));
-                                                }
-                                            }
-                                        }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !(root.activePlayer?.trackArtUrl ?? "").length
+                                        text: "♫"
+                                        color: root.themeText
+                                        font.pixelSize: 24
                                     }
                                 }
 
-                                // Track Title & Artist
-                                RowLayout {
+                                // Track Info + Animated Music Wave Progress Bar
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    Layout.fillHeight: true
+                                    spacing: 2
 
-                                    Text {
-                                        text: "♫"
-                                        color: "#F59E0B"
-                                        font.pixelSize: 13
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: root.activePlayer?.trackTitle || "Playing Media"
+                                            color: root.themeText
+                                            font.family: root.uiFont
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: root.activePlayer?.identity ?? ""
+                                            color: root.themeMutedText
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                        }
                                     }
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: (root.activePlayer?.trackTitle || "Playing Media") + ((root.activePlayer?.trackArtist ?? "").length > 0 ? ("  ·  " + root.activePlayer.trackArtist) : "")
-                                        color: "#FFFFFF"
+                                        text: root.activePlayer?.trackArtist || "Unknown Artist"
+                                        color: root.themeMutedText
                                         font.family: root.uiFont
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
+                                        font.pixelSize: 11
+                                        font.weight: Font.Normal
                                         elide: Text.ElideRight
                                     }
-                                }
 
-                                // Animated Glowing Music Wave Progress Bar
-                                Item {
-                                    id: scrubTrack
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 28
-
-                                    readonly property real trackLen: Math.max(1, root.activePlayer?.length ?? 1)
-                                    readonly property real progressRatio: Math.max(0, Math.min(1, scene.mediaPos / trackLen))
-                                    readonly property bool isPlaying: root.activePlayer?.isPlaying ?? false
-                                    property real wavePhase: 0
-
-                                    NumberAnimation on wavePhase {
-                                        from: 0
-                                        to: Math.PI * 2
-                                        duration: 1600
-                                        loops: Animation.Infinite
-                                        running: root.hasActiveMedia && scrubTrack.isPlaying && !root.unlockOpen
-                                    }
-
-                                    onWavePhaseChanged: waveCanvas.requestPaint()
-                                    onProgressRatioChanged: waveCanvas.requestPaint()
-                                    onWidthChanged: waveCanvas.requestPaint()
-
-                                    Canvas {
-                                        id: waveCanvas
-                                        anchors.fill: parent
-                                        onPaint: {
-                                            var ctx = getContext("2d");
-                                            ctx.clearRect(0, 0, width, height);
-                                            var midY = height * 0.52;
-                                            var px = Math.max(8, Math.min(width - 8, width * scrubTrack.progressRatio));
-
-                                            // Unplayed flat track
-                                            ctx.strokeStyle = "rgba(255, 255, 255, 0.30)";
-                                            ctx.lineWidth = 2;
-                                            ctx.beginPath();
-                                            ctx.moveTo(px, midY);
-                                            ctx.lineTo(width, midY);
-                                            ctx.stroke();
-
-                                            // Played animated multi-color glowing wave
-                                            var grad = ctx.createLinearGradient(0, 0, Math.max(1, px), 0);
-                                            grad.addColorStop(0.0, "#F59E0B");
-                                            grad.addColorStop(0.55, "#EC4899");
-                                            grad.addColorStop(1.0, "#A855F7");
-
-                                            var amp = scrubTrack.isPlaying ? 7.5 : 2.5;
-                                            ctx.beginPath();
-                                            ctx.moveTo(0, midY);
-                                            for (var x = 0; x <= px; x += 3) {
-                                                var env = Math.sin(Math.min(1, x / Math.max(1, px)) * Math.PI);
-                                                var y = midY - Math.abs(Math.sin(x * 0.085 - scrubTrack.wavePhase) * Math.cos(x * 0.032 + scrubTrack.wavePhase * 0.5)) * amp * (0.35 + 0.65 * env);
-                                                ctx.lineTo(x, y);
-                                            }
-                                            ctx.lineTo(px, midY);
-                                            ctx.closePath();
-                                            ctx.fillStyle = grad;
-                                            ctx.globalAlpha = 0.85;
-                                            ctx.fill();
-
-                                            // Crisp top wave highlight
-                                            ctx.globalAlpha = 1.0;
-                                            ctx.strokeStyle = "#FFE4F2";
-                                            ctx.lineWidth = 1.5;
-                                            ctx.beginPath();
-                                            for (var x2 = 0; x2 <= px; x2 += 3) {
-                                                var env2 = Math.sin(Math.min(1, x2 / Math.max(1, px)) * Math.PI);
-                                                var y2 = midY - Math.abs(Math.sin(x2 * 0.085 - scrubTrack.wavePhase) * Math.cos(x2 * 0.032 + scrubTrack.wavePhase * 0.5)) * amp * (0.35 + 0.65 * env2);
-                                                if (x2 === 0) ctx.moveTo(x2, y2);
-                                                else ctx.lineTo(x2, y2);
-                                            }
-                                            ctx.stroke();
-
-                                            // Glowing thumb ring
-                                            ctx.beginPath();
-                                            ctx.arc(px, midY, 8.5, 0, Math.PI * 2);
-                                            ctx.fillStyle = "rgba(236, 72, 153, 0.38)";
-                                            ctx.fill();
-
-                                            ctx.beginPath();
-                                            ctx.arc(px, midY, 5.5, 0, Math.PI * 2);
-                                            ctx.fillStyle = "#EC4899";
-                                            ctx.fill();
-                                            ctx.lineWidth = 2;
-                                            ctx.strokeStyle = "#FFFFFF";
-                                            ctx.stroke();
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        enabled: (root.activePlayer?.canSeek ?? false) && (root.activePlayer?.positionSupported ?? false)
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: mouse => {
-                                            if (!root.activePlayer) return;
-                                            const ratio = Math.max(0, Math.min(1, mouse.x / width));
-                                            root.activePlayer.position = ratio * scrubTrack.trackLen;
-                                            scene.mediaPos = root.activePlayer.position;
-                                        }
-                                    }
-                                }
-
-                                // Elapsed & Total Time
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text {
-                                        text: root.formatDuration(scene.mediaPos)
-                                        color: "#B8FFFFFF"
-                                        font.family: root.uiFont
-                                        font.pixelSize: 10
-                                        font.weight: Font.Medium
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        text: root.formatDuration(root.activePlayer?.length ?? 0)
-                                        color: "#B8FFFFFF"
-                                        font.family: root.uiFont
-                                        font.pixelSize: 10
-                                        font.weight: Font.Medium
-                                    }
-                                }
-
-                                // Bottom Transport Controls Row
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    spacing: 18
-
-                                    // Previous
+                                    // Animated Music Wave Scrubber
                                     Item {
-                                        width: 28; height: 28
-                                        opacity: (root.activePlayer?.canGoPrevious ?? false) ? 1.0 : 0.4
+                                        id: scrubTrack
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 22
+
+                                        readonly property real trackLen: Math.max(1, root.activePlayer?.length ?? 1)
+                                        readonly property real progressRatio: Math.max(0, Math.min(1, scene.mediaPos / trackLen))
+                                        readonly property bool isPlaying: root.activePlayer?.isPlaying ?? false
+                                        property real wavePhase: 0
+
+                                        NumberAnimation on wavePhase {
+                                            from: 0
+                                            to: Math.PI * 2
+                                            duration: 1600
+                                            loops: Animation.Infinite
+                                            running: root.hasActiveMedia && scrubTrack.isPlaying && !root.unlockOpen
+                                        }
+
+                                        onWavePhaseChanged: waveCanvas.requestPaint()
+                                        onProgressRatioChanged: waveCanvas.requestPaint()
+                                        onWidthChanged: waveCanvas.requestPaint()
+
                                         Canvas {
-                                            anchors.centerIn: parent
-                                            width: 15; height: 15
+                                            id: waveCanvas
+                                            anchors.fill: parent
                                             onPaint: {
                                                 var ctx = getContext("2d");
                                                 ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = "#FFFFFF";
-                                                ctx.fillRect(2, 3, 2, 9);
+                                                var midY = height * 0.54;
+                                                var px = Math.max(6, Math.min(width - 6, width * scrubTrack.progressRatio));
+
+                                                // Unplayed track
+                                                ctx.strokeStyle = root.isDarkTheme ? "rgba(255,255,255,0.22)" : "rgba(30,36,46,0.20)";
+                                                ctx.lineWidth = 2;
                                                 ctx.beginPath();
-                                                ctx.moveTo(13, 3); ctx.lineTo(5, 7.5); ctx.lineTo(13, 12);
+                                                ctx.moveTo(px, midY);
+                                                ctx.lineTo(width, midY);
+                                                ctx.stroke();
+
+                                                // Played animated music wave
+                                                var grad = ctx.createLinearGradient(0, 0, Math.max(1, px), 0);
+                                                grad.addColorStop(0.0, "#F59E0B");
+                                                grad.addColorStop(0.55, "#EC4899");
+                                                grad.addColorStop(1.0, "#8B5CF6");
+
+                                                var amp = scrubTrack.isPlaying ? 5.5 : 2.0;
+                                                ctx.beginPath();
+                                                ctx.moveTo(0, midY);
+                                                for (var x = 0; x <= px; x += 3) {
+                                                    var env = Math.sin(Math.min(1, x / Math.max(1, px)) * Math.PI);
+                                                    var y = midY - Math.abs(Math.sin(x * 0.09 - scrubTrack.wavePhase) * Math.cos(x * 0.035 + scrubTrack.wavePhase * 0.5)) * amp * (0.35 + 0.65 * env);
+                                                    ctx.lineTo(x, y);
+                                                }
+                                                ctx.lineTo(px, midY);
                                                 ctx.closePath();
+                                                ctx.fillStyle = grad;
+                                                ctx.globalAlpha = 0.85;
                                                 ctx.fill();
+
+                                                // Wave outline
+                                                ctx.globalAlpha = 1.0;
+                                                ctx.strokeStyle = grad;
+                                                ctx.lineWidth = 1.6;
+                                                ctx.beginPath();
+                                                for (var x2 = 0; x2 <= px; x2 += 3) {
+                                                    var env2 = Math.sin(Math.min(1, x2 / Math.max(1, px)) * Math.PI);
+                                                    var y2 = midY - Math.abs(Math.sin(x2 * 0.09 - scrubTrack.wavePhase) * Math.cos(x2 * 0.035 + scrubTrack.wavePhase * 0.5)) * amp * (0.35 + 0.65 * env2);
+                                                    if (x2 === 0) ctx.moveTo(x2, y2);
+                                                    else ctx.lineTo(x2, y2);
+                                                }
+                                                ctx.stroke();
+
+                                                // Glowing thumb
+                                                ctx.beginPath();
+                                                ctx.arc(px, midY, 6.5, 0, Math.PI * 2);
+                                                ctx.fillStyle = "rgba(236, 72, 153, 0.28)";
+                                                ctx.fill();
+
+                                                ctx.beginPath();
+                                                ctx.arc(px, midY, 4.2, 0, Math.PI * 2);
+                                                ctx.fillStyle = "#EC4899";
+                                                ctx.fill();
+                                                ctx.lineWidth = 1.6;
+                                                ctx.strokeStyle = "#FFFFFF";
+                                                ctx.stroke();
                                             }
                                         }
+
                                         MouseArea {
                                             anchors.fill: parent
-                                            enabled: root.activePlayer?.canGoPrevious ?? false
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activePlayer.previous()
+                                            enabled: (root.activePlayer?.canSeek ?? false) && (root.activePlayer?.positionSupported ?? false)
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: mouse => {
+                                                if (!root.activePlayer) return;
+                                                const ratio = Math.max(0, Math.min(1, mouse.x / width));
+                                                root.activePlayer.position = ratio * scrubTrack.trackLen;
+                                                scene.mediaPos = root.activePlayer.position;
+                                            }
                                         }
                                     }
 
-                                    // Play / Pause circular button
-                                    Rectangle {
-                                        width: 36; height: 36; radius: 18
-                                        color: playMouse.containsMouse ? "#45FFFFFF" : "#28FFFFFF"
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            text: root.formatDuration(scene.mediaPos)
+                                            color: root.themeMutedText
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            text: root.formatDuration(root.activePlayer?.length ?? 0)
+                                            color: root.themeMutedText
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
 
-                                        Canvas {
-                                            id: playPauseCanvas
-                                            anchors.centerIn: parent
-                                            width: 14; height: 14
-                                            property bool playing: root.activePlayer?.isPlaying ?? false
-                                            onPlayingChanged: requestPaint()
-                                            onPaint: {
-                                                var ctx = getContext("2d");
-                                                ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = "#FFFFFF";
-                                                if (playing) {
-                                                    ctx.fillRect(3, 2, 3, 10);
-                                                    ctx.fillRect(8, 2, 3, 10);
-                                                } else {
+                                // Right: Transport Controls + Volume Pill
+                                ColumnLayout {
+                                    Layout.preferredWidth: 112
+                                    Layout.fillHeight: true
+                                    spacing: 6
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 8
+
+                                        // Previous
+                                        Item {
+                                            width: 24; height: 24
+                                            opacity: (root.activePlayer?.canGoPrevious ?? false) ? 1.0 : 0.4
+                                            Canvas {
+                                                anchors.centerIn: parent
+                                                width: 13; height: 13
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = root.themeText;
+                                                    ctx.fillRect(2, 2.5, 2, 8);
                                                     ctx.beginPath();
-                                                    ctx.moveTo(4, 2); ctx.lineTo(12, 7); ctx.lineTo(4, 12);
+                                                    ctx.moveTo(11, 2.5); ctx.lineTo(4.5, 6.5); ctx.lineTo(11, 10.5);
                                                     ctx.closePath();
                                                     ctx.fill();
                                                 }
                                             }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                enabled: root.activePlayer?.canGoPrevious ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.previous()
+                                            }
                                         }
 
-                                        MouseArea {
-                                            id: playMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: root.activePlayer?.canTogglePlaying ?? false
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activePlayer.togglePlaying()
+                                        // Play / Pause circle
+                                        Rectangle {
+                                            width: 32; height: 32; radius: 16
+                                            color: root.isDarkTheme
+                                                ? (playMouse.containsMouse ? "#45FFFFFF" : "#28FFFFFF")
+                                                : (playMouse.containsMouse ? "#301E242E" : "#1C1E242E")
+
+                                            Canvas {
+                                                id: playPauseCanvas
+                                                anchors.centerIn: parent
+                                                width: 13; height: 13
+                                                property bool playing: root.activePlayer?.isPlaying ?? false
+                                                onPlayingChanged: requestPaint()
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = root.themeText;
+                                                    if (playing) {
+                                                        ctx.fillRect(2.5, 2, 2.8, 9);
+                                                        ctx.fillRect(7.5, 2, 2.8, 9);
+                                                    } else {
+                                                        ctx.beginPath();
+                                                        ctx.moveTo(3.5, 2); ctx.lineTo(11, 6.5); ctx.lineTo(3.5, 11);
+                                                        ctx.closePath();
+                                                        ctx.fill();
+                                                    }
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: playMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                enabled: root.activePlayer?.canTogglePlaying ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.togglePlaying()
+                                            }
+                                        }
+
+                                        // Next
+                                        Item {
+                                            width: 24; height: 24
+                                            opacity: (root.activePlayer?.canGoNext ?? false) ? 1.0 : 0.4
+                                            Canvas {
+                                                anchors.centerIn: parent
+                                                width: 13; height: 13
+                                                onPaint: {
+                                                    var ctx = getContext("2d");
+                                                    ctx.clearRect(0, 0, width, height);
+                                                    ctx.fillStyle = root.themeText;
+                                                    ctx.fillRect(9, 2.5, 2, 8);
+                                                    ctx.beginPath();
+                                                    ctx.moveTo(2, 2.5); ctx.lineTo(8.5, 6.5); ctx.lineTo(2, 10.5);
+                                                    ctx.closePath();
+                                                    ctx.fill();
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                enabled: root.activePlayer?.canGoNext ?? false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activePlayer.next()
+                                            }
                                         }
                                     }
 
-                                    // Next
-                                    Item {
-                                        width: 28; height: 28
-                                        opacity: (root.activePlayer?.canGoNext ?? false) ? 1.0 : 0.4
+                                    // Compact Volume Pill
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 20
+                                        radius: 10
+                                        color: root.isDarkTheme ? "#22FFFFFF" : "#181E242E"
+                                        clip: true
+
+                                        Rectangle {
+                                            height: parent.height
+                                            width: Math.max(20, parent.width * Math.max(0, Math.min(1, root.sinkVolume)))
+                                            radius: 10
+                                            color: root.isDarkTheme ? "#44FFFFFF" : "#351E242E"
+                                        }
+
                                         Canvas {
-                                            anchors.centerIn: parent
-                                            width: 15; height: 15
+                                            x: 6
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 11; height: 11
                                             onPaint: {
                                                 var ctx = getContext("2d");
                                                 ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = "#FFFFFF";
-                                                ctx.fillRect(11, 3, 2, 9);
+                                                ctx.fillStyle = root.themeText;
                                                 ctx.beginPath();
-                                                ctx.moveTo(2, 3); ctx.lineTo(10, 7.5); ctx.lineTo(2, 12);
+                                                ctx.moveTo(1, 4); ctx.lineTo(3, 4); ctx.lineTo(6, 1.5);
+                                                ctx.lineTo(6, 9.5); ctx.lineTo(3, 7); ctx.lineTo(1, 7);
                                                 ctx.closePath();
                                                 ctx.fill();
                                             }
                                         }
+
                                         MouseArea {
                                             anchors.fill: parent
-                                            enabled: root.activePlayer?.canGoNext ?? false
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activePlayer.next()
+                                            onClicked: mouse => {
+                                                if (root.audioSink?.ready && root.audioSink?.audio)
+                                                    root.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                                            }
+                                            onPositionChanged: mouse => {
+                                                if (pressed && root.audioSink?.ready && root.audioSink?.audio)
+                                                    root.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                                            }
                                         }
                                     }
                                 }
