@@ -682,25 +682,19 @@ ShellRoot {
                         visible: lockSurface.isPrimary && opacity > 0.01
                         opacity: root.unlocking ? 0 : (root.unlockOpen ? scene.enterProgress : 0)
                         scale: root.unlocking ? 1.08 : (root.unlockOpen ? 1.0 : 0.94)
-                        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
-                        transform: Translate {
-                            y: root.unlocking ? -24 : 0
-                            Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
-                        }
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: 24
                         spacing: 16
 
-                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
 
                         property real shakeT: 1
                         readonly property real shakeX: 16 * Math.exp(-4 * shakeT) * Math.sin(shakeT * 7 * Math.PI)
                         transform: Translate {
                             x: centerPasswordArea.shakeX
-                            y: root.unlocking ? -18 : (root.unlockOpen ? 0 : 18)
-                            Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                            y: root.unlocking ? -24 : (root.unlockOpen ? 0 : 18)
+                            Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
                         }
 
                         NumberAnimation {

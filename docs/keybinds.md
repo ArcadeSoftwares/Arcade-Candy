@@ -29,6 +29,7 @@ Press `Super + Space` (or click the `2×2` SVG Menu icon on the dock) and type `
 | Command | Action |
 |---|---|
 | `>wallpaper` | Open horizontal wallpaper carousel (system + `~/Pictures/Wallpapers/` + `+` file picker) |
+| `>theme` | Open Theme & Color Picker (Dynamic wallpaper palette, Light/Dark mode, custom hue slider) |
 | `>lock` | Lock Screen (`WlSessionLock`) |
 | `>session` | Change Session (terminate current Wayfire session and return to `greetd`) |
 | `>install` | Install Arcade OS (`calamares`, visible on live boot) |

@@ -21,20 +21,22 @@ ShellRoot {
         return "sans-serif";
     }
 
-    // Dynamic wallpaper-adaptive Liquid Glass palette (morphs smoothly when wallpaper changes)
+    // Dynamic wallpaper-adaptive + custom Liquid Glass palette
     property bool isDarkTheme: true
-    property color themeSurfaceSolid: "#1D1114"
+    property bool dynamicTheme: true
+    property real customHue: 38
+    property color themeSurfaceSolid: isDarkTheme ? "#1D1114" : "#F4F2EE"
     property color themeAccent: "#F59E0B"
     Behavior on themeSurfaceSolid { ColorAnimation { duration: 380; easing.type: Easing.OutCubic } }
     Behavior on themeAccent { ColorAnimation { duration: 380; easing.type: Easing.OutCubic } }
 
-    readonly property color themeSurface: Qt.rgba(themeSurfaceSolid.r, themeSurfaceSolid.g, themeSurfaceSolid.b, 0.91)
-    readonly property color themeSurfaceBorder: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.28)
-    readonly property color themeRim: "#29FFFFFF"
-    readonly property color themePillBg: "#22FFFFFF"
-    readonly property color themePillHover: "#38FFFFFF"
-    readonly property color themeTextPrimary: "#F8FAFC"
-    readonly property color themeTextMuted: "#CBD5E1"
+    readonly property color themeSurface: Qt.rgba(themeSurfaceSolid.r, themeSurfaceSolid.g, themeSurfaceSolid.b, 0.92)
+    readonly property color themeSurfaceBorder: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.30)
+    readonly property color themeRim: isDarkTheme ? "#29FFFFFF" : "#22000000"
+    readonly property color themePillBg: isDarkTheme ? "#22FFFFFF" : "#14000000"
+    readonly property color themePillHover: isDarkTheme ? "#38FFFFFF" : "#24000000"
+    readonly property color themeTextPrimary: isDarkTheme ? "#F8FAFC" : "#181416"
+    readonly property color themeTextMuted: isDarkTheme ? "#CBD5E1" : "#57534E"
     readonly property color themeAccentSoft: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.22)
 
     // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
@@ -70,11 +72,14 @@ ShellRoot {
     property var wallpapers: []
     property string activeWallpaper: "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
     readonly property bool isWallpaperMode: root.appSearchQuery.trim().toLowerCase().startsWith(">wallpaper")
+    readonly property bool isThemeMode: root.appSearchQuery.trim().toLowerCase().startsWith(">theme")
+    property string themeProbeRequest: ""
     property real uiEnter: 0.0
 
     readonly property var launcherCommands: {
         const cmds = [
             { isCommand: true, name: "Wallpaper", desc: "Browse desktop wallpapers or add your own", action: "wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19" },
+            { isCommand: true, name: "Theme & Colors", desc: "Color picker, dynamic wallpaper palette, Light/Dark mode", action: "theme", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
             { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
             { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
             { isCommand: true, name: "Restart", desc: "Reboot the system", action: "reboot", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
@@ -85,6 +90,37 @@ ShellRoot {
         if (root.isLiveBoot)
             cmds.unshift({ isCommand: true, name: "Install Arcade OS", desc: "Launch the Calamares system installer", action: "install", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19" });
         return cmds;
+    }
+
+    function openThemePicker() {
+        root.closeAllPopups();
+        root.appSearchQuery = ">theme";
+        root.appMenuOpen = true;
+    }
+
+    function saveThemePrefs() {
+        const mode = root.dynamicTheme ? "dynamic" : "custom";
+        const dark = root.isDarkTheme ? "1" : "0";
+        Quickshell.execDetached(["sh", "-c",
+            "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s|%s|%s|%s' \"" + mode + "\" \"" + dark + "\" \"" + root.themeSurfaceSolid + "\" \"" + root.themeAccent + "\" > \"$HOME/.config/arcade-candy/theme\""
+        ]);
+    }
+
+    function setCustomAccentHue(hueDeg) {
+        root.dynamicTheme = false;
+        root.customHue = Math.max(0, Math.min(360, hueDeg));
+        root.themeAccent = root.hslToHex(root.customHue, 0.80, root.isDarkTheme ? 0.60 : 0.48);
+        root.themeSurfaceSolid = root.hslToHex(root.customHue, root.isDarkTheme ? 0.24 : 0.14, root.isDarkTheme ? 0.095 : 0.94);
+        root.saveThemePrefs();
+    }
+
+    function setLightDarkMode(dark) {
+        root.isDarkTheme = dark;
+        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", dark ? "prefer-dark" : "prefer-light"]);
+        if (root.dynamicTheme)
+            root.updateAdaptiveTheme(root.activeWallpaper);
+        else
+            root.setCustomAccentHue(root.customHue);
     }
 
     function openWallpaperPicker() {
@@ -132,62 +168,15 @@ ShellRoot {
     }
 
     function updateAdaptiveTheme(path) {
-        if (!path) return;
-        const url = "file://" + path;
-        if (themeProbeCanvas.activeUrl && themeProbeCanvas.activeUrl !== url)
-            themeProbeCanvas.unloadImage(themeProbeCanvas.activeUrl);
-        themeProbeCanvas.activeUrl = url;
-        themeProbeCanvas.loadImage(url);
-    }
-
-    Canvas {
-        id: themeProbeCanvas
-        width: 8
-        height: 8
-        visible: false
-        property string activeUrl: ""
-
-        onImageLoaded: {
-            if (!activeUrl || !isImageLoaded(activeUrl)) return;
-            const ctx = getContext("2d");
-            ctx.clearRect(0, 0, 8, 8);
-            ctx.drawImage(activeUrl, 0, 0, 8, 8);
-            const data = ctx.getImageData(0, 0, 8, 8).data;
-
-            let sumR = 0, sumG = 0, sumB = 0;
-            let bestScore = -1, bestH = 215, bestS = 0.0;
-            const count = data.length / 4;
-            for (let i = 0; i < data.length; i += 4) {
-                const r = data[i], g = data[i + 1], b = data[i + 2];
-                sumR += r; sumG += g; sumB += b;
-                const hsl = root.rgbToHsl(r, g, b);
-                const lumWeight = 1.0 - Math.abs(hsl[2] - 0.52) * 1.4;
-                const score = hsl[1] * Math.max(0.1, lumWeight);
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestH = hsl[0];
-                    bestS = hsl[1];
-                }
-            }
-            const avgHsl = root.rgbToHsl(sumR / count, sumG / count, sumB / count);
-            const isMonochrome = bestS < 0.14;
-            const surfH = isMonochrome ? avgHsl[0] : bestH;
-            const surfS = isMonochrome ? 0.06 : Math.min(0.32, Math.max(0.14, avgHsl[1] * 0.45));
-            const surfL = root.isDarkTheme ? 0.095 : 0.14;
-            const accH = isMonochrome ? 215 : bestH;
-            const accS = isMonochrome ? 0.24 : Math.min(0.88, Math.max(0.52, bestS));
-            const accL = isMonochrome ? 0.72 : 0.60;
-
-            root.themeSurfaceSolid = root.hslToHex(surfH, surfS, surfL);
-            root.themeAccent = root.hslToHex(accH, accS, accL);
-            unloadImage(activeUrl);
-        }
+        if (!path || !root.dynamicTheme) return;
+        root.themeProbeRequest = "file://" + path;
     }
 
     function setWallpaper(path) {
         if (!path) return;
         root.activeWallpaper = path;
-        root.updateAdaptiveTheme(path);
+        if (root.dynamicTheme)
+            root.updateAdaptiveTheme(path);
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
             "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
@@ -216,6 +205,10 @@ ShellRoot {
             root.openWallpaperPicker();
             return;
         }
+        if (item.isCommand && item.action === "theme") {
+            root.openThemePicker();
+            return;
+        }
         root.appMenuOpen = false;
         root.appSearchQuery = "";
         if (item.isCommand) {
@@ -224,13 +217,8 @@ ShellRoot {
             else if (item.action === "install") Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
             else if (item.action === "reboot") Quickshell.execDetached(["systemctl", "reboot"]);
             else if (item.action === "poweroff") Quickshell.execDetached(["systemctl", "poweroff"]);
-            else if (item.action === "light") {
-                root.isDarkTheme = false;
-                Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-light"]);
-            } else if (item.action === "dark") {
-                root.isDarkTheme = true;
-                Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"]);
-            }
+            else if (item.action === "light") root.setLightDarkMode(false);
+            else if (item.action === "dark") root.setLightDarkMode(true);
             return;
         }
         Quickshell.execDetached(["sh", "-c", "gtk-launch \"" + item.desktopFile + "\" >/dev/null 2>&1 || nohup " + item.execCmd + " >/dev/null 2>&1 &"]);
@@ -384,16 +372,22 @@ ShellRoot {
         return id.charAt(0).toUpperCase() + id.slice(1);
     }
 
-    // Poll gsettings theme & live-boot flag every 10s
+    // Check saved theme preference, gsettings dark/light mode, and live-boot flag at startup
     Process {
         id: envCheckProc
-        command: ["sh", "-c", "dark=1; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi 'light'; then dark=0; fi; live=0; [ -d /run/archiso ] && live=1; echo \"$dark|$live\""]
+        command: ["sh", "-c", "dark=1; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi 'light'; then dark=0; fi; live=0; [ -d /run/archiso ] && live=1; th=''; [ -f \"$HOME/.config/arcade-candy/theme\" ] && th=$(cat \"$HOME/.config/arcade-candy/theme\" 2>/dev/null); echo \"$dark|$live|$th\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = text.trim().split("|");
                 if (p.length >= 2) {
                     root.isDarkTheme = (p[0] === "1");
                     root.isLiveBoot = (p[1] === "1");
+                }
+                if (p.length >= 6 && p[2] === "custom") {
+                    root.dynamicTheme = false;
+                    root.isDarkTheme = (p[3] === "1");
+                    root.themeSurfaceSolid = p[4];
+                    root.themeAccent = p[5];
                 }
             }
         }
@@ -1032,6 +1026,72 @@ ShellRoot {
                     opacity: root.uiEnter
                     transform: Translate { y: (1.0 - root.uiEnter) * -32 }
 
+                    // Visible 8x8 Canvas attached to QQuickWindow so dynamic wallpaper sampling always fires in Qt6
+                    Canvas {
+                        id: themeProbeCanvas
+                        width: 8
+                        height: 8
+                        opacity: 0.001
+                        property string activeUrl: ""
+
+                        Connections {
+                            target: root
+                            function onThemeProbeRequestChanged() {
+                                const url = root.themeProbeRequest;
+                                if (!url) return;
+                                if (themeProbeCanvas.activeUrl && themeProbeCanvas.activeUrl !== url)
+                                    themeProbeCanvas.unloadImage(themeProbeCanvas.activeUrl);
+                                themeProbeCanvas.activeUrl = url;
+                                themeProbeCanvas.loadImage(url);
+                            }
+                        }
+
+                        Component.onCompleted: {
+                            if (root.themeProbeRequest) {
+                                activeUrl = root.themeProbeRequest;
+                                loadImage(activeUrl);
+                            }
+                        }
+
+                        onImageLoaded: {
+                            if (!activeUrl || !isImageLoaded(activeUrl) || !root.dynamicTheme) return;
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, 8, 8);
+                            ctx.drawImage(activeUrl, 0, 0, 8, 8);
+                            const data = ctx.getImageData(0, 0, 8, 8).data;
+
+                            let sumR = 0, sumG = 0, sumB = 0;
+                            let bestScore = -1, bestH = 215, bestS = 0.0;
+                            const count = data.length / 4;
+                            for (let i = 0; i < data.length; i += 4) {
+                                const r = data[i], g = data[i + 1], b = data[i + 2];
+                                sumR += r; sumG += g; sumB += b;
+                                const hsl = root.rgbToHsl(r, g, b);
+                                const lumWeight = 1.0 - Math.abs(hsl[2] - 0.50) * 1.3;
+                                const score = hsl[1] * Math.max(0.15, lumWeight);
+                                if (score > bestScore) {
+                                    bestScore = score;
+                                    bestH = hsl[0];
+                                    bestS = hsl[1];
+                                }
+                            }
+                            const avgHsl = root.rgbToHsl(sumR / count, sumG / count, sumB / count);
+                            const isMonochrome = bestS < 0.14;
+                            const surfH = isMonochrome ? avgHsl[0] : bestH;
+                            const surfS = isMonochrome ? 0.06 : Math.min(0.32, Math.max(0.14, avgHsl[1] * 0.45));
+                            const surfL = root.isDarkTheme ? 0.095 : 0.94;
+                            const accH = isMonochrome ? 215 : bestH;
+                            const accS = isMonochrome ? 0.24 : Math.min(0.88, Math.max(0.55, bestS));
+                            const accL = isMonochrome ? (root.isDarkTheme ? 0.72 : 0.42) : (root.isDarkTheme ? 0.60 : 0.48);
+
+                            root.customHue = accH;
+                            root.themeSurfaceSolid = root.hslToHex(surfH, surfS, surfL);
+                            root.themeAccent = root.hslToHex(accH, accS, accL);
+                            root.saveThemePrefs();
+                            unloadImage(activeUrl);
+                        }
+                    }
+
                     // LEFT: White Arch/Arcade Logo (like macOS Apple menu) + Active App Name
                     Row {
                         anchors.left: parent.left
@@ -1305,6 +1365,7 @@ ShellRoot {
                                 model: {
                                     const items = [
                                         { label: "Wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19", action: "wallpaper", danger: false },
+                                        { label: "Theme & Colors", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z", action: "theme", danger: false },
                                         { label: "Lock Screen", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11", action: "lock", danger: false },
                                         { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
                                     ];
@@ -1353,6 +1414,10 @@ ShellRoot {
                                         onClicked: {
                                             if (modelData.action === "wallpaper") {
                                                 root.openWallpaperPicker();
+                                                return;
+                                            }
+                                            if (modelData.action === "theme") {
+                                                root.openThemePicker();
                                                 return;
                                             }
                                             root.closeAllPopups();
@@ -2025,8 +2090,9 @@ ShellRoot {
                     readonly property int visibleRows: Math.min(6, root.launcherResults.length)
                     readonly property int targetHeight: root.isWallpaperMode
                         ? 248
-                        : (68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44))
-                    width: (root.isWallpaperMode ? 916 : 516) + 36
+                        : (root.isThemeMode ? 242 : (68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44)))
+                    readonly property int bodyWidth: root.isWallpaperMode ? 916 : (root.isThemeMode ? 560 : 516)
+                    width: bodyWidth + 36
                     height: root.appMenuOpen ? targetHeight : 0
                     opacity: root.appMenuOpen ? 1 : 0
                     clip: true
@@ -2054,7 +2120,7 @@ ShellRoot {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.isWallpaperMode ? 916 : 516
+                        width: appMenuCard.bodyWidth
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
                         radius: 22
                         color: root.themeSurfaceSolid
@@ -2066,6 +2132,148 @@ ShellRoot {
                             anchors.right: parent.right
                             height: 22
                             color: root.themeSurfaceSolid
+                        }
+
+                        // Theme & Custom Color Picker Drawer ('>theme')
+                        Column {
+                            visible: root.isThemeMode
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: searchPill.top
+                            anchors.margins: 18
+                            anchors.bottomMargin: 10
+                            spacing: 14
+
+                            // Row 1: Dynamic (Wallpaper) + Light + Dark pills
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 10
+
+                                Rectangle {
+                                    height: 34; width: dynLbl.implicitWidth + 28; radius: 17
+                                    color: root.dynamicTheme ? root.themeAccentSoft : root.themePillBg
+                                    border.width: 1; border.color: root.dynamicTheme ? root.themeAccent : root.themeRim
+                                    Text {
+                                        id: dynLbl; anchors.centerIn: parent
+                                        text: "Dynamic (Wallpaper)"
+                                        color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.SemiBold
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.dynamicTheme = true;
+                                            root.updateAdaptiveTheme(root.activeWallpaper);
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 34; width: 84; radius: 17
+                                    color: !root.isDarkTheme ? root.themeAccentSoft : root.themePillBg
+                                    border.width: 1; border.color: !root.isDarkTheme ? root.themeAccent : root.themeRim
+                                    Text {
+                                        anchors.centerIn: parent; text: "Light"
+                                        color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.SemiBold
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.setLightDarkMode(false)
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 34; width: 84; radius: 17
+                                    color: root.isDarkTheme ? root.themeAccentSoft : root.themePillBg
+                                    border.width: 1; border.color: root.isDarkTheme ? root.themeAccent : root.themeRim
+                                    Text {
+                                        anchors.centerIn: parent; text: "Dark"
+                                        color: root.themeTextPrimary; font.family: root.uiFont; font.pixelSize: 12; font.weight: Font.SemiBold
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.setLightDarkMode(true)
+                                    }
+                                }
+                            }
+
+                            // Row 2: Curated Accent Color Swatches
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 14
+
+                                Repeater {
+                                    model: [
+                                        { hue: 38, hex: "#F59E0B" },
+                                        { hue: 198, hex: "#38BDF8" },
+                                        { hue: 270, hex: "#A855F7" },
+                                        { hue: 330, hex: "#EC4899" },
+                                        { hue: 156, hex: "#34D399" },
+                                        { hue: 0, hex: "#F87171" },
+                                        { hue: 215, hex: "#94A3B8" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property bool isCurrent: !root.dynamicTheme && Math.abs(root.customHue - modelData.hue) < 8
+                                        width: 30; height: 30; radius: 15
+                                        color: modelData.hex
+                                        border.width: isCurrent ? 3 : 1
+                                        border.color: isCurrent ? "#FFFFFF" : root.themeRim
+                                        scale: swatchM.containsMouse ? 1.15 : 1.0
+                                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                                        MouseArea {
+                                            id: swatchM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.setCustomAccentHue(modelData.hue)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Row 3: Continuous Full-Spectrum Custom Color Picker Slider
+                            Item {
+                                width: parent.width - 20
+                                height: 26
+                                anchors.horizontalCenter: parent.horizontalCenter
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width
+                                    height: 14
+                                    radius: 7
+                                    border.width: 1
+                                    border.color: root.themeRim
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.00; color: "#EF4444" }
+                                        GradientStop { position: 0.17; color: "#F59E0B" }
+                                        GradientStop { position: 0.33; color: "#22C55E" }
+                                        GradientStop { position: 0.50; color: "#06B6D4" }
+                                        GradientStop { position: 0.67; color: "#3B82F6" }
+                                        GradientStop { position: 0.83; color: "#A855F7" }
+                                        GradientStop { position: 1.00; color: "#EC4899" }
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 22; height: 22; radius: 11
+                                    x: Math.max(0, Math.min(parent.width - width, (root.customHue / 360.0) * (parent.width - width)))
+                                    color: root.themeAccent
+                                    border.width: 2.5
+                                    border.color: "#FFFFFF"
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => root.setCustomAccentHue((mouse.x / width) * 360.0)
+                                    onPositionChanged: mouse => {
+                                        if (pressed)
+                                            root.setCustomAccentHue((mouse.x / width) * 360.0);
+                                    }
+                                }
+                            }
                         }
 
                         // Caelestia-Style Horizontal Wallpaper Carousel + '+' Add Wallpaper Button
@@ -2204,7 +2412,7 @@ ShellRoot {
                         // Filtered Apps / Commands List
                         ListView {
                             id: launcherList
-                            visible: !root.isWallpaperMode
+                            visible: !root.isWallpaperMode && !root.isThemeMode
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
@@ -2302,7 +2510,7 @@ ShellRoot {
 
                         Text {
                             anchors.centerIn: launcherList
-                            visible: !root.isWallpaperMode && root.launcherResults.length === 0
+                            visible: !root.isWallpaperMode && !root.isThemeMode && root.launcherResults.length === 0
                             text: root.appSearchQuery.trim().startsWith(">") ? "No matching command" : "No matching applications"
                             color: root.themeTextMuted
                             font.family: root.uiFont
