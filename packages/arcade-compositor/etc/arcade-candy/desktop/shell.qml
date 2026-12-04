@@ -20,18 +20,21 @@ ShellRoot {
         return "sans-serif";
     }
 
-    // Warm sunset-mahogany glass palette matched to the default Arcade Candy wallpaper
+    // Dynamic wallpaper-adaptive Liquid Glass palette (morphs smoothly when wallpaper changes)
     property bool isDarkTheme: true
-    readonly property color themeSurface: isDarkTheme ? "#E81D1114" : "#E828171B"
-    readonly property color themeSurfaceSolid: isDarkTheme ? "#1D1114" : "#241418"
-    readonly property color themeSurfaceBorder: "#33F59E0B"
+    property color themeSurfaceSolid: "#1D1114"
+    property color themeAccent: "#F59E0B"
+    Behavior on themeSurfaceSolid { ColorAnimation { duration: 380; easing.type: Easing.OutCubic } }
+    Behavior on themeAccent { ColorAnimation { duration: 380; easing.type: Easing.OutCubic } }
+
+    readonly property color themeSurface: Qt.rgba(themeSurfaceSolid.r, themeSurfaceSolid.g, themeSurfaceSolid.b, 0.91)
+    readonly property color themeSurfaceBorder: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.28)
     readonly property color themeRim: "#29FFFFFF"
     readonly property color themePillBg: "#22FFFFFF"
     readonly property color themePillHover: "#38FFFFFF"
-    readonly property color themeTextPrimary: "#FFF8F0"
-    readonly property color themeTextMuted: "#D6C2B8"
-    readonly property color themeAccent: "#F59E0B"
-    readonly property color themeAccentSoft: "#33F59E0B"
+    readonly property color themeTextPrimary: "#F8FAFC"
+    readonly property color themeTextMuted: "#CBD5E1"
+    readonly property color themeAccentSoft: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.22)
 
     // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
     property int dockIconSize: 38
@@ -98,9 +101,92 @@ ShellRoot {
             wallpapersProc.running = true;
     }
 
+    function hslToHex(h, s, l) {
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        const m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; }
+        else if (h < 120) { r = x; g = c; }
+        else if (h < 180) { g = c; b = x; }
+        else if (h < 240) { g = x; b = c; }
+        else if (h < 300) { r = x; b = c; }
+        else { r = c; b = x; }
+        const toHex = v => Math.round((v + m) * 255).toString(16).padStart(2, "0");
+        return "#" + toHex(r) + toHex(g) + toHex(b);
+    }
+
+    function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const l = (max + min) / 2;
+        if (max === min) return [0, 0, l];
+        const d = max - min;
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        let h = 0;
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        return [h * 60, s, l];
+    }
+
+    function updateAdaptiveTheme(path) {
+        if (!path) return;
+        const url = "file://" + path;
+        if (themeProbeCanvas.activeUrl && themeProbeCanvas.activeUrl !== url)
+            themeProbeCanvas.unloadImage(themeProbeCanvas.activeUrl);
+        themeProbeCanvas.activeUrl = url;
+        themeProbeCanvas.loadImage(url);
+    }
+
+    Canvas {
+        id: themeProbeCanvas
+        width: 8
+        height: 8
+        visible: false
+        property string activeUrl: ""
+
+        onImageLoaded: {
+            if (!activeUrl || !isImageLoaded(activeUrl)) return;
+            const ctx = getContext("2d");
+            ctx.clearRect(0, 0, 8, 8);
+            ctx.drawImage(activeUrl, 0, 0, 8, 8);
+            const data = ctx.getImageData(0, 0, 8, 8).data;
+
+            let sumR = 0, sumG = 0, sumB = 0;
+            let bestScore = -1, bestH = 215, bestS = 0.0;
+            const count = data.length / 4;
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i], g = data[i + 1], b = data[i + 2];
+                sumR += r; sumG += g; sumB += b;
+                const hsl = root.rgbToHsl(r, g, b);
+                const lumWeight = 1.0 - Math.abs(hsl[2] - 0.52) * 1.4;
+                const score = hsl[1] * Math.max(0.1, lumWeight);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestH = hsl[0];
+                    bestS = hsl[1];
+                }
+            }
+            const avgHsl = root.rgbToHsl(sumR / count, sumG / count, sumB / count);
+            const isMonochrome = bestS < 0.14;
+            const surfH = isMonochrome ? avgHsl[0] : bestH;
+            const surfS = isMonochrome ? 0.06 : Math.min(0.32, Math.max(0.14, avgHsl[1] * 0.45));
+            const surfL = root.isDarkTheme ? 0.095 : 0.14;
+            const accH = isMonochrome ? 215 : bestH;
+            const accS = isMonochrome ? 0.24 : Math.min(0.88, Math.max(0.52, bestS));
+            const accL = isMonochrome ? 0.72 : 0.60;
+
+            root.themeSurfaceSolid = root.hslToHex(surfH, surfS, surfL);
+            root.themeAccent = root.hslToHex(accH, accS, accL);
+            unloadImage(activeUrl);
+        }
+    }
+
     function setWallpaper(path) {
         if (!path) return;
         root.activeWallpaper = path;
+        root.updateAdaptiveTheme(path);
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
             "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
@@ -171,7 +257,7 @@ ShellRoot {
             "echo \"ACTIVE|$cur\"; " +
             "for f in /usr/share/wallpapers/Arcade/contents/images/3840x2160.png /usr/share/wallpapers/ArcadeCandy/* \"$HOME/Pictures/Wallpapers\"/*; do " +
             "  [ -f \"$f\" ] || continue; " +
-            "  case \"${f,,}\" in *.png|*.jpg|*.jpeg|*.webp) printf '%s\\t%s\\n' \"$(basename \"$f\" | sed 's/\\.[^.]*$//')\" \"$f\";; esac; " +
+            "  case \"${f,,}\" in *.png|*.jpg|*.jpeg|*.webp) name=$(basename \"$f\" | sed 's/\\.[^.]*$//'); [ \"$name\" = \"3840x2160\" ] && name='Arcade Sunset'; printf '%s\\t%s\\n' \"$name\" \"$f\";; esac; " +
             "done"
         ]
         stdout: StdioCollector {
@@ -184,6 +270,7 @@ ShellRoot {
                     if (line.startsWith("ACTIVE|")) {
                         const cur = line.slice(7).trim();
                         if (cur) root.activeWallpaper = cur;
+                        root.updateAdaptiveTheme(root.activeWallpaper);
                         continue;
                     }
                     const p = line.split("\t");
@@ -1291,7 +1378,7 @@ ShellRoot {
                                         ctx.lineCap = "round";
                                         ctx.strokeStyle = "#24FFFFFF";
                                         ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.25 * Math.PI); ctx.stroke();
-                                        ctx.strokeStyle = "#F59E0B";
+                                        ctx.strokeStyle = root.themeAccent;
                                         ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, (0.75 + 1.5 * Math.max(0.03, Math.min(1, pct))) * Math.PI); ctx.stroke();
                                     }
                                 }
@@ -1626,7 +1713,7 @@ ShellRoot {
                                             anchors.bottom: parent.bottom
                                             height: Math.max(30, parent.height * parent.parent.ratio)
                                             radius: 15
-                                            color: root.volMuted ? root.themeTextMuted : "#8D6E63"
+                                            color: root.volMuted ? root.themeTextMuted : root.themeAccent
                                         }
                                     }
 
@@ -1634,7 +1721,7 @@ ShellRoot {
                                         width: 30
                                         height: 30
                                         radius: 15
-                                        color: "#2C1D20"
+                                        color: root.themeSurfaceSolid
                                         border.width: 1
                                         border.color: root.themeRim
                                         y: Math.max(0, Math.min(parent.height - height, (parent.height - height) * (1 - parent.ratio)))
@@ -1699,7 +1786,7 @@ ShellRoot {
                                             anchors.bottom: parent.bottom
                                             height: Math.max(30, parent.height * parent.parent.ratio)
                                             radius: 15
-                                            color: "#8D6E63"
+                                            color: root.themeAccent
                                         }
                                     }
 
@@ -1707,7 +1794,7 @@ ShellRoot {
                                         width: 30
                                         height: 30
                                         radius: 15
-                                        color: "#2C1D20"
+                                        color: root.themeSurfaceSolid
                                         border.width: 1
                                         border.color: root.themeRim
                                         y: Math.max(0, Math.min(parent.height - height, (parent.height - height) * (1 - parent.ratio)))
@@ -1859,7 +1946,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 anchors { bottom: true }
                 margins.bottom: 8
-                implicitWidth: 740
+                implicitWidth: 960
                 implicitHeight: 400
 
                 onVisibleChanged: {
@@ -1876,9 +1963,9 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     readonly property int visibleRows: Math.min(6, root.launcherResults.length)
                     readonly property int targetHeight: root.isWallpaperMode
-                        ? 234
+                        ? 248
                         : (68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44))
-                    width: (root.isWallpaperMode ? 696 : 516) + 36
+                    width: (root.isWallpaperMode ? 916 : 516) + 36
                     height: root.appMenuOpen ? targetHeight : 0
                     opacity: root.appMenuOpen ? 1 : 0
                     clip: true
@@ -1906,7 +1993,7 @@ ShellRoot {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.isWallpaperMode ? 696 : 516
+                        width: root.isWallpaperMode ? 916 : 516
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
                         radius: 22
                         color: root.themeSurfaceSolid
@@ -1928,12 +2015,12 @@ ShellRoot {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: searchPill.top
-                            anchors.topMargin: 16
+                            anchors.topMargin: 12
                             anchors.leftMargin: 16
                             anchors.rightMargin: 16
-                            anchors.bottomMargin: 12
+                            anchors.bottomMargin: 8
                             orientation: ListView.Horizontal
-                            spacing: 12
+                            spacing: 10
                             clip: true
                             model: root.wallpapers.concat([{ isAddButton: true, name: "Add Wallpaper", path: "" }])
 
@@ -1942,46 +2029,49 @@ ShellRoot {
                                 required property int index
                                 readonly property bool isActiveWp: !modelData.isAddButton && modelData.path === root.activeWallpaper
                                 readonly property bool isSelectedWp: index === root.wallpaperSelectedIndex || wpMouse.containsMouse
-                                width: modelData.isAddButton ? 116 : 158
+                                width: modelData.isAddButton ? 132 : 176
                                 height: wallpaperCarousel.height
 
-                                Rectangle {
+                                Item {
                                     anchors.fill: parent
-                                    radius: 14
-                                    color: modelData.isAddButton
-                                        ? (isSelectedWp ? root.themeAccentSoft : root.themePillBg)
-                                        : root.themePillBg
-                                    border.width: (isActiveWp || isSelectedWp) ? 2 : 1
-                                    border.color: isActiveWp ? root.themeAccent : (isSelectedWp ? root.themeTextPrimary : root.themeRim)
+                                    anchors.margins: 5
                                     scale: isSelectedWp ? 1.03 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                                    clip: true
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 14
+                                        color: modelData.isAddButton
+                                            ? (isSelectedWp ? root.themeAccentSoft : root.themePillBg)
+                                            : root.themePillBg
+                                    }
 
                                     Image {
                                         anchors.fill: parent
-                                        anchors.margins: 2
+                                        anchors.margins: 4
                                         source: modelData.isAddButton ? "" : ("file://" + modelData.path)
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         visible: !modelData.isAddButton
                                     }
 
-                                    // Bottom gradient label for wallpapers
+                                    // Bottom label bar inset cleanly inside image frame
                                     Rectangle {
                                         visible: !modelData.isAddButton
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
-                                        height: 28
-                                        color: "#AA140B0D"
+                                        anchors.margins: 4
+                                        height: 26
+                                        color: "#BA100C10"
 
                                         Text {
                                             anchors.centerIn: parent
-                                            width: parent.width - 14
+                                            width: parent.width - 12
                                             elide: Text.ElideRight
                                             horizontalAlignment: Text.AlignHCenter
                                             text: modelData.name
-                                            color: "#FFF8F0"
+                                            color: "#F8FAFC"
                                             font.family: root.uiFont
                                             font.pixelSize: 11
                                             font.weight: isActiveWp ? Font.Bold : Font.Medium
@@ -1992,20 +2082,20 @@ ShellRoot {
                                     Column {
                                         visible: Boolean(modelData.isAddButton)
                                         anchors.centerIn: parent
-                                        spacing: 6
+                                        spacing: 8
 
                                         Rectangle {
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            width: 36
-                                            height: 36
-                                            radius: 18
+                                            width: 40
+                                            height: 40
+                                            radius: 20
                                             color: root.themeAccentSoft
                                             border.width: 1
                                             border.color: root.themeAccent
 
                                             VectorIcon {
                                                 anchors.centerIn: parent
-                                                iconSize: 16
+                                                iconSize: 18
                                                 strokeColor: root.themeAccent
                                                 svgPath: "M12 5 L12 19 M5 12 L19 12"
                                             }
@@ -2019,6 +2109,15 @@ ShellRoot {
                                             font.pixelSize: 11
                                             font.weight: Font.SemiBold
                                         }
+                                    }
+
+                                    // Selection & Active Border Overlay (drawn above image so rounded corners stay crisp)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 14
+                                        color: "transparent"
+                                        border.width: isActiveWp ? 2.5 : (isSelectedWp ? 2 : 1)
+                                        border.color: isActiveWp ? root.themeAccent : (isSelectedWp ? root.themeTextPrimary : root.themeRim)
                                     }
 
                                     MouseArea {
