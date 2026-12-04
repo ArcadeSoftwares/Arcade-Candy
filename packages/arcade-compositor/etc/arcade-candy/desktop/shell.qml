@@ -518,14 +518,6 @@ ShellRoot {
                     opacity: root.uiEnter
                     transform: Translate { y: (1.0 - root.uiEnter) * -36 }
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        color: root.themeRim
-                    }
-
                     // LEFT: Arcade Candy brand + chevron (fluid expand on click/hover)
                     Rectangle {
                         id: brandBtn
@@ -713,9 +705,14 @@ ShellRoot {
 
                 Item {
                     id: systemMenuCard
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    width: parent.width
+                    height: root.systemMenuOpen ? parent.height : 0
+                    clip: true
                     opacity: root.systemMenuOpen ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                     // Concave liquid fillet on right side where menu meets top bar
                     CornerFillet {
@@ -835,9 +832,14 @@ ShellRoot {
 
                 Item {
                     id: statsHudCard
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    width: parent.width
+                    height: root.statsHudOpen ? parent.height : 0
+                    clip: true
                     opacity: root.statsHudOpen ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                     CornerFillet { anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90 }
                     CornerFillet { anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0 }
@@ -983,9 +985,14 @@ ShellRoot {
 
                 Item {
                     id: controlCard
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    width: parent.width
+                    height: root.controlMenuOpen ? parent.height : 0
+                    clip: true
                     opacity: root.controlMenuOpen ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                     CornerFillet {
                         anchors.top: parent.top
@@ -1479,8 +1486,8 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 margins.bottom: 14
                 anchors { bottom: true }
-                implicitWidth: bottomActionDock.width + 16
-                implicitHeight: root.dockIconSize + 36
+                implicitWidth: Math.max(bottomActionDock.width + 64, 320)
+                implicitHeight: root.dockIconSize + 72
 
                 Item {
                     id: bottomActionDock
@@ -1545,23 +1552,26 @@ ShellRoot {
                                     onIsRunningChanged: Qt.callLater(syncMinimizeRect)
 
                                     Rectangle {
-                                        visible: appMouse.containsMouse
+                                        opacity: appMouse.containsMouse ? 1 : 0
+                                        visible: opacity > 0.01
+                                        Behavior on opacity { NumberAnimation { duration: 120 } }
                                         anchors.bottom: parent.top
-                                        anchors.bottomMargin: 8
+                                        anchors.bottomMargin: 12
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: Math.min(180, tooltipText.implicitWidth + 16)
-                                        height: 24
-                                        radius: 8
+                                        width: Math.min(168, tooltipText.implicitWidth + 20)
+                                        height: 26
+                                        radius: 13
                                         color: root.themeSurfaceSolid
                                         border.width: 1
-                                        border.color: root.themeSurfaceBorder
+                                        border.color: root.themeRim
                                         z: 20
 
                                         Text {
                                             id: tooltipText
                                             anchors.centerIn: parent
-                                            width: Math.min(164, implicitWidth)
+                                            width: Math.min(148, implicitWidth)
                                             elide: Text.ElideRight
+                                            horizontalAlignment: Text.AlignHCenter
                                             text: appDelegate.modelData.title
                                             font.family: "Inter"
                                             font.pixelSize: 11
@@ -1678,16 +1688,18 @@ ShellRoot {
                                 height: root.dockIconSize + 12
 
                                 Rectangle {
-                                    visible: menuBtnMouse.containsMouse
+                                    opacity: menuBtnMouse.containsMouse ? 1 : 0
+                                    visible: opacity > 0.01
+                                    Behavior on opacity { NumberAnimation { duration: 120 } }
                                     anchors.bottom: parent.top
-                                    anchors.bottomMargin: 8
+                                    anchors.bottomMargin: 12
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: menuTipTxt.implicitWidth + 16
-                                    height: 24
-                                    radius: 8
+                                    width: menuTipTxt.implicitWidth + 20
+                                    height: 26
+                                    radius: 13
                                     color: root.themeSurfaceSolid
                                     border.width: 1
-                                    border.color: root.themeSurfaceBorder
+                                    border.color: root.themeRim
                                     z: 20
 
                                     Text {
