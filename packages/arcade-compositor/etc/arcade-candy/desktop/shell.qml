@@ -501,6 +501,32 @@ ShellRoot {
                                     }
 
                                     Rectangle {
+                                        width: sessLbl.implicitWidth + 14
+                                        height: 22
+                                        radius: 11
+                                        color: sessBtnM.containsMouse ? root.themePillHover : root.themePillBg
+                                        Text {
+                                            id: sessLbl
+                                            anchors.centerIn: parent
+                                            text: "Change Session"
+                                            color: root.themeTextPrimary
+                                            font.family: "Inter"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                        }
+                                        MouseArea {
+                                            id: sessBtnM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.powerExpanded = false;
+                                                Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
                                         width: rebLbl.implicitWidth + 14
                                         height: 22
                                         radius: 11
