@@ -1090,6 +1090,23 @@ ShellRoot {
                                     width: root.dockIconSize + 10
                                     height: root.dockIconSize + 12
 
+                                    function syncMinimizeRect() {
+                                        if (modelData.toplevel && bottomDockWindow.visible && bottomDockWindow.contentItem && width > 0 && height > 0) {
+                                            const pt = appDelegate.mapToItem(bottomDockWindow.contentItem, 0, 0);
+                                            modelData.toplevel.setRectangle(
+                                                bottomDockWindow,
+                                                Qt.rect(Math.round(pt.x), Math.round(pt.y), Math.round(width), Math.round(height))
+                                            );
+                                        }
+                                    }
+
+                                    Component.onCompleted: Qt.callLater(syncMinimizeRect)
+                                    onXChanged: Qt.callLater(syncMinimizeRect)
+                                    onYChanged: Qt.callLater(syncMinimizeRect)
+                                    onWidthChanged: Qt.callLater(syncMinimizeRect)
+                                    onHeightChanged: Qt.callLater(syncMinimizeRect)
+                                    onIsRunningChanged: Qt.callLater(syncMinimizeRect)
+
                                     // Hover tooltip above icon
                                     Rectangle {
                                         visible: appMouse.containsMouse
