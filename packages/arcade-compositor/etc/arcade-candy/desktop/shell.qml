@@ -161,7 +161,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: true
-        interval: 3000
+        interval: 5000
         onTriggered: {
             if (!sysStatsProc.running)
                 sysStatsProc.running = true;
@@ -291,7 +291,7 @@ ShellRoot {
             "  name=$(awk -F= '/^Name=/{print $2; exit}' \"$f\"); " +
             "  execCmd=$(awk -F= '/^Exec=/{print $2; exit}' \"$f\" | sed 's/ %[a-zA-Z]//g'); " +
             "  [ -n \"$name\" ] && [ -n \"$execCmd\" ] && printf '%s\\t%s\\t%s\\n' \"$name\" \"$execCmd\" \"$(basename \"$f\")\"; " +
-            "done | sort -u -f | head -n 40"
+            "done | sort -u -f | head -n 25"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -421,8 +421,6 @@ ShellRoot {
             scale: vIcon.iconSize / 24.0
             transformOrigin: Item.TopLeft
             antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
 
             ShapePath {
                 strokeColor: vIcon.strokeColor
@@ -684,7 +682,7 @@ ShellRoot {
                 }
             }
 
-            // 3. Fluid Left System Menu Popup (Lock / Change Session / Install / Restart / Shut Down)
+            // 3. Liquid-Edge Left System Menu (expands flush from top bar with CornerFillet)
             PanelWindow {
                 visible: screenScope.isPrimary && systemMenuCard.opacity > 0.01
                 screen: screenScope.modelData
@@ -693,21 +691,42 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; left: true }
-                margins.top: 40
-                margins.left: 14
-                implicitWidth: 224
+                margins.top: 36
+                margins.left: 8
+                implicitWidth: 252
                 implicitHeight: systemMenuCol.implicitHeight + 24
 
-                Rectangle {
+                Item {
                     id: systemMenuCard
                     anchors.fill: parent
-                    radius: 16
-                    color: root.themeSurface
-                    border.width: 1
-                    border.color: root.themeSurfaceBorder
                     opacity: root.systemMenuOpen ? 1 : 0
-                    scale: root.systemMenuOpen ? 1.0 : 0.94
-                    transformOrigin: Item.TopLeft
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    // Concave liquid fillet on right side where menu meets top bar
+                    CornerFillet {
+                        anchors.top: parent.top
+                        anchors.left: menuBody.right
+                        filletSize: 16
+                        rotation: 0
+                    }
+
+                    Rectangle {
+                        id: menuBody
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        width: 228
+                        height: parent.height
+                        radius: 18
+                        color: root.themeSurfaceSolid
+
+                        // Flatten top corners so it merges seamlessly with top bar
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 18
+                            color: root.themeSurfaceSolid
+                        }
                     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
@@ -767,27 +786,12 @@ ShellRoot {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.closeAllPopups();
-                                        if (modelData.action === "lock")
-                                            root.triggerLock();
-                                        else if (modelData.action === "session")
-                                            Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
-                                        else if (modelData.action === "install")
-                                            Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
-                                        else if (modelData.action === "reboot")
-                                            Quickshell.execDetached(["systemctl", "reboot"]);
-                                        else if (modelData.action === "poweroff")
-                                            Quickshell.execDetached(["systemctl", "poweroff"]);
-                                    }
-                                }
-                            }
                         }
                     }
                 }
             }
 
-            // 4. Fluid Center System & Media HUD (click top-center Date/Time)
+            // 4. Liquid-Edge Center Performance & Media HUD (expands flush from top bar with circular gauges like Image 3)
             PanelWindow {
                 visible: screenScope.isPrimary && statsHudCard.opacity > 0.01
                 screen: screenScope.modelData
@@ -796,84 +800,138 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true }
-                margins.top: 40
-                implicitWidth: 380
-                implicitHeight: 96
+                margins.top: 36
+                implicitWidth: 460
+                implicitHeight: 156
 
-                Rectangle {
+                Item {
                     id: statsHudCard
                     anchors.fill: parent
-                    radius: 18
-                    color: root.themeSurface
-                    border.width: 1
-                    border.color: root.themeSurfaceBorder
                     opacity: root.statsHudOpen ? 1 : 0
-                    scale: root.statsHudOpen ? 1.0 : 0.94
                     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 16
-                        spacing: 16
+                    CornerFillet { anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90 }
+                    CornerFillet { anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0 }
 
-                        Column {
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 2
-                            Text { text: root.cpuText; color: root.themeAccent; font.family: "Inter"; font.pixelSize: 18; font.weight: Font.Bold }
-                            Text { text: "CPU"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 11 }
+                    Rectangle {
+                        id: statsBody
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 420
+                        radius: 22
+                        color: root.themeSurfaceSolid
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 22
+                            color: root.themeSurfaceSolid
                         }
 
-                        Column {
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 2
-                            Text { text: root.ramText; color: "#C084FC"; font.family: "Inter"; font.pixelSize: 18; font.weight: Font.Bold }
-                            Text { text: "RAM"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 11 }
-                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 18
+                            spacing: 16
 
-                        Rectangle { width: 1; Layout.fillHeight: true; color: root.themeRim }
+                            // CPU Circular Gauge
+                            Item {
+                                Layout.preferredWidth: 88
+                                Layout.preferredHeight: 88
+                                Canvas {
+                                    anchors.fill: parent
+                                    property real pct: (parseInt(root.cpuText, 10) || 0) / 100.0
+                                    onPctChanged: requestPaint()
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        var cx = width / 2, cy = height / 2, r = width / 2 - 7;
+                                        ctx.lineWidth = 6;
+                                        ctx.lineCap = "round";
+                                        ctx.strokeStyle = "#24FFFFFF";
+                                        ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.25 * Math.PI); ctx.stroke();
+                                        ctx.strokeStyle = "#F59E0B";
+                                        ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, (0.75 + 1.5 * Math.max(0.03, Math.min(1, pct))) * Math.PI); ctx.stroke();
+                                    }
+                                }
+                                Column {
+                                    anchors.centerIn: parent
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.cpuText; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 16; font.weight: Font.Bold }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CPU"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                }
+                            }
 
-                        Column {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 3
-                            Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: root.activePlayer ? (root.activePlayer.trackTitle || "Playing Media") : "No Media Playing"
-                                color: root.themeTextPrimary
-                                font.family: "Inter"
-                                font.pixelSize: 12
-                                font.weight: Font.SemiBold
+                            // RAM Circular Gauge
+                            Item {
+                                Layout.preferredWidth: 88
+                                Layout.preferredHeight: 88
+                                Canvas {
+                                    anchors.fill: parent
+                                    property real pct: (parseInt(root.ramText, 10) || 0) / 100.0
+                                    onPctChanged: requestPaint()
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        var cx = width / 2, cy = height / 2, r = width / 2 - 7;
+                                        ctx.lineWidth = 6;
+                                        ctx.lineCap = "round";
+                                        ctx.strokeStyle = "#24FFFFFF";
+                                        ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.25 * Math.PI); ctx.stroke();
+                                        ctx.strokeStyle = "#C084FC";
+                                        ctx.beginPath(); ctx.arc(cx, cy, r, 0.75 * Math.PI, (0.75 + 1.5 * Math.max(0.03, Math.min(1, pct))) * Math.PI); ctx.stroke();
+                                    }
+                                }
+                                Column {
+                                    anchors.centerIn: parent
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.ramText; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 16; font.weight: Font.Bold }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "RAM"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 10 }
+                                }
                             }
-                            Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: root.activePlayer ? (root.activePlayer.trackArtist || "Media Player") : "Arcade Candy"
-                                color: root.themeTextMuted
-                                font.family: "Inter"
-                                font.pixelSize: 11
-                            }
-                        }
 
-                        Row {
-                            visible: Boolean(root.activePlayer)
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: 8
-                            MouseArea {
-                                width: 24; height: 24; cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.activePlayer) root.activePlayer.previous()
-                                VectorIcon { anchors.centerIn: parent; iconSize: 14; svgPath: "M19 20 L9 12 L19 4 Z M5 19 L5 5" }
-                            }
-                            MouseArea {
-                                width: 26; height: 26; cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.activePlayer) root.activePlayer.togglePlaying()
-                                VectorIcon { anchors.centerIn: parent; iconSize: 15; svgPath: (root.activePlayer && root.activePlayer.isPlaying) ? "M6 4 L10 4 L10 20 L6 20 Z M14 4 L18 4 L18 20 L14 20 Z" : "M5 3 L19 12 L5 21 Z" }
-                            }
-                            MouseArea {
-                                width: 24; height: 24; cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.activePlayer) root.activePlayer.next()
-                                VectorIcon { anchors.centerIn: parent; iconSize: 14; svgPath: "M5 4 L15 12 L5 20 Z M19 5 L19 19" }
+                            Rectangle { width: 1; Layout.fillHeight: true; color: root.themeRim }
+
+                            // Media Info + Controls
+                            Column {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: 6
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: root.activePlayer ? (root.activePlayer.trackTitle || "Playing Media") : "No Media Playing"
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: root.activePlayer ? (root.activePlayer.trackArtist || "Media Player") : "Arcade Candy"
+                                    color: root.themeTextMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                }
+                                Row {
+                                    visible: Boolean(root.activePlayer)
+                                    spacing: 10
+                                    MouseArea {
+                                        width: 24; height: 24; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.activePlayer) root.activePlayer.previous()
+                                        VectorIcon { anchors.centerIn: parent; iconSize: 14; svgPath: "M19 20 L9 12 L19 4 Z M5 19 L5 5" }
+                                    }
+                                    MouseArea {
+                                        width: 26; height: 26; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.activePlayer) root.activePlayer.togglePlaying()
+                                        VectorIcon { anchors.centerIn: parent; iconSize: 15; svgPath: (root.activePlayer && root.activePlayer.isPlaying) ? "M6 4 L10 4 L10 20 L6 20 Z M14 4 L18 4 L18 20 L14 20 Z" : "M5 3 L19 12 L5 21 Z" }
+                                    }
+                                    MouseArea {
+                                        width: 24; height: 24; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.activePlayer) root.activePlayer.next()
+                                        VectorIcon { anchors.centerIn: parent; iconSize: 14; svgPath: "M5 4 L15 12 L5 20 Z M19 5 L19 19" }
+                                    }
+                                }
                             }
                         }
                     }
@@ -889,23 +947,40 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; right: true }
-                margins.top: 40
-                margins.right: 14
-                implicitWidth: 300
+                margins.top: 36
+                margins.right: 8
+                implicitWidth: 324
                 implicitHeight: controlCol.implicitHeight + 28
 
-                Rectangle {
+                Item {
                     id: controlCard
                     anchors.fill: parent
-                    radius: 18
-                    color: root.themeSurface
-                    border.width: 1
-                    border.color: root.themeSurfaceBorder
                     opacity: root.controlMenuOpen ? 1 : 0
-                    scale: root.controlMenuOpen ? 1.0 : 0.94
-                    transformOrigin: Item.TopRight
                     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                    CornerFillet {
+                        anchors.top: parent.top
+                        anchors.right: controlBody.left
+                        filletSize: 16
+                        rotation: 90
+                    }
+
+                    Rectangle {
+                        id: controlBody
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        width: 300
+                        height: parent.height
+                        radius: 20
+                        color: root.themeSurfaceSolid
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 20
+                            color: root.themeSurfaceSolid
+                        }
 
                     Column {
                         id: controlCol
@@ -1134,6 +1209,7 @@ ShellRoot {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
