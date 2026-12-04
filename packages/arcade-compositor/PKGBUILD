@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=31
+pkgrel=32
 pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Candy"
@@ -30,6 +30,7 @@ package() {
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
     install -Dm644 "${startdir}/etc/xdg/wayfire/wayfire.ini" "${pkgdir}/etc/xdg/wayfire/wayfire.ini"
     install -Dm644 "${startdir}/etc/xdg/gtk-4.0/gtk.css" "${pkgdir}/etc/xdg/gtk-4.0/gtk.css"
+    install -Dm644 "${startdir}/etc/xdg/gtk-3.0/gtk.css" "${pkgdir}/etc/xdg/gtk-3.0/gtk.css"
     install -Dm644 "${startdir}/etc/arcade-candy/desktop/shell.qml" "${pkgdir}/etc/arcade-candy/desktop/shell.qml"
     install -Dm644 "${startdir}/etc/arcade-candy/lock/shell.qml" "${pkgdir}/etc/arcade-candy/lock/shell.qml"
     install -Dm644 "${startdir}/etc/pam.d/arcade-lock" "${pkgdir}/etc/pam.d/arcade-lock"
