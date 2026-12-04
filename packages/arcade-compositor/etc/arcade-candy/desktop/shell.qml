@@ -47,11 +47,24 @@ ShellRoot {
     property var installedApps: []
     property string appSearchQuery: ""
 
-    // Fluid popup states
+    // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
     property bool controlMenuOpen: false
     property bool statsHudOpen: false
     property bool appMenuOpen: false
+    property real uiEnter: 0.0
+
+    Component.onCompleted: uiEnterAnim.start()
+
+    NumberAnimation {
+        id: uiEnterAnim
+        target: root
+        property: "uiEnter"
+        from: 0.0
+        to: 1.0
+        duration: 460
+        easing.type: Easing.OutCubic
+    }
 
     readonly property var audioSink: Pipewire.defaultAudioSink
     readonly property bool hasBattery: UPower.displayDevice.isLaptopBattery
@@ -502,6 +515,8 @@ ShellRoot {
                     anchors.fill: parent
                     color: root.themeSurfaceSolid
                     border.width: 0
+                    opacity: root.uiEnter
+                    transform: Translate { y: (1.0 - root.uiEnter) * -36 }
 
                     Rectangle {
                         anchors.left: parent.left
@@ -727,65 +742,79 @@ ShellRoot {
                             height: 18
                             color: root.themeSurfaceSolid
                         }
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                    Column {
-                        id: systemMenuCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 10
-                        spacing: 4
+                        Column {
+                            id: systemMenuCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            spacing: 4
 
-                        Repeater {
-                            model: {
-                                const items = [
-                                    { label: "Lock Screen", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11", action: "lock", danger: false },
-                                    { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
-                                ];
-                                if (root.isLiveBoot)
-                                    items.push({ label: "Install Arcade OS", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19", action: "install", danger: false });
-                                items.push({ label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", action: "reboot", danger: false });
-                                items.push({ label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", action: "poweroff", danger: true });
-                                return items;
-                            }
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: systemMenuCol.width
-                                height: 34
-                                radius: 10
-                                color: sysItemM.containsMouse ? (modelData.danger ? "#4D991B1B" : root.themePillHover) : "transparent"
-
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 10
-                                    spacing: 10
-
-                                    VectorIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        iconSize: 15
-                                        strokeColor: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : root.themeTextPrimary
-                                        svgPath: modelData.svg
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.label
-                                        color: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : root.themeTextPrimary
-                                        font.family: "Inter"
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
+                            Repeater {
+                                model: {
+                                    const items = [
+                                        { label: "Lock Screen", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11", action: "lock", danger: false },
+                                        { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
+                                    ];
+                                    if (root.isLiveBoot)
+                                        items.push({ label: "Install Arcade OS", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19", action: "install", danger: false });
+                                    items.push({ label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", action: "reboot", danger: false });
+                                    items.push({ label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", action: "poweroff", danger: true });
+                                    return items;
                                 }
 
-                                MouseArea {
-                                    id: sysItemM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: systemMenuCol.width
+                                    height: 34
+                                    radius: 10
+                                    color: sysItemM.containsMouse ? (modelData.danger ? "#4D991B1B" : root.themePillHover) : "transparent"
+
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 10
+                                        spacing: 10
+
+                                        VectorIcon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            iconSize: 15
+                                            strokeColor: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : root.themeTextPrimary
+                                            svgPath: modelData.svg
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: modelData.label
+                                            color: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : root.themeTextPrimary
+                                            font.family: "Inter"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: sysItemM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.closeAllPopups();
+                                            if (modelData.action === "lock")
+                                                root.triggerLock();
+                                            else if (modelData.action === "session")
+                                                Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
+                                            else if (modelData.action === "install")
+                                                Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
+                                            else if (modelData.action === "reboot")
+                                                Quickshell.execDetached(["systemctl", "reboot"]);
+                                            else if (modelData.action === "poweroff")
+                                                Quickshell.execDetached(["systemctl", "poweroff"]);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1459,6 +1488,8 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: dockContentRow.implicitWidth + 24
                     height: root.dockIconSize + 20
+                    opacity: root.uiEnter
+                    transform: Translate { y: (1.0 - root.uiEnter) * 48 }
 
                     Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 

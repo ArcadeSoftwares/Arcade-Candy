@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=18
+pkgrel=19
 pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Candy"
