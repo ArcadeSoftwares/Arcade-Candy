@@ -572,19 +572,23 @@ ShellRoot {
                         }
                     }
 
-                    // CENTER: Date & Time (click toggles compact System & Media HUD)
+                    // CENTER: Time (expands smoothly on hover to show full Date + Time; click toggles System/Media HUD)
                     Rectangle {
                         anchors.centerIn: parent
                         height: 26
                         width: centerClockText.implicitWidth + 20
                         radius: 13
                         color: root.statsHudOpen ? root.themePillHover : (centerClockMouse.containsMouse ? root.themePillBg : "transparent")
+                        clip: true
+                        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 150 } }
 
                         Text {
                             id: centerClockText
                             anchors.centerIn: parent
-                            text: Qt.formatDate(clock.date, "ddd, MMM d") + "   " + Qt.formatTime(clock.date, "h:mm AP")
+                            text: centerClockMouse.containsMouse
+                                ? (Qt.formatDate(clock.date, "ddd, MMM d") + "  ·  " + Qt.formatTime(clock.date, "h:mm AP"))
+                                : Qt.formatTime(clock.date, "h:mm AP")
                             color: root.themeTextPrimary
                             font.family: "Inter"
                             font.pixelSize: 12
@@ -701,7 +705,7 @@ ShellRoot {
                 margins.top: 36
                 margins.left: 8
                 implicitWidth: 252
-                implicitHeight: systemMenuCol.implicitHeight + 24
+                implicitHeight: systemMenuCol.implicitHeight + 40
 
                 Item {
                     id: systemMenuCard
@@ -713,12 +717,18 @@ ShellRoot {
                     }
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-                    // Concave liquid fillet on right side where menu meets top bar
+                    // Concave liquid fillets merging menu into top bar and left screen border
                     CornerFillet {
                         anchors.top: parent.top
                         anchors.left: menuBody.right
                         filletSize: 16
                         rotation: 0
+                    }
+                    CornerFillet {
+                        anchors.top: menuBody.bottom
+                        anchors.left: menuBody.left
+                        filletSize: 16
+                        rotation: 270
                     }
 
                     Rectangle {
@@ -726,16 +736,23 @@ ShellRoot {
                         anchors.top: parent.top
                         anchors.left: parent.left
                         width: 228
-                        height: parent.height
+                        height: systemMenuCol.implicitHeight + 24
                         radius: 18
                         color: root.themeSurfaceSolid
 
-                        // Flatten top corners so it merges seamlessly with top bar
+                        // Flatten top & left edges so it merges seamlessly into top bar & left border
                         Rectangle {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
                             height: 18
+                            color: root.themeSurfaceSolid
+                        }
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            width: 18
                             color: root.themeSurfaceSolid
                         }
 
@@ -979,7 +996,7 @@ ShellRoot {
                 margins.top: 36
                 margins.right: 8
                 implicitWidth: 324
-                implicitHeight: controlCol.implicitHeight + 28
+                implicitHeight: controlCol.implicitHeight + 44
 
                 Item {
                     id: controlCard
@@ -997,13 +1014,19 @@ ShellRoot {
                         filletSize: 16
                         rotation: 90
                     }
+                    CornerFillet {
+                        anchors.top: controlBody.bottom
+                        anchors.right: controlBody.right
+                        filletSize: 16
+                        rotation: 180
+                    }
 
                     Rectangle {
                         id: controlBody
                         anchors.top: parent.top
                         anchors.right: parent.right
                         width: 300
-                        height: parent.height
+                        height: controlCol.implicitHeight + 28
                         radius: 20
                         color: root.themeSurfaceSolid
 
@@ -1012,6 +1035,13 @@ ShellRoot {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             height: 20
+                            color: root.themeSurfaceSolid
+                        }
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.right: parent.right
+                            width: 20
                             color: root.themeSurfaceSolid
                         }
 
@@ -1175,70 +1205,151 @@ ShellRoot {
                             }
                         }
 
-                        // Volume Slider
-                        Column {
-                            width: parent.width
-                            spacing: 6
-                            Row {
-                                width: parent.width
-                                Text { text: root.volMuted ? "Sound (Muted)" : "Sound"; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 11; font.weight: Font.Medium }
-                                Item { width: parent.width - 110; height: 1 }
-                                Text { text: root.volPct + "%"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 11 }
-                            }
-                            Rectangle {
-                                width: parent.width
-                                height: 10
-                                radius: 5
-                                color: root.themePillBg
-                                Rectangle {
-                                    width: Math.max(10, parent.width * Math.min(1, root.volPct / 100))
-                                    height: parent.height
-                                    radius: 5
-                                    color: root.volMuted ? root.themeTextMuted : root.themeAccent
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => {
-                                        if (root.audioSink && root.audioSink.audio) {
-                                            root.audioSink.audio.muted = false;
-                                            root.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                        // Vertical Pill Sliders (Sound + Brightness, matching Image 3)
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 28
+
+                            // Vertical Sound Slider
+                            Column {
+                                spacing: 6
+                                Item {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 30
+                                    height: 112
+
+                                    readonly property real ratio: Math.max(0, Math.min(1, root.volPct / 100))
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 15
+                                        color: root.themePillBg
+
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            height: Math.max(30, parent.height * parent.parent.ratio)
+                                            radius: 15
+                                            color: root.volMuted ? root.themeTextMuted : "#8D6E63"
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 30
+                                        height: 30
+                                        radius: 15
+                                        color: "#2C1D20"
+                                        border.width: 1
+                                        border.color: root.themeRim
+                                        y: Math.max(0, Math.min(parent.height - height, (parent.height - height) * (1 - parent.ratio)))
+
+                                        VectorIcon {
+                                            anchors.centerIn: parent
+                                            iconSize: 14
+                                            strokeColor: root.themeTextPrimary
+                                            svgPath: root.volMuted
+                                                ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
+                                                : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54"
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mouse => {
+                                            if (root.audioSink && root.audioSink.audio) {
+                                                root.audioSink.audio.muted = false;
+                                                root.audioSink.audio.volume = Math.max(0, Math.min(1, 1 - (mouse.y / height)));
+                                            }
+                                        }
+                                        onPositionChanged: mouse => {
+                                            if (pressed && root.audioSink && root.audioSink.audio) {
+                                                root.audioSink.audio.muted = false;
+                                                root.audioSink.audio.volume = Math.max(0, Math.min(1, 1 - (mouse.y / height)));
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // Brightness Slider (when supported)
-                        Column {
-                            visible: root.hasBrightness
-                            width: parent.width
-                            spacing: 6
-                            Row {
-                                width: parent.width
-                                Text { text: "Brightness"; color: root.themeTextPrimary; font.family: "Inter"; font.pixelSize: 11; font.weight: Font.Medium }
-                                Item { width: parent.width - 96; height: 1 }
-                                Text { text: root.brightnessPct + "%"; color: root.themeTextMuted; font.family: "Inter"; font.pixelSize: 11 }
-                            }
-                            Rectangle {
-                                width: parent.width
-                                height: 10
-                                radius: 5
-                                color: root.themePillBg
-                                Rectangle {
-                                    width: Math.max(10, parent.width * Math.min(1, root.brightnessPct / 100))
-                                    height: parent.height
-                                    radius: 5
-                                    color: root.themeAccent
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: root.volMuted ? "Muted" : ("Sound " + root.volPct + "%")
+                                    color: root.themeTextMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => {
-                                        const pct = Math.max(5, Math.min(100, Math.round((mouse.x / width) * 100)));
-                                        root.brightnessPct = pct;
-                                        Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
+                            }
+
+                            // Vertical Brightness Slider (when supported)
+                            Column {
+                                visible: root.hasBrightness
+                                spacing: 6
+                                Item {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 30
+                                    height: 112
+
+                                    readonly property real ratio: Math.max(0, Math.min(1, root.brightnessPct / 100))
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 15
+                                        color: root.themePillBg
+
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            height: Math.max(30, parent.height * parent.parent.ratio)
+                                            radius: 15
+                                            color: "#8D6E63"
+                                        }
                                     }
+
+                                    Rectangle {
+                                        width: 30
+                                        height: 30
+                                        radius: 15
+                                        color: "#2C1D20"
+                                        border.width: 1
+                                        border.color: root.themeRim
+                                        y: Math.max(0, Math.min(parent.height - height, (parent.height - height) * (1 - parent.ratio)))
+
+                                        VectorIcon {
+                                            anchors.centerIn: parent
+                                            iconSize: 14
+                                            strokeColor: root.themeTextPrimary
+                                            svgPath: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 L4 12 M20 12 L22 12 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93"
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mouse => {
+                                            const pct = Math.max(5, Math.min(100, Math.round((1 - (mouse.y / height)) * 100)));
+                                            root.brightnessPct = pct;
+                                            Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
+                                        }
+                                        onPositionChanged: mouse => {
+                                            if (pressed) {
+                                                const pct = Math.max(5, Math.min(100, Math.round((1 - (mouse.y / height)) * 100)));
+                                                root.brightnessPct = pct;
+                                                Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "Bright " + root.brightnessPct + "%"
+                                    color: root.themeTextMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
                                 }
                             }
                         }
@@ -1527,8 +1638,24 @@ ShellRoot {
                                     readonly property bool isRunning: Boolean(modelData.toplevel)
                                     readonly property bool isActive: Boolean(modelData.toplevel && modelData.toplevel.activated)
                                     readonly property bool isMinimized: Boolean(modelData.toplevel && modelData.toplevel.minimized)
+                                    property bool isLaunching: false
                                     width: root.dockIconSize + 10
                                     height: root.dockIconSize + 12
+
+                                    Timer {
+                                        id: launchStopTimer
+                                        interval: 2200
+                                        onTriggered: appDelegate.isLaunching = false
+                                    }
+
+                                    SequentialAnimation {
+                                        id: launchBounceAnim
+                                        loops: Animation.Infinite
+                                        running: appDelegate.isLaunching && !appDelegate.isRunning
+                                        onStopped: iconTile.lampY = 0
+                                        NumberAnimation { target: iconTile; property: "lampY"; to: -11; duration: 240; easing.type: Easing.OutCubic }
+                                        NumberAnimation { target: iconTile; property: "lampY"; to: 0; duration: 300; easing.type: Easing.OutBounce }
+                                    }
 
                                     // Report dock icon geometry to Wayfire for squeezimize magic-lamp animation
                                     function syncMinimizeRect() {
@@ -1666,7 +1793,13 @@ ShellRoot {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.handleDockClick(appDelegate.modelData)
+                                        onClicked: {
+                                            if (!appDelegate.isRunning && appDelegate.modelData.execCmd) {
+                                                appDelegate.isLaunching = true;
+                                                launchStopTimer.restart();
+                                            }
+                                            root.handleDockClick(appDelegate.modelData);
+                                        }
                                     }
                                 }
                             }
