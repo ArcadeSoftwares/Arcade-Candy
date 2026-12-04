@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
@@ -783,7 +784,7 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 0. Native Smooth-Crossfade Desktop Wallpaper Layer (instant switching, zero swaybg race)
+            // 0. Native Circular-Reveal Desktop Wallpaper Layer (new wallpaper grows in a circle over old)
             PanelWindow {
                 screen: screenScope.modelData
                 color: root.themeSurfaceSolid
@@ -795,43 +796,103 @@ ShellRoot {
                 Item {
                     id: bgSwitcher
                     anchors.fill: parent
-                    property bool useLayerB: false
+                    property real revealProgress: 0.0
+                    property bool initialized: false
+                    readonly property real maxRadius: Math.hypot(width, height) * 1.15
 
                     Connections {
                         target: root
                         function onActiveWallpaperChanged() {
                             const url = "file://" + root.activeWallpaper;
-                            if (bgSwitcher.useLayerB) {
-                                bgImgA.source = url;
-                                bgSwitcher.useLayerB = false;
-                            } else {
-                                bgImgB.source = url;
-                                bgSwitcher.useLayerB = true;
+                            if (!bgSwitcher.initialized) {
+                                bgBase.source = url;
+                                return;
                             }
+                            if (bgBase.source === url) return;
+                            bgIncoming.source = url;
+                            if (bgIncoming.status === Image.Ready)
+                                bgSwitcher.startReveal();
                         }
                     }
 
+                    function startReveal() {
+                        revealAnim.stop();
+                        revealProgress = 0.0;
+                        bgRevealEffect.visible = true;
+                        revealAnim.start();
+                    }
+
+                    NumberAnimation {
+                        id: revealAnim
+                        target: bgSwitcher
+                        property: "revealProgress"
+                        from: 0.0
+                        to: 1.0
+                        duration: 680
+                        easing.type: Easing.OutQuint
+                        onFinished: {
+                            bgBase.source = bgIncoming.source;
+                            bgRevealEffect.visible = false;
+                            bgSwitcher.revealProgress = 0.0;
+                        }
+                    }
+
+                    // Existing wallpaper stays steady underneath
                     Image {
-                        id: bgImgA
+                        id: bgBase
                         anchors.fill: parent
                         source: "file://" + root.activeWallpaper
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        opacity: (!bgSwitcher.useLayerB || bgImgB.status !== Image.Ready) ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         onStatusChanged: {
-                            if (status === Image.Ready && screenScope.isPrimary)
-                                Quickshell.execDetached(["sh", "-c", "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"]);
+                            if (status === Image.Ready) {
+                                bgSwitcher.initialized = true;
+                                if (screenScope.isPrimary)
+                                    Quickshell.execDetached(["sh", "-c", "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"]);
+                            }
                         }
                     }
 
+                    // Incoming wallpaper rendered offscreen until masked by MultiEffect
                     Image {
-                        id: bgImgB
+                        id: bgIncoming
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        opacity: (bgSwitcher.useLayerB && status === Image.Ready) ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        visible: false
+                        onStatusChanged: {
+                            if (status === Image.Ready && bgSwitcher.initialized && source !== bgBase.source)
+                                bgSwitcher.startReveal();
+                        }
+                    }
+
+                    // Expanding circular alpha mask (originates from bottom-center launcher)
+                    Item {
+                        id: revealMask
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: bgRevealEffect.visible
+
+                        Rectangle {
+                            readonly property real r: bgSwitcher.maxRadius * bgSwitcher.revealProgress
+                            x: revealMask.width * 0.5 - r
+                            y: revealMask.height * 0.86 - r
+                            width: r * 2
+                            height: r * 2
+                            radius: r
+                            color: "#FFFFFF"
+                        }
+                    }
+
+                    MultiEffect {
+                        id: bgRevealEffect
+                        anchors.fill: parent
+                        visible: false
+                        source: bgIncoming
+                        maskEnabled: true
+                        maskSource: revealMask
+                        maskThresholdMin: 0.45
+                        maskSpreadAtMin: 0.14
                     }
                 }
             }
