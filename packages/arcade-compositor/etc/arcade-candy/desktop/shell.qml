@@ -175,8 +175,6 @@ ShellRoot {
     function setWallpaper(path) {
         if (!path) return;
         root.activeWallpaper = path;
-        if (root.dynamicTheme)
-            root.updateAdaptiveTheme(path);
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
             "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
@@ -820,14 +818,16 @@ ShellRoot {
                         id: revealAnim
                         target: bgSwitcher
                         property: "revealProgress"
-                        from: 0.0
+                        from: 0.02
                         to: 1.0
-                        duration: 680
-                        easing.type: Easing.OutQuint
+                        duration: 520
+                        easing.type: Easing.OutCubic
                         onFinished: {
                             bgBase.source = bgIncoming.source;
                             bgRevealEffect.visible = false;
                             bgSwitcher.revealProgress = 0.0;
+                            if (screenScope.isPrimary && root.dynamicTheme)
+                                root.updateAdaptiveTheme(root.activeWallpaper);
                         }
                     }
 
@@ -860,20 +860,22 @@ ShellRoot {
                         }
                     }
 
-                    // Expanding circular alpha mask (originates from bottom-center launcher)
+                    // Quarter-res GPU-scaled circular alpha mask (16x lighter, zero per-frame re-rasterization!)
                     Item {
                         id: revealMask
-                        anchors.fill: parent
+                        width: Math.max(1, Math.round(bgSwitcher.width / 4))
+                        height: Math.max(1, Math.round(bgSwitcher.height / 4))
                         visible: false
                         layer.enabled: bgRevealEffect.visible
+                        layer.smooth: true
 
                         Rectangle {
-                            readonly property real r: bgSwitcher.maxRadius * bgSwitcher.revealProgress
-                            x: revealMask.width * 0.5 - r
-                            y: revealMask.height * 0.86 - r
-                            width: r * 2
-                            height: r * 2
-                            radius: r
+                            width: 200
+                            height: 200
+                            radius: 100
+                            x: revealMask.width * 0.5 - 100
+                            y: revealMask.height * 0.86 - 100
+                            scale: (bgSwitcher.maxRadius / 400.0) * bgSwitcher.revealProgress
                             color: "#FFFFFF"
                         }
                     }
@@ -886,7 +888,7 @@ ShellRoot {
                         maskEnabled: true
                         maskSource: revealMask
                         maskThresholdMin: 0.45
-                        maskSpreadAtMin: 0.14
+                        maskSpreadAtMin: 0.16
                     }
                 }
             }
@@ -1364,8 +1366,6 @@ ShellRoot {
                             Repeater {
                                 model: {
                                     const items = [
-                                        { label: "Wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19", action: "wallpaper", danger: false },
-                                        { label: "Theme & Colors", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z", action: "theme", danger: false },
                                         { label: "Lock Screen", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11", action: "lock", danger: false },
                                         { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
                                     ];
