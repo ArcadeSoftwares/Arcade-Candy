@@ -62,7 +62,7 @@ ShellRoot {
         property: "uiEnter"
         from: 0.0
         to: 1.0
-        duration: 460
+        duration: 240
         easing.type: Easing.OutCubic
     }
 
@@ -173,7 +173,7 @@ ShellRoot {
     Timer {
         running: true
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         interval: 8000
         onTriggered: {
             if (!sysStatsProc.running)
@@ -239,11 +239,22 @@ ShellRoot {
     Timer {
         running: true
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         interval: 10000
         onTriggered: {
             if (!desktopEntriesProc.running)
                 desktopEntriesProc.running = true;
+        }
+    }
+
+    // One-shot deferred startup poll so UI renders instantaneously on frame 1
+    Timer {
+        running: true
+        repeat: false
+        interval: 900
+        onTriggered: {
+            if (!sysStatsProc.running) sysStatsProc.running = true;
+            if (!desktopEntriesProc.running) desktopEntriesProc.running = true;
         }
     }
 
@@ -290,7 +301,7 @@ ShellRoot {
                 root.pinnedApps = list;
             }
         }
-        Component.onCompleted: running = true
+        // Loaded lazily when the Applications menu is opened so startup is instant
     }
 
     // Discover installed .desktop applications for the Dock Menu launcher
@@ -318,7 +329,7 @@ ShellRoot {
                 root.installedApps = list;
             }
         }
-        Component.onCompleted: running = true
+        // Loaded lazily when the Applications menu is opened so startup is instant
     }
 
     function fallbackSvgForApp(appClass, title) {
@@ -475,14 +486,15 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 1. Desktop Border Edges (matched to warm wallpaper color with fluid curved corners)
+            // 1. Desktop Border Edges (8px frame + 18px CornerFillets matching lockscreen)
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
                 color: "transparent"
-                WlrLayershell.layer: WlrLayer.Background
+                WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
+                mask: Region {}
                 anchors { top: true; bottom: true; left: true; right: true }
 
                 Rectangle {
@@ -492,10 +504,10 @@ ShellRoot {
                     border.color: root.themeSurfaceSolid
                 }
 
-                CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 36; anchors.leftMargin: 8; filletSize: 16; rotation: 0 }
-                CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 36; anchors.rightMargin: 8; filletSize: 16; rotation: 90 }
-                CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 16; rotation: 180 }
-                CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 16; rotation: 270 }
+                CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 36; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
+                CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 36; anchors.rightMargin: 8; filletSize: 18; rotation: 90 }
+                CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
+                CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
             }
 
             // 2. Top Bar (Left: Arcade Candy menu, Center: Date & Time, Right: Wi-Fi / BT / Battery)
@@ -717,18 +729,12 @@ ShellRoot {
                     }
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-                    // Concave liquid fillets merging menu into top bar and left screen border
+                    // Concave liquid fillet merging menu into top bar
                     CornerFillet {
                         anchors.top: parent.top
                         anchors.left: menuBody.right
                         filletSize: 16
                         rotation: 0
-                    }
-                    CornerFillet {
-                        anchors.top: menuBody.bottom
-                        anchors.left: menuBody.left
-                        filletSize: 16
-                        rotation: 270
                     }
 
                     Rectangle {
@@ -1013,12 +1019,6 @@ ShellRoot {
                         anchors.right: controlBody.left
                         filletSize: 16
                         rotation: 90
-                    }
-                    CornerFillet {
-                        anchors.top: controlBody.bottom
-                        anchors.right: controlBody.right
-                        filletSize: 16
-                        rotation: 180
                     }
 
                     Rectangle {
@@ -1873,6 +1873,8 @@ ShellRoot {
                                         const next = !root.appMenuOpen;
                                         root.closeAllPopups();
                                         root.appMenuOpen = next;
+                                        if (next && root.installedApps.length === 0 && !installedAppsProc.running)
+                                            installedAppsProc.running = true;
                                     }
                                 }
                             }
