@@ -1462,8 +1462,8 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         anchors.rightMargin: 8
                         anchors.bottomMargin: 20
-                        width: root.unlockOpen ? 0 : (root.powerMenuOpen ? 168 : 48)
-                        height: root.unlockOpen ? 46 : (root.powerMenuOpen ? 112 : 46)
+                        width: root.unlockOpen ? 0 : (root.powerMenuOpen ? 184 : 48)
+                        height: root.unlockOpen ? 46 : (root.powerMenuOpen ? 160 : 46)
                         opacity: root.unlockOpen ? 0 : scene.enterProgress
 
                         Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
@@ -1538,8 +1538,9 @@ ShellRoot {
 
                                 Repeater {
                                     model: [
-                                        { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
-                                        { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
+                                        { label: "Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", command: ["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"], accent: false },
+                                        { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false },
+                                        { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true }
                                     ]
                                     delegate: Rectangle {
                                         id: powerActionItem
