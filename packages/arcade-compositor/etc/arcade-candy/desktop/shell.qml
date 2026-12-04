@@ -116,8 +116,12 @@ ShellRoot {
     readonly property bool isAppMaximized: Boolean(activeToplevel && (activeToplevel.maximized || activeToplevel.fullscreen))
     readonly property string activeAppName: {
         if (!activeToplevel) return "";
+        const raw = (activeToplevel.appId || "").toLowerCase();
+        if (raw.indexOf("nautilus") !== -1) return "Files";
+        if (raw.indexOf("console") !== -1 || raw === "kgx") return "Console";
+        if (raw.indexOf("firefox") !== -1) return "Firefox";
         const id = (activeToplevel.appId || "").split(".").pop();
-        if (!id) return activeToplevel.title || "";
+        if (!id) return "";
         return id.charAt(0).toUpperCase() + id.slice(1);
     }
 
@@ -692,7 +696,7 @@ ShellRoot {
                             }
                         }
 
-                        // Apple-style Bold App Name + App Menu Actions (no traffic-light dots)
+                        // Clean KDE-style Active Application Name (no extra menu clutter)
                         Text {
                             visible: root.activeAppName.length > 0
                             anchors.verticalCenter: parent.verticalCenter
@@ -701,46 +705,6 @@ ShellRoot {
                             font.family: root.uiFont
                             font.pixelSize: 13
                             font.weight: Font.Bold
-                        }
-
-                        // App-specific Apple-style menu bar actions
-                        Repeater {
-                            model: {
-                                const app = root.activeAppName.toLowerCase();
-                                if (app.indexOf("console") !== -1 || app.indexOf("term") !== -1 || app.indexOf("kgx") !== -1)
-                                    return [{ label: "New Terminal", cmd: "kgx" }];
-                                if (app.indexOf("firefox") !== -1)
-                                    return [{ label: "New Window", cmd: "firefox" }, { label: "Private", cmd: "firefox --private-window" }];
-                                if (app.indexOf("nautilus") !== -1 || app.indexOf("files") !== -1)
-                                    return [{ label: "New Window", cmd: "nautilus" }, { label: "Home", cmd: "nautilus \"$HOME\"" }];
-                                return [];
-                            }
-                            delegate: Rectangle {
-                                required property var modelData
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 22
-                                width: appActionLbl.implicitWidth + 14
-                                radius: 11
-                                color: appActionM.containsMouse ? root.themePillBg : "transparent"
-
-                                Text {
-                                    id: appActionLbl
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    color: root.themeTextMuted
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                }
-
-                                MouseArea {
-                                    id: appActionM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: Quickshell.execDetached(["sh", "-c", "nohup " + modelData.cmd + " >/dev/null 2>&1 &"])
-                                }
-                            }
                         }
                     }
 
