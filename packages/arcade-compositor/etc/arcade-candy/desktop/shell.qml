@@ -174,7 +174,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: true
-        interval: 5000
+        interval: 8000
         onTriggered: {
             if (!sysStatsProc.running)
                 sysStatsProc.running = true;
@@ -240,7 +240,7 @@ ShellRoot {
         running: true
         repeat: true
         triggeredOnStart: true
-        interval: 4000
+        interval: 10000
         onTriggered: {
             if (!desktopEntriesProc.running)
                 desktopEntriesProc.running = true;
@@ -705,14 +705,13 @@ ShellRoot {
 
                 Item {
                     id: systemMenuCard
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    width: parent.width
-                    height: root.systemMenuOpen ? parent.height : 0
-                    clip: true
+                    anchors.fill: parent
                     opacity: root.systemMenuOpen ? 1 : 0
-                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    transform: Translate {
+                        y: root.systemMenuOpen ? 0 : -18
+                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                     // Concave liquid fillet on right side where menu meets top bar
                     CornerFillet {
@@ -832,14 +831,13 @@ ShellRoot {
 
                 Item {
                     id: statsHudCard
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    width: parent.width
-                    height: root.statsHudOpen ? parent.height : 0
-                    clip: true
+                    anchors.fill: parent
                     opacity: root.statsHudOpen ? 1 : 0
-                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    transform: Translate {
+                        y: root.statsHudOpen ? 0 : -18
+                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                     CornerFillet { anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90 }
                     CornerFillet { anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0 }
@@ -985,14 +983,13 @@ ShellRoot {
 
                 Item {
                     id: controlCard
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    width: parent.width
-                    height: root.controlMenuOpen ? parent.height : 0
-                    clip: true
+                    anchors.fill: parent
                     opacity: root.controlMenuOpen ? 1 : 0
-                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    transform: Translate {
+                        y: root.controlMenuOpen ? 0 : -18
+                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                     CornerFillet {
                         anchors.top: parent.top

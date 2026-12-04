@@ -372,8 +372,10 @@ ShellRoot {
 
                     Component.onCompleted: lockIn.start()
 
-                    // Smoothly poll active MPRIS position while playing
-                    FrameAnimation {
+                    // Poll active MPRIS position at 2Hz while playing (lightweight for VMs)
+                    Timer {
+                        interval: 500
+                        repeat: true
                         running: !root.unlocking && (root.activePlayer?.isPlaying ?? false)
                         onTriggered: {
                             if (root.activePlayer)
@@ -1122,15 +1124,16 @@ ShellRoot {
                                     readonly property bool isPlaying: root.activePlayer?.isPlaying ?? false
                                     property real wavePhase: 0
 
-                                    NumberAnimation on wavePhase {
-                                        from: 0
-                                        to: Math.PI * 2
-                                        duration: 1800
-                                        loops: Animation.Infinite
+                                    Timer {
+                                        interval: 50
+                                        repeat: true
                                         running: root.hasActiveMedia && scrubTrack.isPlaying && !root.unlockOpen
+                                        onTriggered: {
+                                            scrubTrack.wavePhase = (scrubTrack.wavePhase + 0.18) % (Math.PI * 2);
+                                            waveCanvas.requestPaint();
+                                        }
                                     }
 
-                                    onWavePhaseChanged: waveCanvas.requestPaint()
                                     onProgressRatioChanged: waveCanvas.requestPaint()
                                     onWidthChanged: waveCanvas.requestPaint()
 
