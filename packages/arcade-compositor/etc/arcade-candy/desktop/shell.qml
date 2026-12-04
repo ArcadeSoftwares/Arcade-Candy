@@ -508,40 +508,55 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 1. Lightweight 8px Edge Borders (separate thin strips = zero full-screen ARGB lag!)
-            //    exclusiveZone: 11 leaves a crisp 3px gap between the 8px border and maximized apps.
+            // 1. Lightweight 8px Edge Borders + 3px transparent gap
+            //    Using implicitWidth/implicitHeight = 11 with ExclusionMode.Auto forces Wayfire to leave a 3px gap!
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
-                color: root.themeSurfaceSolid
+                color: "transparent"
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 11
-                implicitWidth: 8
+                implicitWidth: 11
                 anchors { top: true; bottom: true; left: true }
+
+                Rectangle {
+                    anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+                    width: 8
+                    color: root.themeSurfaceSolid
+                }
             }
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
-                color: root.themeSurfaceSolid
+                color: "transparent"
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 11
-                implicitWidth: 8
+                implicitWidth: 11
                 anchors { top: true; bottom: true; right: true }
+
+                Rectangle {
+                    anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+                    width: 8
+                    color: root.themeSurfaceSolid
+                }
             }
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
-                color: root.themeSurfaceSolid
+                color: "transparent"
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 11
-                implicitHeight: 8
+                implicitHeight: 11
                 anchors { bottom: true; left: true; right: true }
+
+                Rectangle {
+                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+                    height: 8
+                    color: root.themeSurfaceSolid
+                }
             }
 
             // Tiny 18x18 CornerFillets at the 4 screen corners (no full-screen overlay)
@@ -606,7 +621,7 @@ ShellRoot {
                 CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 270 }
             }
 
-            // 2. Top Bar (Apple-style: shrinks to logo + bold app name & titlebar controls when maximized)
+            // 2. Top Bar (32px bar + 3px transparent bottom gap = 35px exclusive zone)
             PanelWindow {
                 id: topBarWindow
                 visible: screenScope.isPrimary
@@ -615,63 +630,51 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 35
-                implicitHeight: 32
+                implicitHeight: 35
                 anchors { top: true; left: true; right: true }
 
                 Rectangle {
-                    anchors.fill: parent
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    height: 32
                     color: root.themeSurfaceSolid
                     border.width: 0
                     opacity: root.uiEnter
-                    transform: Translate { y: (1.0 - root.uiEnter) * -36 }
+                    transform: Translate { y: (1.0 - root.uiEnter) * -32 }
 
-                    // LEFT: Arcade Candy brand (shrinks to logo when app is maximized/fullscreen) + Active App Name
+                    // LEFT: White Arch/Arcade Logo (like macOS Apple menu) + Active App Name
                     Row {
                         anchors.left: parent.left
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
+                        spacing: 10
 
                         Rectangle {
                             id: brandBtn
                             anchors.verticalCenter: parent.verticalCenter
-                            height: 26
-                            width: brandRow.implicitWidth + 14
-                            radius: 13
+                            height: 24
+                            width: 30
+                            radius: 12
                             color: root.systemMenuOpen ? root.themePillHover : (brandMouse.containsMouse ? root.themePillBg : "transparent")
-                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 150 } }
 
-                            Row {
-                                id: brandRow
+                            Image {
                                 anchors.centerIn: parent
-                                spacing: 7
+                                width: 16
+                                height: 16
+                                source: "file:///usr/share/calamares/branding/arcade/logo.png"
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                visible: status === Image.Ready
+                            }
 
-                                VectorIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    iconSize: 14
-                                    strokeColor: root.themeAccent
-                                    svgPath: "M12 2 L3 20 L8 17 L12 19 L16 17 L21 20 Z"
-                                }
-
-                                Text {
-                                    visible: !root.isAppMaximized
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "Arcade Candy"
-                                    color: root.themeTextPrimary
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.SemiBold
-                                }
-
-                                VectorIcon {
-                                    visible: !root.isAppMaximized
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    iconSize: 11
-                                    strokeColor: root.themeTextMuted
-                                    svgPath: "M6 9 L12 15 L18 9"
-                                }
+                            Image {
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                visible: status === Image.Ready && parent.children[0].status !== Image.Ready
                             }
 
                             MouseArea {
@@ -895,10 +898,10 @@ ShellRoot {
                     anchors.fill: parent
                     opacity: root.systemMenuOpen ? 1 : 0
                     transform: Translate {
-                        y: root.systemMenuOpen ? 0 : -18
-                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        y: root.systemMenuOpen ? 0 : -20
+                        Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
                     }
-                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
 
                     // Concave liquid fillets merging menu into top bar and 8px left border
                     CornerFillet {
@@ -1034,10 +1037,10 @@ ShellRoot {
                     anchors.fill: parent
                     opacity: root.statsHudOpen ? 1 : 0
                     transform: Translate {
-                        y: root.statsHudOpen ? 0 : -18
-                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        y: root.statsHudOpen ? 0 : -20
+                        Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
                     }
-                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
 
                     CornerFillet { anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90 }
                     CornerFillet { anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0 }
@@ -1186,10 +1189,10 @@ ShellRoot {
                     anchors.fill: parent
                     opacity: root.controlMenuOpen ? 1 : 0
                     transform: Translate {
-                        y: root.controlMenuOpen ? 0 : -18
-                        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        y: root.controlMenuOpen ? 0 : -20
+                        Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
                     }
-                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
 
                     // Concave liquid fillets merging control center into top bar and 8px right border
                     CornerFillet {
