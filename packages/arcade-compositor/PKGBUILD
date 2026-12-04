@@ -1,7 +1,7 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=14
+pkgrel=15
 pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
 arch=('any')
 url="https://github.com/ArcadeSoftwares/Arcade-Candy"
@@ -12,6 +12,7 @@ depends=(
     'adwaita-cursors'
     'xdg-desktop-portal-wlr'
     'gnome-console'
+    'nautilus'
     'firefox'
     'swaybg'
     'qt6-wayland'
