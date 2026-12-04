@@ -97,6 +97,20 @@ ShellRoot {
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
     readonly property var dockItems: buildDockItems(pinnedApps, liveToplevels)
+    readonly property var activeToplevel: {
+        const tls = liveToplevels || [];
+        for (let i = 0; i < tls.length; i++) {
+            if (tls[i] && tls[i].activated) return tls[i];
+        }
+        return null;
+    }
+    readonly property bool isAppMaximized: Boolean(activeToplevel && (activeToplevel.maximized || activeToplevel.fullscreen))
+    readonly property string activeAppName: {
+        if (!activeToplevel) return "";
+        const id = (activeToplevel.appId || "").split(".").pop();
+        if (!id) return activeToplevel.title || "";
+        return id.charAt(0).toUpperCase() + id.slice(1);
+    }
 
     // Poll gsettings theme & live-boot flag every 10s
     Process {
@@ -492,31 +506,105 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 1. Desktop Border Edges (8px frame + 18px CornerFillets matching lockscreen)
+            // 1. Lightweight 8px Edge Borders (separate thin strips = zero full-screen ARGB lag!)
+            //    exclusiveZone: 10 leaves a crisp 2px gap between the 8px border and maximized apps.
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: root.themeSurfaceSolid
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Auto
+                exclusiveZone: 10
+                implicitWidth: 8
+                anchors { top: true; bottom: true; left: true }
+            }
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: root.themeSurfaceSolid
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Auto
+                exclusiveZone: 10
+                implicitWidth: 8
+                anchors { top: true; bottom: true; right: true }
+            }
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: root.themeSurfaceSolid
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Auto
+                exclusiveZone: 10
+                implicitHeight: 8
+                anchors { bottom: true; left: true; right: true }
+            }
+
+            // Tiny 18x18 CornerFillets at the 4 screen corners (no full-screen overlay)
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
                 color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 mask: Region {}
-                anchors { top: true; bottom: true; left: true; right: true }
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: "transparent"
-                    border.width: 8
-                    border.color: root.themeSurfaceSolid
-                }
-
-                CornerFillet { anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: 36; anchors.leftMargin: 8; filletSize: 18; rotation: 0 }
-                CornerFillet { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 36; anchors.rightMargin: 8; filletSize: 18; rotation: 90 }
-                CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
-                CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
+                anchors { top: true; left: true }
+                margins.top: 36
+                margins.left: 8
+                implicitWidth: 18
+                implicitHeight: 18
+                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 0 }
+            }
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                mask: Region {}
+                anchors { top: true; right: true }
+                margins.top: 36
+                margins.right: 8
+                implicitWidth: 18
+                implicitHeight: 18
+                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 90 }
+            }
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                mask: Region {}
+                anchors { bottom: true; right: true }
+                margins.bottom: 8
+                margins.right: 8
+                implicitWidth: 18
+                implicitHeight: 18
+                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 180 }
+            }
+            PanelWindow {
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                mask: Region {}
+                anchors { bottom: true; left: true }
+                margins.bottom: 8
+                margins.left: 8
+                implicitWidth: 18
+                implicitHeight: 18
+                CornerFillet { anchors.fill: parent; filletSize: 18; rotation: 270 }
             }
 
-            // 2. Top Bar (Left: Arcade Candy menu, Center: Date & Time, Right: Wi-Fi / BT / Battery)
+            // 2. Top Bar (Apple-style: shrinks to logo + bold app name & titlebar controls when maximized)
             PanelWindow {
                 id: topBarWindow
                 visible: screenScope.isPrimary
@@ -525,7 +613,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 36
+                exclusiveZone: 38
                 implicitHeight: 36
                 anchors { top: true; left: true; right: true }
 
@@ -536,56 +624,126 @@ ShellRoot {
                     opacity: root.uiEnter
                     transform: Translate { y: (1.0 - root.uiEnter) * -36 }
 
-                    // LEFT: Arcade Candy brand + chevron (fluid expand on click/hover)
-                    Rectangle {
-                        id: brandBtn
+                    // LEFT: Arcade Candy brand (shrinks to logo when app is maximized/fullscreen) + Active App Name
+                    Row {
                         anchors.left: parent.left
                         anchors.leftMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        height: 26
-                        width: brandRow.implicitWidth + 16
-                        radius: 13
-                        color: root.systemMenuOpen ? root.themePillHover : (brandMouse.containsMouse ? root.themePillBg : "transparent")
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        spacing: 8
 
-                        Row {
-                            id: brandRow
-                            anchors.centerIn: parent
-                            spacing: 7
+                        Rectangle {
+                            id: brandBtn
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 26
+                            width: brandRow.implicitWidth + 14
+                            radius: 13
+                            color: root.systemMenuOpen ? root.themePillHover : (brandMouse.containsMouse ? root.themePillBg : "transparent")
+                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
 
-                            VectorIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                iconSize: 14
-                                strokeColor: root.themeAccent
-                                svgPath: "M12 2 L3 20 L8 17 L12 19 L16 17 L21 20 Z"
+                            Row {
+                                id: brandRow
+                                anchors.centerIn: parent
+                                spacing: 7
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 14
+                                    strokeColor: root.themeAccent
+                                    svgPath: "M12 2 L3 20 L8 17 L12 19 L16 17 L21 20 Z"
+                                }
+
+                                Text {
+                                    visible: !root.isAppMaximized
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Arcade Candy"
+                                    color: root.themeTextPrimary
+                                    font.family: "Inter"
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+                                }
+
+                                VectorIcon {
+                                    visible: !root.isAppMaximized
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 11
+                                    strokeColor: root.themeTextMuted
+                                    svgPath: "M6 9 L12 15 L18 9"
+                                }
                             }
 
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Arcade Candy"
-                                color: root.themeTextPrimary
-                                font.family: "Inter"
-                                font.pixelSize: 12
-                                font.weight: Font.SemiBold
-                            }
-
-                            VectorIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                iconSize: 11
-                                strokeColor: root.themeTextMuted
-                                svgPath: "M6 9 L12 15 L18 9"
+                            MouseArea {
+                                id: brandMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const next = !root.systemMenuOpen;
+                                    root.closeAllPopups();
+                                    root.systemMenuOpen = next;
+                                }
                             }
                         }
 
-                        MouseArea {
-                            id: brandMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const next = !root.systemMenuOpen;
-                                root.closeAllPopups();
-                                root.systemMenuOpen = next;
+                        // Apple-style Bold App Name + Window Titlebar Controls when maximized/fullscreen
+                        Text {
+                            visible: root.activeAppName.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.activeAppName
+                            color: root.themeTextPrimary
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                        }
+
+                        Text {
+                            visible: root.isAppMaximized && root.activeToplevel && root.activeToplevel.title.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(260, implicitWidth)
+                            elide: Text.ElideRight
+                            text: "—  " + (root.activeToplevel ? root.activeToplevel.title : "")
+                            color: root.themeTextMuted
+                            font.family: "Inter"
+                            font.pixelSize: 11
+                        }
+
+                        // Compact Titlebar Window Actions when maximized (Minimize / Restore / Close)
+                        Row {
+                            visible: root.isAppMaximized && Boolean(root.activeToplevel)
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Rectangle {
+                                width: 12; height: 12; radius: 6
+                                color: "#FBBF24"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (root.activeToplevel) root.activeToplevel.minimized = true
+                                }
+                            }
+                            Rectangle {
+                                width: 12; height: 12; radius: 6
+                                color: "#34D399"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.activeToplevel) {
+                                            root.activeToplevel.maximized = false;
+                                            root.activeToplevel.fullscreen = false;
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                width: 12; height: 12; radius: 6
+                                color: "#F87171"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (root.activeToplevel) root.activeToplevel.close()
+                                }
                             }
                         }
                     }
