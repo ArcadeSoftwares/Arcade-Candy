@@ -90,7 +90,11 @@ ShellRoot {
         precision: SystemClock.Minutes
     }
 
-    property var pinnedApps: []
+    property var pinnedApps: [
+        { appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" },
+        { appClass: "firefox", execCmd: "firefox", title: "Browser", iconPath: "" },
+        { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "" }
+    ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
     readonly property var dockItems: buildDockItems(pinnedApps, liveToplevels)
 
@@ -263,13 +267,16 @@ ShellRoot {
         id: pinnedAppsProc
         command: [
             "sh", "-c",
-            "for entry in 'org.gnome.Console|kgx|Terminal|utilities-terminal' 'firefox|firefox|Browser|firefox' 'chromium|chromium|Browser|chromium' 'org.gnome.Nautilus|nautilus|Files|system-file-manager' 'thunar|thunar|Files|system-file-manager'; do " +
-            "  IFS='|' read -r cls bin name iconName <<EOF\n$entry\nEOF\n" +
+            "for entry in 'org.gnome.Console|kgx|Terminal|org.gnome.Console|utilities-terminal' 'firefox|firefox|Browser|firefox' 'chromium|chromium|Browser|chromium' 'org.gnome.Nautilus|nautilus|Files|org.gnome.Nautilus|system-file-manager' 'thunar|thunar|Files|thunar|system-file-manager'; do " +
+            "  IFS='|' read -r cls bin name icon1 icon2 <<EOF\n$entry\nEOF\n" +
             "  if command -v \"$bin\" >/dev/null 2>&1; then " +
             "    iconPath=''; " +
-            "    for dir in /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
-            "      for ext in png svg; do " +
-            "        if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 2; fi; " +
+            "    for iconName in \"$icon1\" \"$icon2\"; do " +
+            "      [ -z \"$iconName\" ] && continue; " +
+            "      for dir in /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
+            "        for ext in png svg; do " +
+            "          if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 3; fi; " +
+            "        done; " +
             "      done; " +
             "    done; " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
@@ -296,12 +303,11 @@ ShellRoot {
                         iconPath: p[3] || ""
                     });
                 }
-                if (list.length === 0)
-                    list.push({ appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" });
-                root.pinnedApps = list;
+                if (list.length > 0)
+                    root.pinnedApps = list;
             }
         }
-        // Loaded lazily when the Applications menu is opened so startup is instant
+        Component.onCompleted: running = true
     }
 
     // Discover installed .desktop applications for the Dock Menu launcher
@@ -705,6 +711,22 @@ ShellRoot {
                 }
             }
 
+            // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
+            PanelWindow {
+                visible: screenScope.isPrimary && (root.systemMenuOpen || root.statsHudOpen || root.controlMenuOpen || root.appMenuOpen)
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                anchors { top: true; bottom: true; left: true; right: true }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: root.closeAllPopups()
+                }
+            }
+
             // 3. Liquid-Edge Left System Menu (expands flush from top bar with CornerFillet)
             PanelWindow {
                 visible: screenScope.isPrimary && systemMenuCard.opacity > 0.01
@@ -729,11 +751,17 @@ ShellRoot {
                     }
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-                    // Concave liquid fillet merging menu into top bar
+                    // Concave liquid fillets merging menu into top bar and 8px left border
                     CornerFillet {
                         anchors.top: parent.top
                         anchors.left: menuBody.right
-                        filletSize: 16
+                        filletSize: 18
+                        rotation: 0
+                    }
+                    CornerFillet {
+                        anchors.top: menuBody.bottom
+                        anchors.left: menuBody.left
+                        filletSize: 18
                         rotation: 0
                     }
 
@@ -1014,10 +1042,17 @@ ShellRoot {
                     }
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
+                    // Concave liquid fillets merging control center into top bar and 8px right border
                     CornerFillet {
                         anchors.top: parent.top
                         anchors.right: controlBody.left
-                        filletSize: 16
+                        filletSize: 18
+                        rotation: 90
+                    }
+                    CornerFillet {
+                        anchors.top: controlBody.bottom
+                        anchors.right: controlBody.right
+                        filletSize: 18
                         rotation: 90
                     }
 
