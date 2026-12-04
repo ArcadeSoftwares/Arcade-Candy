@@ -62,6 +62,7 @@ ShellRoot {
     property bool statsHudOpen: false
     property bool appMenuOpen: false
     property int launcherSelectedIndex: 0
+    property int wallpaperSelectedIndex: 0
     property var wallpapers: []
     property string activeWallpaper: "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
     readonly property bool isWallpaperMode: root.appSearchQuery.trim().toLowerCase().startsWith(">wallpaper")
@@ -85,6 +86,13 @@ ShellRoot {
     function openWallpaperPicker() {
         root.closeAllPopups();
         root.appSearchQuery = ">wallpaper";
+        root.wallpaperSelectedIndex = 0;
+        for (let i = 0; i < root.wallpapers.length; i++) {
+            if (root.wallpapers[i].path === root.activeWallpaper) {
+                root.wallpaperSelectedIndex = i;
+                break;
+            }
+        }
         root.appMenuOpen = true;
         if (!wallpapersProc.running)
             wallpapersProc.running = true;
@@ -1931,7 +1939,9 @@ ShellRoot {
 
                             delegate: Item {
                                 required property var modelData
+                                required property int index
                                 readonly property bool isActiveWp: !modelData.isAddButton && modelData.path === root.activeWallpaper
+                                readonly property bool isSelectedWp: index === root.wallpaperSelectedIndex || wpMouse.containsMouse
                                 width: modelData.isAddButton ? 116 : 158
                                 height: wallpaperCarousel.height
 
@@ -1939,11 +1949,11 @@ ShellRoot {
                                     anchors.fill: parent
                                     radius: 14
                                     color: modelData.isAddButton
-                                        ? (wpMouse.containsMouse ? root.themeAccentSoft : root.themePillBg)
+                                        ? (isSelectedWp ? root.themeAccentSoft : root.themePillBg)
                                         : root.themePillBg
-                                    border.width: isActiveWp ? 2 : 1
-                                    border.color: isActiveWp ? root.themeAccent : (wpMouse.containsMouse ? root.themeTextMuted : root.themeRim)
-                                    scale: wpMouse.containsMouse ? 1.03 : 1.0
+                                    border.width: (isActiveWp || isSelectedWp) ? 2 : 1
+                                    border.color: isActiveWp ? root.themeAccent : (isSelectedWp ? root.themeTextPrimary : root.themeRim)
+                                    scale: isSelectedWp ? 1.03 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                     clip: true
 
@@ -2016,7 +2026,9 @@ ShellRoot {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
+                                        onEntered: root.wallpaperSelectedIndex = index
                                         onClicked: {
+                                            root.wallpaperSelectedIndex = index;
                                             if (modelData.isAddButton) {
                                                 if (!addWallpaperProc.running)
                                                     addWallpaperProc.running = true;
@@ -2176,18 +2188,50 @@ ShellRoot {
                                     onTextChanged: {
                                         root.appSearchQuery = text;
                                         root.launcherSelectedIndex = 0;
+                                        if (root.isWallpaperMode) {
+                                            root.wallpaperSelectedIndex = 0;
+                                            for (let i = 0; i < root.wallpapers.length; i++) {
+                                                if (root.wallpapers[i].path === root.activeWallpaper) {
+                                                    root.wallpaperSelectedIndex = i;
+                                                    break;
+                                                }
+                                            }
+                                        }
                                     }
 
+                                    Keys.onLeftPressed: event => {
+                                        if (root.isWallpaperMode) {
+                                            const total = root.wallpapers.length + 1;
+                                            root.wallpaperSelectedIndex = Math.max(0, Math.min(total - 1, root.wallpaperSelectedIndex - 1));
+                                            wallpaperCarousel.positionViewAtIndex(root.wallpaperSelectedIndex, ListView.Contain);
+                                            event.accepted = true;
+                                        }
+                                    }
+                                    Keys.onRightPressed: event => {
+                                        if (root.isWallpaperMode) {
+                                            const total = root.wallpapers.length + 1;
+                                            root.wallpaperSelectedIndex = Math.max(0, Math.min(total - 1, root.wallpaperSelectedIndex + 1));
+                                            wallpaperCarousel.positionViewAtIndex(root.wallpaperSelectedIndex, ListView.Contain);
+                                            event.accepted = true;
+                                        }
+                                    }
                                     Keys.onUpPressed: {
-                                        if (root.launcherResults.length > 0)
+                                        if (!root.isWallpaperMode && root.launcherResults.length > 0)
                                             root.launcherSelectedIndex = Math.max(0, root.launcherSelectedIndex - 1);
                                     }
                                     Keys.onDownPressed: {
-                                        if (root.launcherResults.length > 0)
+                                        if (!root.isWallpaperMode && root.launcherResults.length > 0)
                                             root.launcherSelectedIndex = Math.min(root.launcherResults.length - 1, root.launcherSelectedIndex + 1);
                                     }
                                     Keys.onReturnPressed: {
-                                        if (root.launcherResults.length > 0) {
+                                        if (root.isWallpaperMode) {
+                                            if (root.wallpaperSelectedIndex === root.wallpapers.length) {
+                                                if (!addWallpaperProc.running)
+                                                    addWallpaperProc.running = true;
+                                            } else if (root.wallpaperSelectedIndex >= 0 && root.wallpaperSelectedIndex < root.wallpapers.length) {
+                                                root.setWallpaper(root.wallpapers[root.wallpaperSelectedIndex].path);
+                                            }
+                                        } else if (root.launcherResults.length > 0) {
                                             const idx = Math.max(0, Math.min(root.launcherResults.length - 1, root.launcherSelectedIndex));
                                             root.executeLauncherItem(root.launcherResults[idx]);
                                         }
@@ -2232,10 +2276,10 @@ ShellRoot {
                 }
             }
 
-            // 8. Floating Bottom Dock (Terminal, Browser, Nautilus + Divider + SVG Menu Button)
+            // 8. Floating Bottom Dock (hidden when launcher covers bottom edge so dock never steals clicks)
             PanelWindow {
                 id: bottomDockWindow
-                visible: screenScope.isPrimary
+                visible: screenScope.isPrimary && !root.appMenuOpen
                 screen: screenScope.modelData
                 color: "transparent"
                 WlrLayershell.layer: WlrLayer.Overlay
