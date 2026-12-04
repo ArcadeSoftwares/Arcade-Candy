@@ -569,7 +569,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 mask: Region {}
                 anchors { top: true; left: true }
-                margins.top: 32
+                margins.top: 31
                 margins.left: 8
                 implicitWidth: 18
                 implicitHeight: 18
@@ -584,7 +584,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 mask: Region {}
                 anchors { top: true; right: true }
-                margins.top: 32
+                margins.top: 31
                 margins.right: 8
                 implicitWidth: 18
                 implicitHeight: 18
@@ -661,7 +661,7 @@ ShellRoot {
                                 anchors.centerIn: parent
                                 width: 16
                                 height: 16
-                                source: "file:///usr/share/calamares/branding/arcade/logo.png"
+                                source: "file:///usr/share/plymouth/themes/arcade/logo.png"
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 visible: status === Image.Ready
@@ -888,7 +888,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; left: true }
-                margins.top: 32
+                margins.top: 31
                 margins.left: 8
                 implicitWidth: 252
                 implicitHeight: systemMenuCol.implicitHeight + 40
@@ -1028,7 +1028,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true }
-                margins.top: 32
+                margins.top: 31
                 implicitWidth: 460
                 implicitHeight: 156
 
@@ -1179,7 +1179,7 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; right: true }
-                margins.top: 32
+                margins.top: 31
                 margins.right: 8
                 implicitWidth: 324
                 implicitHeight: controlCol.implicitHeight + 44

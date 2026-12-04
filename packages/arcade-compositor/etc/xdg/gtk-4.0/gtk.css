@@ -1,0 +1,6 @@
+window.maximized,
+window.maximized > decoration,
+window.tiled,
+window.tiled > decoration {
+    border-radius: 14px;
+}
