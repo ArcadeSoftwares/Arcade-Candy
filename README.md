@@ -1,58 +1,93 @@
+<div align="center">
+
 # Arcade Candy
 
-**Arcade Candy** is the custom Wayland desktop environment for **Arcade OS**, combining a **Wayfire** stacking compositor with **Quickshell** (`wlr-layer-shell`, `ext-session-lock-v1`, `wlr-foreign-toplevel-management-v1`), a **Hyprland + greetd** login greeter, and a lightweight sunset-mahogany Liquid Glass design built to run smoothly on 2 GB RAM hardware.
+**A lightweight, macOS- and Liquid Glass–inspired Wayland desktop environment for Arcade OS.**
 
-> **New session / AI assistant?** Read [PROGRESS.md](PROGRESS.md) first for the full architecture, solved gotchas, and milestone status.
+Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — engineered for smooth animations and low memory usage down to 2 GB RAM.
 
-## Features
+![Wayland](https://img.shields.io/badge/Wayland-Compositor-1D1114?style=flat-square&logo=wayland&logoColor=F59E0B)
+![Wayfire](https://img.shields.io/badge/Desktop-Wayfire-1D1114?style=flat-square&colorA=1D1114&colorB=F59E0B)
+![Quickshell](https://img.shields.io/badge/Shell-Quickshell_QML-1D1114?style=flat-square&colorA=1D1114&colorB=EC4899)
+![Hyprland](https://img.shields.io/badge/Greeter-Hyprland_%2B_greetd-1D1114?style=flat-square&colorA=1D1114&colorB=8B5CF6)
+![License](https://img.shields.io/badge/License-GPL--3.0--or--later-1D1114?style=flat-square)
 
-- **Wayfire Desktop Session (`arcade-compositor`):**
-  - Stacking/floating windows with dock-targeted Magic Lamp (`squeezimize`) minimize/restore animations and `zoom` open/close transitions (`400ms`).
-  - Thin `8px` outer screen frame with `18px` concave `Shape` corner fillets and a `3px` maximized-window gap so the wallpaper remains visible around all edges.
-  - Rounded `14px` maximized window corners for GTK3/GTK4 (`gtk.css` + `overflow: hidden`) and Firefox (`widget.gtk.rounded-bottom-corners.enabled`).
-- **32 px macOS/KDE-Style Top Bar & Liquid-Edge Drawers:**
-  - **Left:** Plymouth white logo System Menu (`Lock Screen`, `Change Session`, `Install Arcade OS` on live boot, `Restart`, `Shut Down`) + clean bold active application name.
-  - **Center:** Clock (`h:mm AP`), expanding on hover to `ddd, MMM d · h:mm AP` and toggling the liquid-edge CPU/RAM Circular Gauges & MPRIS Media HUD on click.
-  - **Right:** Status cluster (Notifications, Wi-Fi, Bluetooth, laptop Battery `%`), toggling the liquid-edge Control Center (Wi-Fi network list & toggle, Bluetooth toggle, vertical Sound & Brightness pill sliders).
-- **Floating Dock & Caelestia-Style Bottom-Edge Launcher:**
-  - Pinned **Terminal** (`kgx`), **Browser** (`firefox`), and **Files** (`nautilus`) plus running/minimized Wayland windows (`ToplevelManager` + `setRectangle`), scroll-wheel icon resize (`30px`–`56px`), launch bounce animation, and `2×2` SVG Menu trigger.
-  - Bottom-edge liquid launcher (`Super + Space`) with dynamic animated height, app filtering, keyboard navigation (`Up`/`Down`/`Return`/`Escape`), and `>` command mode.
-- **Session Lockscreen (`lock/shell.qml`):**
-  - Activated via `qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate` (`Super + L` / `Super + M` / System Menu) with `ARCADE_LOCK_NOW=1` fallback, PAM unlock, soft-faded MPRIS media card with 3-layer animated music waves, and right-edge `Change Session` / `Restart` / `Power Off` bookmark tab.
-- **Login Greeter (`arcade-greeter`):**
-  - `greetd` + Hyprland + Quickshell greeter with liquid-edge outer border, status dock, dynamic `.desktop` session selector, user picker, and zero-black-flash transition.
+</div>
 
-## Folder Structure
+---
+
+> **Starting a new session or AI handoff?** Read [`PROGRESS.md`](PROGRESS.md) first for solved technical rules, package versions, and milestone tracking.
+
+## Overview
+
+**Arcade Candy** delivers a cohesive Wayland experience across boot, login, desktop, and lockscreen:
+
+| Layer | Technology | Package | Purpose |
+|---|---|---|---|
+| **Desktop Compositor** | Wayfire (`wayfire.ini`) | `arcade-compositor` | Stacking/floating windows, Magic Lamp (`squeezimize`) minimize, `zoom` transitions |
+| **Desktop Shell** | Quickshell (`wlr-layer-shell`) | `arcade-compositor` | Top menu bar, liquid-edge drawers, edge borders, dock, launcher, wallpaper engine |
+| **Session Lock** | Quickshell (`ext-session-lock-v1`) | `arcade-compositor` | PAM-authenticated lockscreen, MPRIS multi-wave media bar, power/session drawer |
+| **Login Greeter** | Hyprland + `greetd` + Quickshell | `arcade-greeter` | Theme-aware login UI, dynamic session discovery, user switcher |
+
+---
+
+## Key Capabilities
+
+### Desktop Shell & Liquid-Edge UI
+- **8 px Frame & 3 px Maximized Gap:** Lightweight thin edge strips and `18px` `Shape`-based concave corner fillets frame the screen while reserving a crisp `3px` wallpaper gap around maximized apps.
+- **32 px Top Bar:** Features the Plymouth logo system menu, clean active application title (`Files`, `Console`, `Firefox`), a hover-expanding clock (`h:mm AP` → `ddd, MMM d · h:mm AP`), and right-side status icons (Notifications, Wi-Fi, Bluetooth, laptop Battery `%`).
+- **Liquid-Edge Drawers:** Top-bar menus expand seamlessly from the bar edge with smooth `OutCubic` / `OutQuint` motion:
+  - **System Menu:** `Wallpaper`, `Lock Screen`, `Change Session`, `Install Arcade OS` (live boot), `Restart`, and `Shut Down`.
+  - **Performance & Media HUD:** Circular CPU and RAM arc gauges alongside live MPRIS media controls.
+  - **Control Center:** Wi-Fi toggle + nearby network scanner, Bluetooth toggle, and vertical Sound & Brightness pill sliders.
+- **Uniform Rounded Windows:** Enforces `14px` rounded corners on maximized/tiled GTK3/GTK4 windows (`gtk.css` + `overflow: hidden`) and Firefox (`widget.gtk.rounded-bottom-corners.enabled`).
+
+### Dock, Launcher & Wallpaper Switcher
+- **Floating Bottom Dock:** Pinned **Terminal** (`kgx`), **Browser** (`firefox`), and **Files** (`nautilus`) plus open Wayland windows via `ToplevelManager`, dock-targeted `squeezimize` minimize rectangles (`setRectangle`), launch bounce animation, and scroll-wheel icon resizing (`30px`–`56px`).
+- **Bottom-Edge Search & `>` Command Launcher (`Super + Space`):** Grows dynamically out of the bottom border with animated height, keyboard navigation (`Up` / `Down` / `Return` / `Escape`), `.desktop` app filtering, and `>` system commands.
+- **Native Wallpaper Engine (`>wallpaper`):** Dual-layer crossfading `WlrLayer.Background` renderer in Quickshell with bundled presets (`/usr/share/wallpapers/ArcadeCandy/`), user wallpapers (`~/Pictures/Wallpapers/`), persistence in `~/.config/arcade-candy/wallpaper`, and a **`+ Add Wallpaper`** file picker (`zenity` / `kdialog` / `tkinter`).
+
+### Lockscreen & Login Greeter
+- **Session Lock (`Super + L` / `Super + M`):** Uses `WlSessionLock` via Wayfire's `session-lock` plugin and PAM authentication, featuring a soft-faded album-art MPRIS card with 3-layer animated music waves and a right-edge bookmark menu (`Change Session`, `Restart`, `Power Off`).
+- **2 GB RAM Optimized:** Eliminates full-screen ARGB overlays, removes offscreen MSAA FBO icon layers, disables `wobbly` mesh shaders, lazy-loads launcher indices, and gates lockscreen timers on `lock.locked`.
+
+---
+
+## Repository Structure
 
 ```text
 Arcade-Candy/
-├── LICENSE
-├── PROGRESS.md                     # AI session handoff, solved rules, and milestone tracker
+├── LICENSE                                  # GPL-3.0-or-later license
+├── PROGRESS.md                              # Session handoff, solved rules, and milestone tracker
 ├── README.md
 ├── assets/
-│   └── wallpapers/                 # Local wallpaper asset placeholder (4K PNG lives in Arcade-OS)
+│   └── wallpapers/                          # Local placeholder (default 4K PNG lives in Arcade-OS)
 ├── docs/
-│   ├── architecture.md             # Compositor, shell, greeter, IPC, and Wayland protocols
-│   ├── design-system.md            # Color tokens, geometry, typography, motion, 2 GB RAM budget
-│   ├── integration.md              # Packaging & publishing to Arcade-OS/local-repo (arcade-local)
-│   └── keybinds.md                 # Keyboard shortcuts, mouse gestures, and '>' launcher commands
+│   ├── architecture.md                      # Compositor, shell, greeter, IPC, and Wayland protocols
+│   ├── design-system.md                     # Palette tokens, geometry, typography, motion, RAM budget
+│   ├── integration.md                       # Packaging & syncing with Arcade-OS/local-repo
+│   └── keybinds.md                          # Shortcuts, mouse gestures, and '>' launcher commands
 ├── packages/
-│   ├── arcade-compositor/          # Wayfire session, desktop UI, lockscreen, GTK/Firefox overrides
+│   ├── arcade-compositor/                   # Wayfire session, desktop shell, lockscreen & themes
 │   │   ├── PKGBUILD
 │   │   ├── arcade-session
 │   │   ├── arcade.desktop
-│   │   └── etc/
-│   │       ├── arcade-candy/
-│   │       │   ├── desktop/shell.qml
-│   │       │   └── lock/shell.qml
-│   │       ├── firefox/arcade-candy.js
-│   │       ├── pam.d/arcade-lock
-│   │       └── xdg/
-│   │           ├── gtk-3.0/gtk.css
-│   │           ├── gtk-4.0/gtk.css
-│   │           ├── hypr/hyprland.lua
-│   │           └── wayfire/wayfire.ini
-│   └── arcade-greeter/             # greetd + Hyprland + Quickshell login greeter
+│   │   ├── etc/
+│   │   │   ├── arcade-candy/
+│   │   │   │   ├── desktop/shell.qml        # Top bar, borders, drawers, dock, launcher & wallpaper engine
+│   │   │   │   └── lock/shell.qml           # WlSessionLock + PAM lockscreen & multi-wave media bar
+│   │   │   ├── firefox/arcade-candy.js      # Wayland rounded bottom corners preference
+│   │   │   ├── pam.d/arcade-lock            # PAM auth rules for lockscreen
+│   │   │   └── xdg/
+│   │   │       ├── gtk-3.0/gtk.css          # Rounded maximized GTK3 window rules
+│   │   │       ├── gtk-4.0/gtk.css          # Rounded maximized GTK4 + overflow clipping
+│   │   │       ├── hypr/hyprland.lua        # Optional nested Hyprland test config
+│   │   │       └── wayfire/wayfire.ini      # Primary Wayfire compositor config & autostart
+│   │   └── usr/share/wallpapers/ArcadeCandy/
+│   │       ├── angel-wings.jpg
+│   │       ├── palm-reflection.jpg
+│   │       └── the-end.jpg
+│   └── arcade-greeter/                      # greetd + Hyprland + Quickshell login greeter
 │       ├── PKGBUILD
 │       ├── arcade-candy.conf
 │       ├── arcade-greeter-session
@@ -61,33 +96,58 @@ Arcade-Candy/
 │           ├── hypr-greeter.lua
 │           └── shell.qml
 └── scripts/
-    ├── dev.sh                      # Automation CLI: build | test | hotreload | iso | status
-    ├── build-repo.sh               # Standalone pacman repo builder
-    └── test-nested.sh              # Nested Wayfire / Hyprland test launcher
+    ├── dev.sh                               # Main CLI: build | test | hotreload | iso | status
+    ├── build-repo.sh                        # Standalone pacman repo builder
+    └── test-nested.sh                       # Nested Wayfire / Hyprland runner
 ```
+
+---
 
 ## Quick Start
 
 ```bash
-# Build packages and hot-reload into ../Arcade-OS ISO (~60s)
+# Build packages into ../Arcade-OS/local-repo and hot-reload the ISO (~60s)
 ./scripts/dev.sh hotreload
 
-# Build packages only into ../Arcade-OS/local-repo
+# Build Arch packages only (without rebuilding the ISO)
 ./scripts/dev.sh build
 
-# Build full clean ISO
+# Build packages and perform a clean full ISO build
 ./scripts/dev.sh iso
 
-# Test nested session locally (Wayfire or Hyprland)
+# Launch a nested session locally for quick UI testing
 ./scripts/dev.sh test
 
-# Show git status and built packages
+# Inspect git status and local-repo packages
 ./scripts/dev.sh status
 ```
 
+---
+
+## Essential Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Super + Space` | Open bottom-edge App & `>` Command Launcher (`>wallpaper` for wallpaper switcher) |
+| `Super + Enter` | Open Terminal (`kgx`) |
+| `Super + H` | Minimize window into dock (`squeezimize`) |
+| `Super + F` | Toggle maximize |
+| `Super + Q` | Close focused window |
+| `Super + L` / `Super + M` | Lock session (`arcade-lock`) |
+
+See [`docs/keybinds.md`](docs/keybinds.md) for the complete reference.
+
+---
+
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Liquid Glass Design System](docs/design-system.md)
-- [Arcade-OS Integration Guide](docs/integration.md)
-- [Keybinds & Launcher Commands](docs/keybinds.md)
+- [**Architecture**](docs/architecture.md) — Compositor, shell modules, IPC targets, and Wayland protocols
+- [**Design System**](docs/design-system.md) — Color palette, spacing, typography, motion curves, and 2 GB RAM budget
+- [**Arcade-OS Integration**](docs/integration.md) — `arcade-local` packaging, `hotreload`, and ISO profile setup
+- [**Keybinds & Commands**](docs/keybinds.md) — Keyboard shortcuts, dock gestures, and `>` launcher commands
+
+---
+
+## License
+
+Licensed under the **GNU General Public License v3.0 or later** — see [`LICENSE`](LICENSE) for details.
