@@ -500,7 +500,7 @@ ShellRoot {
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
             // 1. Lightweight 8px Edge Borders (separate thin strips = zero full-screen ARGB lag!)
-            //    exclusiveZone: 10 leaves a crisp 2px gap between the 8px border and maximized apps.
+            //    exclusiveZone: 13 leaves a crisp 5px Hyprland-style gap between the 8px border and maximized apps.
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
@@ -508,7 +508,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 10
+                exclusiveZone: 13
                 implicitWidth: 8
                 anchors { top: true; bottom: true; left: true }
             }
@@ -519,7 +519,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 10
+                exclusiveZone: 13
                 implicitWidth: 8
                 anchors { top: true; bottom: true; right: true }
             }
@@ -530,7 +530,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 10
+                exclusiveZone: 13
                 implicitHeight: 8
                 anchors { bottom: true; left: true; right: true }
             }
@@ -606,7 +606,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Auto
-                exclusiveZone: 38
+                exclusiveZone: 41
                 implicitHeight: 36
                 anchors { top: true; left: true; right: true }
 
@@ -678,7 +678,7 @@ ShellRoot {
                             }
                         }
 
-                        // Apple-style Bold App Name + Window Titlebar Controls when maximized/fullscreen
+                        // Apple-style Bold App Name + App Menu Actions (no raw @host title)
                         Text {
                             visible: root.activeAppName.length > 0
                             anchors.verticalCenter: parent.verticalCenter
@@ -689,15 +689,44 @@ ShellRoot {
                             font.weight: Font.Bold
                         }
 
-                        Text {
-                            visible: root.isAppMaximized && root.activeToplevel && root.activeToplevel.title.length > 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(260, implicitWidth)
-                            elide: Text.ElideRight
-                            text: "—  " + (root.activeToplevel ? root.activeToplevel.title : "")
-                            color: root.themeTextMuted
-                            font.family: "Inter"
-                            font.pixelSize: 11
+                        // App-specific Apple-style menu bar actions
+                        Repeater {
+                            model: {
+                                const app = root.activeAppName.toLowerCase();
+                                if (app.indexOf("console") !== -1 || app.indexOf("term") !== -1 || app.indexOf("kgx") !== -1)
+                                    return [{ label: "New Terminal", cmd: "kgx" }];
+                                if (app.indexOf("firefox") !== -1)
+                                    return [{ label: "New Window", cmd: "firefox" }, { label: "Private", cmd: "firefox --private-window" }];
+                                if (app.indexOf("nautilus") !== -1 || app.indexOf("files") !== -1)
+                                    return [{ label: "New Window", cmd: "nautilus" }, { label: "Home", cmd: "nautilus \"$HOME\"" }];
+                                return [];
+                            }
+                            delegate: Rectangle {
+                                required property var modelData
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 22
+                                width: appActionLbl.implicitWidth + 14
+                                radius: 11
+                                color: appActionM.containsMouse ? root.themePillBg : "transparent"
+
+                                Text {
+                                    id: appActionLbl
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: root.themeTextMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+
+                                MouseArea {
+                                    id: appActionM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Quickshell.execDetached(["sh", "-c", "nohup " + modelData.cmd + " >/dev/null 2>&1 &"])
+                                }
+                            }
                         }
 
                         // Compact Titlebar Window Actions when maximized (Minimize / Restore / Close)
