@@ -11,7 +11,7 @@
 
 ## 2. Package Architecture
 
-- **`packages/arcade-compositor/`** (`0.1.0-36`) -> Depends on `wayfire`, `quickshell`, `adwaita-cursors`, `inter-font`, `zenity`, `xdg-desktop-portal-wlr`, `gnome-console`, `nautilus`, `firefox`, `swaybg`, `qt6-wayland`, `polkit`. Installs:
+- **`packages/arcade-compositor/`** (`0.1.0-38`) -> Depends on `wayfire`, `quickshell`, `adwaita-cursors`, `inter-font`, `zenity`, `xdg-desktop-portal-wlr`, `gnome-console`, `nautilus`, `firefox`, `swaybg`, `qt6-wayland`, `polkit`. Installs:
   - `/usr/bin/arcade-session` & `/usr/share/wayland-sessions/arcade.desktop` (`Arcade Candy`)
   - `/etc/xdg/wayfire/wayfire.ini` (Wayfire compositor config)
   - `/etc/xdg/gtk-3.0/gtk.css` & `/etc/xdg/gtk-4.0/gtk.css` (copied to `~/.config/` on session start for `14px` rounded maximized windows)

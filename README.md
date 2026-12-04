@@ -60,8 +60,6 @@ Arcade-Candy/
 ├── LICENSE                                  # GPL-3.0-or-later license
 ├── PROGRESS.md                              # Session handoff, solved rules, and milestone tracker
 ├── README.md
-├── assets/
-│   └── wallpapers/                          # Local placeholder (default 4K PNG lives in Arcade-OS)
 ├── docs/
 │   ├── architecture.md                      # Compositor, shell, greeter, IPC, and Wayland protocols
 │   ├── design-system.md                     # Palette tokens, geometry, typography, motion, RAM budget
@@ -81,8 +79,7 @@ Arcade-Candy/
 │   │   │   └── xdg/
 │   │   │       ├── gtk-3.0/gtk.css          # Rounded maximized GTK3 window rules
 │   │   │       ├── gtk-4.0/gtk.css          # Rounded maximized GTK4 + overflow clipping
-│   │   │       ├── hypr/hyprland.lua        # Optional nested Hyprland test config
-│   │   │       └── wayfire/wayfire.ini      # Primary Wayfire compositor config & autostart
+│   │   │       └── wayfire/wayfire.ini      # Wayfire compositor config & autostart
 │   │   └── usr/share/wallpapers/ArcadeCandy/
 │   │       ├── angel-wings.jpg
 │   │       ├── palm-reflection.jpg
@@ -98,7 +95,7 @@ Arcade-Candy/
 └── scripts/
     ├── dev.sh                               # Main CLI: build | test | hotreload | iso | status
     ├── build-repo.sh                        # Standalone pacman repo builder
-    └── test-nested.sh                       # Nested Wayfire / Hyprland runner
+    └── test-nested.sh                       # Nested Wayfire test runner
 ```
 
 ---

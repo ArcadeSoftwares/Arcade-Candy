@@ -17,20 +17,10 @@ ShellRoot {
 
     readonly property string username: Quickshell.env("USER") || "arcade"
     readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
-    readonly property string arcadeLogoPrimary: "file:///usr/share/calamares/branding/arcade/logo.png"
-    readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
-    readonly property var unsplashWallpapers: [
-        { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Bailey Zindel on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85", credit: "Photo by v2osk on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Sebastian Unrau on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Casey Horner on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Kalen Emsley on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Pietro De Grandi on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Robert Lukeman on Unsplash" },
-        { url: "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Blake Verdoorn on Unsplash" }
-    ]
-    property string activeWallpaper: unsplashWallpapers[0].url
-    property string activeCredit: unsplashWallpapers[0].credit
+    readonly property string arcadeLogoPrimary: "file:///usr/share/plymouth/themes/arcade/logo.png"
+    readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/logo.png"
+    property string activeWallpaper: fallbackWallpaper
+    property string activeCredit: "Arcade Candy"
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
@@ -167,10 +157,27 @@ ShellRoot {
 
     signal authFailed()
 
-    function pickRandomWallpaper() {
-        const idx = Math.floor(Math.random() * unsplashWallpapers.length);
-        activeWallpaper = unsplashWallpapers[idx].url;
-        activeCredit = unsplashWallpapers[idx].credit;
+    Process {
+        id: syncWpProc
+        command: ["sh", "-c", "[ -f \"$HOME/.config/arcade-candy/wallpaper\" ] && cat \"$HOME/.config/arcade-candy/wallpaper\" 2>/dev/null || true"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim();
+                if (p) {
+                    root.activeWallpaper = "file://" + p;
+                    root.activeCredit = p.split("/").pop().replace(/\.[^.]+$/, "");
+                } else {
+                    root.activeWallpaper = root.fallbackWallpaper;
+                    root.activeCredit = "Arcade Candy";
+                }
+            }
+        }
+        Component.onCompleted: running = true
+    }
+
+    function syncDesktopWallpaper() {
+        if (!syncWpProc.running)
+            syncWpProc.running = true;
     }
 
     function formatDuration(seconds) {
@@ -195,7 +202,7 @@ ShellRoot {
 
     Timer {
         id: unlockTimer
-        interval: 300
+        interval: 420
         onTriggered: {
             lock.locked = false;
             root.unlocking = false;
@@ -219,8 +226,6 @@ ShellRoot {
             scale: filletRoot.filletSize / 16.0
             transformOrigin: Item.TopLeft
             antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
             ShapePath {
                 strokeColor: "transparent"
                 fillColor: filletRoot.filletColor
@@ -404,7 +409,7 @@ ShellRoot {
                     }
 
                     Behavior on enterProgress {
-                        NumberAnimation { duration: 300; easing.type: Easing.InOutCubic }
+                        NumberAnimation { duration: 360; easing.type: Easing.OutQuint }
                     }
 
                     NumberAnimation {
@@ -413,17 +418,17 @@ ShellRoot {
                         property: "enterProgress"
                         from: 0
                         to: 1
-                        duration: 420
-                        easing.type: Easing.OutCubic
+                        duration: 500
+                        easing.type: Easing.OutQuint
                     }
 
-                    // Fullscreen background layer (stays opaque during unlock so Wayland never shows a black screen)
+                    // Fullscreen background layer (macOS parallax zoom-in/out while keeping desktop transition opaque)
                     Item {
                         id: bgLayer
                         anchors.fill: parent
-                        opacity: root.unlocking ? 1.0 : scene.enterProgress
-                        scale: root.unlocking ? 1.04 : (1.0 + (1.0 - scene.enterProgress) * 0.04)
-                        Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                        opacity: root.unlocking ? 1.0 : Math.min(1.0, scene.enterProgress * 1.4)
+                        scale: root.unlocking ? 1.045 : (1.0 + (1.0 - scene.enterProgress) * 0.045)
+                        Behavior on scale { NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
 
                         Item {
                             id: bgImages
@@ -631,20 +636,21 @@ ShellRoot {
                         }
                     }
 
-                    // Top-center large modern clock & date (hidden when password screen opens)
+                    // Top-center large modern clock & date (macOS Sonoma float + scale transition)
                     Column {
                         anchors.top: parent.top
                         anchors.topMargin: Math.max(46, scene.height * 0.075)
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 2
-                        opacity: root.unlockOpen ? 0 : scene.enterProgress
+                        opacity: (root.unlockOpen || root.unlocking) ? 0 : scene.enterProgress
                         visible: opacity > 0.01
+                        scale: 0.94 + 0.06 * scene.enterProgress
                         transform: Translate {
-                            y: (1 - scene.enterProgress) * -14 + (root.unlockOpen ? -36 : 0)
-                            Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                            y: (1 - scene.enterProgress) * -28 + (root.unlockOpen ? -36 : 0)
+                            Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
                         }
 
-                        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -670,12 +676,18 @@ ShellRoot {
                         }
                     }
 
-                    // CENTER PASSWORD ENTRY VIEW (smooth macOS fade + scale transition)
+                    // CENTER PASSWORD ENTRY VIEW (macOS scale-up + lift unlock transition)
                     Column {
                         id: centerPasswordArea
                         visible: lockSurface.isPrimary && opacity > 0.01
-                        opacity: root.unlockOpen ? scene.enterProgress : 0
-                        scale: root.unlocking ? 1.06 : (root.unlockOpen ? 1.0 : 0.95)
+                        opacity: root.unlocking ? 0 : (root.unlockOpen ? scene.enterProgress : 0)
+                        scale: root.unlocking ? 1.08 : (root.unlockOpen ? 1.0 : 0.94)
+                        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
+                        transform: Translate {
+                            y: root.unlocking ? -24 : 0
+                            Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutQuint } }
+                        }
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: 24
                         spacing: 16
@@ -1638,7 +1650,7 @@ ShellRoot {
         function activate(): void {
             if (lock.locked)
                 return;
-            root.pickRandomWallpaper();
+            root.syncDesktopWallpaper();
             root.unlocking = false;
             root.unlockOpen = false;
             root.powerMenuOpen = false;
