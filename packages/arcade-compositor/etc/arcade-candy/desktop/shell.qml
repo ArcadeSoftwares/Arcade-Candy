@@ -508,8 +508,24 @@ ShellRoot {
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
 
-            // 1. Lightweight 8px Edge Borders + 3px transparent gap
-            //    Using implicitWidth/implicitHeight = 11 with ExclusionMode.Auto forces Wayfire to leave a 3px gap!
+            // 1. Top Bar & Bottom Edge declared BEFORE Left/Right strips so they span full screen width (0..width) with zero side gap!
+            PanelWindow {
+                id: bottomBorderWindow
+                visible: screenScope.isPrimary
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Auto
+                implicitHeight: 11
+                anchors { bottom: true; left: true; right: true }
+
+                Rectangle {
+                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+                    height: 8
+                    color: root.themeSurfaceSolid
+                }
+            }
             PanelWindow {
                 visible: screenScope.isPrimary
                 screen: screenScope.modelData
@@ -539,22 +555,6 @@ ShellRoot {
                 Rectangle {
                     anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
                     width: 8
-                    color: root.themeSurfaceSolid
-                }
-            }
-            PanelWindow {
-                visible: screenScope.isPrimary
-                screen: screenScope.modelData
-                color: "transparent"
-                WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                exclusionMode: ExclusionMode.Auto
-                implicitHeight: 11
-                anchors { bottom: true; left: true; right: true }
-
-                Rectangle {
-                    anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
-                    height: 8
                     color: root.themeSurfaceSolid
                 }
             }
@@ -632,6 +632,8 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Auto
                 implicitHeight: 35
                 anchors { top: true; left: true; right: true }
+                margins.left: -11
+                margins.right: -11
 
                 Rectangle {
                     anchors { top: parent.top; left: parent.left; right: parent.right }
