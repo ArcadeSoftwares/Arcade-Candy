@@ -5,4 +5,5 @@ window.tiled,
 window.tiled > decoration,
 window.tiled > contents {
     border-radius: 14px;
+    overflow: hidden;
 }
