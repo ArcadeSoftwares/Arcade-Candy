@@ -25,8 +25,7 @@ cmd_build() {
     mkdir -p "${REPO_DIR}"
     # Remove old Candy package tarballs before building fresh ones
     rm -f "${REPO_DIR}"/arcade-compositor-*.pkg.tar.zst \
-          "${REPO_DIR}"/arcade-greeter-*.pkg.tar.zst \
-          "${REPO_DIR}"/arcade-shell-*.pkg.tar.zst
+          "${REPO_DIR}"/arcade-greeter-*.pkg.tar.zst
 
     for pkg_dir in "${CANDY_DIR}"/packages/*; do
         [[ -f "${pkg_dir}/PKGBUILD" ]] || continue
