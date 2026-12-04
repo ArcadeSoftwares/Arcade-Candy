@@ -1,26 +1,26 @@
-# Arcade Crystal — Project Progress & AI Session Handoff
+# Arcade Candy — Project Progress & AI Session Handoff
 
 > **Read this file first at the start of any new coding session.** It contains the complete context, architecture, rules, known bugs, and current milestone status so no re-explanation is needed.
 
 ## 1. Project Identity & Repos
 
 - **OS Repo:** `/home/abhi9av/Desktop/Arcade-OS` (archiso-based Arch Linux ISO, branch `main`, stock `linux` kernel, KDE/Plasma stripped; `pre-kde-removal` git tag preserves old KDE state).
-- **GUI Repo:** `/home/abhi9av/Desktop/Arcade-Crystal` (this repo, branch `main`).
-- **Desktop Name:** **Arcade Crystal** — Theme-aware macOS-inspired Wayland DE built on **Wayfire** (desktop session) + **Hyprland** (greeter) + **Quickshell** (`wlr-layer-shell`, `ext-session-lock-v1`, `wlr-foreign-toplevel-management-v1`) + **greetd**.
+- **GUI Repo:** `/home/abhi9av/Desktop/Arcade-Candy` (this repo, branch `main`).
+- **Desktop Name:** **Arcade Candy** — Theme-aware macOS-inspired Wayland DE built on **Wayfire** (desktop session) + **Hyprland** (greeter) + **Quickshell** (`wlr-layer-shell`, `ext-session-lock-v1`, `wlr-foreign-toplevel-management-v1`) + **greetd**.
 - **Git Tag:** `login-screen-rc1` marks the near-final login/greeter UI (`greetd/shell.qml`).
 - **License:** GPL-3.0-or-later (`LICENSE`).
 
 ## 2. Architecture Overview
 
 - `packages/arcade-compositor/` -> Builds `arcade-compositor` (`wayfire`, `quickshell`, `adwaita-cursors`, `xdg-desktop-portal-wlr`, `gnome-console`, `firefox`, `swaybg`, `qt6-wayland`, `polkit`). Installs:
-  - `/usr/bin/arcade-session` (`XDG_CURRENT_DESKTOP="Arcade Crystal"`, launches `wayfire -c /etc/xdg/wayfire/wayfire.ini`)
-  - `/usr/share/wayland-sessions/arcade.desktop` (`DesktopNames=Arcade Crystal`)
+  - `/usr/bin/arcade-session` (`XDG_CURRENT_DESKTOP="Arcade Candy"`, launches `wayfire -c /etc/xdg/wayfire/wayfire.ini`)
+  - `/usr/share/wayland-sessions/arcade.desktop` (`DesktopNames=Arcade Candy`)
   - `/etc/xdg/wayfire/wayfire.ini`
-  - `/etc/arcade-crystal/desktop/shell.qml` (Top Bar + `~/Desktop` Icons + Bottom App-Icon Dock)
-  - `/etc/arcade-crystal/lock/shell.qml` (`WlSessionLock` + PAM lockscreen)
+  - `/etc/arcade-candy/desktop/shell.qml` (Top Bar + `~/Desktop` Icons + Bottom App-Icon Dock)
+  - `/etc/arcade-candy/lock/shell.qml` (`WlSessionLock` + PAM lockscreen)
   - `/etc/pam.d/arcade-lock`
-- `packages/arcade-shell/` -> (Legacy scaffold; active desktop UI currently lives in `arcade-compositor/etc/arcade-crystal/desktop/shell.qml`).
-- `packages/arcade-greeter/` (`0.1.0-19`) -> Builds `arcade-greeter` (`greetd`, `quickshell`, `hyprland`, `upower`, `adwaita-cursors`, `noto-fonts`). Installs `/usr/bin/arcade-greeter-session`, `/etc/arcade-crystal/greetd/{config.toml,hypr-greeter.lua,shell.qml}`, and systemd drop-in `/usr/lib/systemd/system/greetd.service.d/arcade-crystal.conf`.
+- `packages/arcade-shell/` -> (Legacy scaffold; active desktop UI currently lives in `arcade-compositor/etc/arcade-candy/desktop/shell.qml`).
+- `packages/arcade-greeter/` (`0.1.0-19`) -> Builds `arcade-greeter` (`greetd`, `quickshell`, `hyprland`, `upower`, `adwaita-cursors`, `noto-fonts`). Installs `/usr/bin/arcade-greeter-session`, `/etc/arcade-candy/greetd/{config.toml,hypr-greeter.lua,shell.qml}`, and systemd drop-in `/usr/lib/systemd/system/greetd.service.d/arcade-candy.conf`.
 
 ## 3. Critical Rules & Gotchas (Already Solved)
 
@@ -30,7 +30,7 @@
    - `wayfire.ini` MUST include `foreign-toplevel` in `[core] plugins` so Quickshell's `ToplevelManager.toplevels` can see, minimize, and restore windows without spawning duplicate instances.
 2. **Zero-Black-Screen Unlock Transitions:**
    - Never fade `bgLayer` or the root `WlSessionLockSurface` `scene` to `opacity: 0` while `lock.locked === true` or before `Greetd.launch()`, as Wayland hides the desktop underneath until unlock completes. Fade only the UI chrome + dark scrim while scaling `bgLayer` slightly (`1.0 -> 1.04`).
-3. **No `/etc/greetd/` or `plymouth-quit` conflicts:** Put Crystal greeter configs in `/etc/arcade-crystal/greetd/` with `ExecStart=/usr/bin/greetd --config /etc/arcade-crystal/greetd/config.toml`.
+3. **No `/etc/greetd/` or `plymouth-quit` conflicts:** Put Candy greeter configs in `/etc/arcade-candy/greetd/` with `ExecStart=/usr/bin/greetd --config /etc/arcade-candy/greetd/config.toml`.
 4. **Pacman repo priority:** `Arcade-OS/build.sh` puts `LOCAL_REPO_DIR` (`Arcade-OS/local-repo`) **before** `CORE_REPO_DIR` (`ArcadeLinux-Core/calamares-core`) in `[arcade-local]`.
 5. **QML Validation:** Always run `/usr/lib/qt6/bin/qmllint` on modified `.qml` files before committing.
 
@@ -43,7 +43,7 @@
 
 ## 5. Milestone Tracker
 
-- [x] **Milestone 0 — Base OS & Scaffold:** Stripped KDE/SDDM from `Arcade-OS`, kept stock `linux` kernel + Plymouth, created `Arcade-Crystal` repo structure and docs.
+- [x] **Milestone 0 — Base OS & Scaffold:** Stripped KDE/SDDM from `Arcade-OS`, kept stock `linux` kernel + Plymouth, created `Arcade-Candy` repo structure and docs.
 - [x] **Milestone 1 — Login GUI (`arcade-greeter`, tagged `login-screen-rc1`):**
   - [x] Theme-aware solid surfaces (`gsettings` light/dark), `8px` outer border with `CornerFillet` inner curves, expanding top-right status dock, bottom liquid-expanding action dock with red `Cancel`/`Back`, dynamic valid `.desktop` session filtering with sliding selection pill, user picker (`+` New Session), and smooth unlock transition.
 - [~] **Milestone 2 — Main Desktop (`arcade-compositor` + `desktop/shell.qml`):**

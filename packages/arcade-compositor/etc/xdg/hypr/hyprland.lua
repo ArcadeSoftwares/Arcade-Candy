@@ -1,4 +1,4 @@
--- Arcade Crystal — Hyprland 0.57+ Lua Configuration
+-- Arcade Candy — Hyprland 0.57+ Lua Configuration
 
 hl.monitor({
     output   = "",
@@ -24,8 +24,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprctl setcursor Adwaita 24")
     hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
     hl.exec_cmd("swaybg -i /usr/share/wallpapers/Arcade/contents/images/3840x2160.png -m fill")
-    hl.exec_cmd("quickshell -p /etc/arcade-crystal/desktop/shell.qml")
-    hl.exec_cmd("quickshell -p /etc/arcade-crystal/lock/shell.qml")
+    hl.exec_cmd("quickshell -p /etc/arcade-candy/desktop/shell.qml")
+    hl.exec_cmd("quickshell -p /etc/arcade-candy/lock/shell.qml")
     hl.exec_cmd("kgx")
     hl.exec_cmd("bash -c 'if [ -d /run/archiso ]; then sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi'")
 end)
@@ -91,12 +91,12 @@ hl.config({
 })
 
 -- Curves & Animations
-hl.curve("crystal", { type = "bezier", points = { {0.22, 1.0}, {0.36, 1.0} } })
-hl.animation({ leaf = "global",     enabled = true, speed = 4, bezier = "crystal" })
-hl.animation({ leaf = "windows",    enabled = true, speed = 4, bezier = "crystal", style = "slide" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 3, bezier = "crystal", style = "popin 85%" })
-hl.animation({ leaf = "fade",       enabled = true, speed = 4, bezier = "crystal" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 4, bezier = "crystal", style = "slide" })
+hl.curve("candy", { type = "bezier", points = { {0.22, 1.0}, {0.36, 1.0} } })
+hl.animation({ leaf = "global",     enabled = true, speed = 4, bezier = "candy" })
+hl.animation({ leaf = "windows",    enabled = true, speed = 4, bezier = "candy", style = "slide" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 3, bezier = "candy", style = "popin 85%" })
+hl.animation({ leaf = "fade",       enabled = true, speed = 4, bezier = "candy" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4, bezier = "candy", style = "slide" })
 
 -- Keybinds
 local mainMod = "SUPER"
@@ -107,8 +107,8 @@ hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
 hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen({ mode = 0 }))
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + H",      hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized"))
-hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.exit()'"))
-hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("qs ipc call arcade-lock activate"))
+hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("sh -c 'qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate >/dev/null 2>&1 || ARCADE_LOCK_NOW=1 quickshell -p /etc/arcade-candy/lock/shell.qml >/dev/null 2>&1 &'"))
+hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("sh -c 'qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate >/dev/null 2>&1 || ARCADE_LOCK_NOW=1 quickshell -p /etc/arcade-candy/lock/shell.qml >/dev/null 2>&1 &'"))
 
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))

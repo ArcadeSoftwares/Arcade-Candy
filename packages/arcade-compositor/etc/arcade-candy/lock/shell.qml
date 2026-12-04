@@ -43,6 +43,7 @@ ShellRoot {
 
     property bool unlocking: false
     property bool unlockOpen: false
+    property bool powerMenuOpen: false
     property bool showPassword: false
     property bool transitionActive: false
     property string statusText: ""
@@ -56,6 +57,16 @@ ShellRoot {
         id: transitionTimer
         interval: 420
         onTriggered: root.transitionActive = false
+    }
+
+    Timer {
+        id: powerCloseTimer
+        interval: 180
+        onTriggered: root.powerMenuOpen = false
+    }
+
+    Process {
+        id: powerProc
     }
     property string pendingPassword: ""
     property var primaryPasswordField: null
@@ -189,6 +200,7 @@ ShellRoot {
             lock.locked = false;
             root.unlocking = false;
             root.unlockOpen = false;
+            root.powerMenuOpen = false;
             root.statusText = "";
         }
     }
@@ -340,7 +352,7 @@ ShellRoot {
 
     WlSessionLock {
         id: lock
-        locked: false
+        locked: Quickshell.env("ARCADE_LOCK_NOW") === "1"
 
         surface: Component {
             WlSessionLockSurface {
@@ -353,7 +365,7 @@ ShellRoot {
                     id: scene
                     anchors.fill: parent
                     readonly property string currentBgUrl: unsplashBg.status === Image.Ready ? root.activeWallpaper : root.fallbackWallpaper
-                    readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
+                    readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Candy · Local Wallpaper"
                     property real enterProgress: 0
                     property real swipeStartY: 0
                     property real mediaPos: root.activePlayer ? root.activePlayer.position : 0
@@ -1440,6 +1452,156 @@ ShellRoot {
                         CornerFillet { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: 8; anchors.rightMargin: 8; filletSize: 18; rotation: 180 }
                         CornerFillet { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8; filletSize: 18; rotation: 270 }
                     }
+
+                    // Right-edge Bookmark Power Tab: shrinks smoothly into the right edge when password screen opens
+                    Item {
+                        id: powerBookmark
+                        visible: lockSurface.isPrimary && width > 1
+                        z: 29
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.rightMargin: 8
+                        anchors.bottomMargin: 20
+                        width: root.unlockOpen ? 0 : (root.powerMenuOpen ? 168 : 48)
+                        height: root.unlockOpen ? 46 : (root.powerMenuOpen ? 112 : 46)
+                        opacity: root.unlockOpen ? 0 : scene.enterProgress
+
+                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+                        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.InOutCubic } }
+                        Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.InOutCubic } }
+
+                        HoverHandler {
+                            enabled: !root.unlockOpen
+                            onHoveredChanged: {
+                                if (hovered && !root.unlockOpen) {
+                                    powerCloseTimer.stop();
+                                    root.powerMenuOpen = true;
+                                } else {
+                                    powerCloseTimer.restart();
+                                }
+                            }
+                        }
+
+                        // Smooth S-curve fillets scaling cleanly with the bookmark tab
+                        CornerFillet {
+                            anchors.bottom: parent.top
+                            anchors.right: parent.right
+                            filletSize: 14 * Math.min(1, powerBookmark.width / 32.0)
+                            rotation: 180
+                            visible: filletSize > 0.5
+                        }
+                        CornerFillet {
+                            anchors.top: parent.bottom
+                            anchors.right: parent.right
+                            filletSize: 14 * Math.min(1, powerBookmark.width / 32.0)
+                            rotation: 90
+                            visible: filletSize > 0.5
+                        }
+
+                        Item {
+                            anchors.fill: parent
+                            clip: true
+
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.rightMargin: -22
+                                radius: 22
+                                antialiasing: true
+                                color: root.themeSurface
+                            }
+
+                            // Compact Bookmark Icon (visible when collapsed)
+                            VectorIcon {
+                                anchors.centerIn: parent
+                                iconSize: 19
+                                strokeColor: root.themeText
+                                opacity: root.powerMenuOpen ? 0 : 1
+                                visible: opacity > 0.01
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                svgPath: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12"
+                            }
+
+                            // Expanded Power Off / Restart menu (visible when hovered)
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                anchors.topMargin: 10
+                                anchors.bottomMargin: 10
+                                spacing: 7
+                                opacity: root.powerMenuOpen && !root.unlockOpen ? 1 : 0
+                                visible: opacity > 0.01
+                                Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                                Repeater {
+                                    model: [
+                                        { label: "Power Off", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", command: ["systemctl", "poweroff"], accent: true },
+                                        { label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", command: ["systemctl", "reboot"], accent: false }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: powerActionItem
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        radius: 13
+                                        antialiasing: true
+                                        color: {
+                                            if (root.isDarkTheme)
+                                                return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#3D2026" : "#252A36") : "#161922";
+                                            return pItemMouse.containsMouse ? (powerActionItem.modelData.accent ? "#FEE2E2" : "#E8ECF2") : "#F4F5F7";
+                                        }
+
+                                        Row {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 12
+                                            spacing: 10
+
+                                            VectorIcon {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                iconSize: 17
+                                                strokeColor: {
+                                                    if (powerActionItem.modelData.accent && pItemMouse.containsMouse)
+                                                        return root.isDarkTheme ? "#FF7B8B" : "#DC2626";
+                                                    return root.themeText;
+                                                }
+                                                svgPath: powerActionItem.modelData.svg
+                                            }
+
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: powerActionItem.modelData.label
+                                                color: {
+                                                    if (powerActionItem.modelData.accent && pItemMouse.containsMouse)
+                                                        return root.isDarkTheme ? "#FF8E9C" : "#DC2626";
+                                                    return root.themeText;
+                                                }
+                                                font.family: root.uiFont
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: pItemMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onEntered: powerCloseTimer.stop()
+                                            onClicked: {
+                                                root.powerMenuOpen = false;
+                                                powerProc.command = powerActionItem.modelData.command;
+                                                powerProc.running = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1453,6 +1615,7 @@ ShellRoot {
             root.pickRandomWallpaper();
             root.unlocking = false;
             root.unlockOpen = false;
+            root.powerMenuOpen = false;
             root.statusText = "";
             lock.locked = true;
         }

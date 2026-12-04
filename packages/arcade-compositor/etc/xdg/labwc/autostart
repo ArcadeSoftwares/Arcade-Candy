@@ -1,7 +1,7 @@
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &
 gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' &
 swaybg -i /usr/share/wallpapers/Arcade/contents/images/3840x2160.png -m fill &
-quickshell -p /etc/arcade-crystal/desktop/shell.qml &
-quickshell -p /etc/arcade-crystal/lock/shell.qml &
+quickshell -p /etc/arcade-candy/desktop/shell.qml &
+quickshell -p /etc/arcade-candy/lock/shell.qml &
 kgx &
 if [ -d /run/archiso ]; then sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares & fi

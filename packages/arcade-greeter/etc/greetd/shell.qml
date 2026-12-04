@@ -43,8 +43,8 @@ ShellRoot {
 
     property var availableUsers: ["arcade"]
     property string selectedUser: "arcade"
-    property var availableSessions: [{ name: "Arcade Crystal", exec: "arcade-session" }]
-    property string selectedSessionName: "Arcade Crystal"
+    property var availableSessions: [{ name: "Arcade Candy", exec: "arcade-session" }]
+    property string selectedSessionName: "Arcade Candy"
     property string selectedSessionExec: "arcade-session"
 
     property string errorText: ""
@@ -150,10 +150,10 @@ ShellRoot {
                         list.push({ name: parts[0], exec: parts[1] });
                     }
                 }
-                // Keep Arcade Crystal first when available
+                // Keep Arcade Candy first when available
                 list.sort((a, b) => {
-                    if (a.name === "Arcade Crystal") return -1;
-                    if (b.name === "Arcade Crystal") return 1;
+                    if (a.name === "Arcade Candy") return -1;
+                    if (b.name === "Arcade Candy") return 1;
                     return a.name.localeCompare(b.name);
                 });
                 if (list.length > 0) {
@@ -457,7 +457,7 @@ ShellRoot {
             id: win
             required property var modelData
             readonly property bool isPrimary: modelData === Quickshell.screens[0]
-            readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Crystal · Local Wallpaper"
+            readonly property string currentCredit: unsplashBg.status === Image.Ready ? root.activeCredit : "Arcade Candy · Local Wallpaper"
 
             property real enterProgress: 0
             property real swipeStartY: 0

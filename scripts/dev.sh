@@ -2,33 +2,33 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CRYSTAL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-ARCADE_OS_DIR="${CRYSTAL_DIR}/../Arcade-OS"
+CANDY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ARCADE_OS_DIR="${CANDY_DIR}/../Arcade-OS"
 REPO_DIR="${ARCADE_OS_DIR}/local-repo"
 
 usage() {
     cat <<EOF
-Arcade Crystal Automation CLI
+Arcade Candy Automation CLI
 
 Usage: ./scripts/dev.sh <command>
 
 Commands:
-  build      Build all Arcade Crystal packages and update Arcade-OS/local-repo
+  build      Build all Arcade Candy packages and update Arcade-OS/local-repo
   test       Launch a nested Hyprland session for fast local testing
-  hotreload  Build Crystal packages, then run Arcade-OS/build.sh --hotreload (~60s)
-  iso        Build Crystal packages, then run Arcade-OS/build.sh --clean
+  hotreload  Build Candy packages, then run Arcade-OS/build.sh --hotreload (~60s)
+  iso        Build Candy packages, then run Arcade-OS/build.sh --clean
   status     Show git status and packages currently in arcade-local
 EOF
 }
 
 cmd_build() {
     mkdir -p "${REPO_DIR}"
-    # Remove old Crystal package tarballs before building fresh ones
+    # Remove old Candy package tarballs before building fresh ones
     rm -f "${REPO_DIR}"/arcade-compositor-*.pkg.tar.zst \
           "${REPO_DIR}"/arcade-greeter-*.pkg.tar.zst \
           "${REPO_DIR}"/arcade-shell-*.pkg.tar.zst
 
-    for pkg_dir in "${CRYSTAL_DIR}"/packages/*; do
+    for pkg_dir in "${CANDY_DIR}"/packages/*; do
         [[ -f "${pkg_dir}/PKGBUILD" ]] || continue
         echo "==> Building $(basename "${pkg_dir}")..."
         (
@@ -60,8 +60,8 @@ cmd_iso() {
 }
 
 cmd_status() {
-    echo "==> Arcade-Crystal git status:"
-    git -C "${CRYSTAL_DIR}" status -s
+    echo "==> Arcade-Candy git status:"
+    git -C "${CANDY_DIR}" status -s
     echo ""
     echo "==> Packages in ${REPO_DIR}:"
     ls -lh "${REPO_DIR}"/*.pkg.tar.zst 2>/dev/null || echo "  (none)"

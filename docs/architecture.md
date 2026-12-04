@@ -1,13 +1,13 @@
-# Arcade Crystal Architecture
+# Arcade Candy Architecture
 
-Arcade Crystal owns 100% of the user-facing desktop experience while delegating low-level DRM/KMS/input/Wayland protocol handling to **Hyprland** and session management to **greetd**.
+Arcade Candy owns 100% of the user-facing desktop experience while delegating low-level DRM/KMS/input/Wayland protocol handling to **Hyprland** and session management to **greetd**.
 
 ## Core Components
 
 | Package | Role | Key Outputs |
 |---|---|---|
 | `arcade-compositor` | Wayland compositor + window rules + keybinds | `hyprland` config under `/etc/xdg/hypr/`, `/usr/share/wayland-sessions/arcade.desktop` |
-| `arcade-shell` | Complete Crystal desktop UI (`wlr-layer-shell`) | Top menu bar, floating dock, Spotlight launcher, Control Center, OSD, notifications |
+| `arcade-shell` | Complete Candy desktop UI (`wlr-layer-shell`) | Top menu bar, floating dock, Spotlight launcher, Control Center, OSD, notifications |
 | `arcade-greeter` | Graphical login / live-session handoff | Greeter binary/UI + `/etc/greetd/config.toml` |
 
 ## Shell Modules (`packages/arcade-shell/src/`)

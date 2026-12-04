@@ -1,10 +1,10 @@
-# Integrating Arcade Crystal into Arcade-OS
+# Integrating Arcade Candy into Arcade-OS
 
-Arcade Crystal builds standard Arch `pacman` packages and publishes them to `../Arcade-OS/local-repo/` (the `arcade-local` repository).
+Arcade Candy builds standard Arch `pacman` packages and publishes them to `../Arcade-OS/local-repo/` (the `arcade-local` repository).
 
 ## 1. Build & Publish Packages
 
-From `Arcade-Crystal/`:
+From `Arcade-Candy/`:
 1. Build each package in `packages/`:
    ```bash
    cd packages/arcade-compositor && makepkg -sf

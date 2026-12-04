@@ -2,12 +2,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CRYSTAL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-ARCADE_OS_REPO="${1:-${CRYSTAL_DIR}/../Arcade-OS/local-repo}"
+CANDY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ARCADE_OS_REPO="${1:-${CANDY_DIR}/../Arcade-OS/local-repo}"
 
 mkdir -p "${ARCADE_OS_REPO}"
 
-for pkg_dir in "${CRYSTAL_DIR}/packages/arcade-compositor" "${CRYSTAL_DIR}/packages/arcade-greeter"; do
+for pkg_dir in "${CANDY_DIR}/packages/arcade-compositor" "${CANDY_DIR}/packages/arcade-greeter"; do
     echo "==> Building $(basename "${pkg_dir}")..."
     (
         cd "${pkg_dir}"

@@ -1,10 +1,10 @@
 # Maintainer: Abhinav Thakur <thakurabhinav22@hotmail.com>
 pkgname=arcade-compositor
 pkgver=0.1.0
-pkgrel=5
-pkgdesc="Arcade Crystal Wayland compositor configuration and session (Wayfire)"
+pkgrel=8
+pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
 arch=('any')
-url="https://github.com/ArcadeSoftwares/Arcade-Crystal"
+url="https://github.com/ArcadeSoftwares/Arcade-Candy"
 license=('GPL-3.0-or-later')
 depends=(
     'wayfire'
@@ -27,7 +27,7 @@ package() {
     install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
     install -Dm644 "${startdir}/etc/xdg/wayfire/wayfire.ini" "${pkgdir}/etc/xdg/wayfire/wayfire.ini"
-    install -Dm644 "${startdir}/etc/arcade-crystal/desktop/shell.qml" "${pkgdir}/etc/arcade-crystal/desktop/shell.qml"
-    install -Dm644 "${startdir}/etc/arcade-crystal/lock/shell.qml" "${pkgdir}/etc/arcade-crystal/lock/shell.qml"
+    install -Dm644 "${startdir}/etc/arcade-candy/desktop/shell.qml" "${pkgdir}/etc/arcade-candy/desktop/shell.qml"
+    install -Dm644 "${startdir}/etc/arcade-candy/lock/shell.qml" "${pkgdir}/etc/arcade-candy/lock/shell.qml"
     install -Dm644 "${startdir}/etc/pam.d/arcade-lock" "${pkgdir}/etc/pam.d/arcade-lock"
 }

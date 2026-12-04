@@ -420,18 +420,32 @@ ShellRoot {
                             Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 160 } }
 
-                            MouseArea {
-                                id: topPowerHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.NoButton
-                                onEntered: root.powerExpanded = true
-                                onExited: root.powerExpanded = false
+                            Timer {
+                                id: powerCollapseTimer
+                                interval: 140
+                                onTriggered: {
+                                    if (!powerHoverHandler.hovered)
+                                        root.powerExpanded = false;
+                                }
+                            }
+
+                            HoverHandler {
+                                id: powerHoverHandler
+                                onHoveredChanged: {
+                                    if (hovered) {
+                                        powerCollapseTimer.stop();
+                                        root.powerExpanded = true;
+                                    } else {
+                                        powerCollapseTimer.restart();
+                                    }
+                                }
                             }
 
                             Row {
                                 id: topPowerRow
-                                anchors.centerIn: parent
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
 
                                 Rectangle {
@@ -479,7 +493,10 @@ ShellRoot {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: Quickshell.execDetached(["qs", "ipc", "call", "arcade-lock", "activate"])
+                                            onClicked: {
+                                                root.powerExpanded = false;
+                                                Quickshell.execDetached(["sh", "-c", "qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate >/dev/null 2>&1 || ARCADE_LOCK_NOW=1 quickshell -p /etc/arcade-candy/lock/shell.qml >/dev/null 2>&1 &"]);
+                                            }
                                         }
                                     }
 
@@ -579,7 +596,9 @@ ShellRoot {
 
                             Row {
                                 id: topLockRow
-                                anchors.centerIn: parent
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
 
                                 VectorIcon {
@@ -605,7 +624,7 @@ ShellRoot {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Quickshell.execDetached(["qs", "ipc", "call", "arcade-lock", "activate"])
+                                onClicked: Quickshell.execDetached(["sh", "-c", "qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate >/dev/null 2>&1 || ARCADE_LOCK_NOW=1 quickshell -p /etc/arcade-candy/lock/shell.qml >/dev/null 2>&1 &"])
                             }
                         }
                     }

@@ -1,6 +1,6 @@
-# Arcade Crystal — Liquid Glass Design System
+# Arcade Candy — Liquid Glass Design System
 
-Visual tokens for **Arcade Crystal** to keep all shell surfaces, compositor rules, and greeter views cohesive.
+Visual tokens for **Arcade Candy** to keep all shell surfaces, compositor rules, and greeter views cohesive.
 
 ## 1. Surfaces & Glassmorphism
 
@@ -33,5 +33,5 @@ Visual tokens for **Arcade Crystal** to keep all shell surfaces, compositor rule
 
 ## 5. Motion
 
-- **Bezier:** `crystal, 0.22, 1.0, 0.36, 1.0`
+- **Bezier:** `candy, 0.22, 1.0, 0.36, 1.0`
 - **Duration:** `200–250ms` for windows, workspaces, and shell popovers (snappy, damped, zero bounce).
