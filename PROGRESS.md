@@ -12,12 +12,12 @@
 
 ## 2. Architecture Overview
 
-- `packages/arcade-compositor/` -> Builds `arcade-compositor` (`wayfire`, `quickshell`, `adwaita-cursors`, `xdg-desktop-portal-wlr`, `gnome-console`, `firefox`, `swaybg`, `qt6-wayland`, `polkit`). Installs:
+- `packages/arcade-compositor/` -> Builds `arcade-compositor` (`wayfire`, `quickshell`, `adwaita-cursors`, `inter-font`, `xdg-desktop-portal-wlr`, `gnome-console`, `nautilus`, `firefox`, `swaybg`, `qt6-wayland`, `polkit`). Installs:
   - `/usr/bin/arcade-session` (`XDG_CURRENT_DESKTOP="Arcade Candy"`, launches `wayfire -c /etc/xdg/wayfire/wayfire.ini`)
   - `/usr/share/wayland-sessions/arcade.desktop` (`DesktopNames=Arcade Candy`)
-  - `/etc/xdg/wayfire/wayfire.ini`
-  - `/etc/arcade-candy/desktop/shell.qml` (Top Bar + `~/Desktop` Icons + Bottom App-Icon Dock)
-  - `/etc/arcade-candy/lock/shell.qml` (`WlSessionLock` + PAM lockscreen)
+  - `/etc/xdg/wayfire/wayfire.ini`, `/etc/xdg/gtk-{3.0,4.0}/gtk.css`, `/usr/lib/firefox/defaults/pref/arcade-candy.js`
+  - `/etc/arcade-candy/desktop/shell.qml` (32 px Top Bar, Liquid-Edge Drawers, Bottom Dock, Caelestia-style Bottom-Edge Launcher, `~/Desktop` Icons)
+  - `/etc/arcade-candy/lock/shell.qml` (`WlSessionLock` + PAM lockscreen + One UI multi-wave media bar + `Change Session` / Power bookmark)
   - `/etc/pam.d/arcade-lock`
 - `packages/arcade-shell/` -> (Legacy scaffold; active desktop UI currently lives in `arcade-compositor/etc/arcade-candy/desktop/shell.qml`).
 - `packages/arcade-greeter/` (`0.1.0-19`) -> Builds `arcade-greeter` (`greetd`, `quickshell`, `hyprland`, `upower`, `adwaita-cursors`, `noto-fonts`). Installs `/usr/bin/arcade-greeter-session`, `/etc/arcade-candy/greetd/{config.toml,hypr-greeter.lua,shell.qml}`, and systemd drop-in `/usr/lib/systemd/system/greetd.service.d/arcade-candy.conf`.
@@ -46,11 +46,11 @@
 - [x] **Milestone 0 — Base OS & Scaffold:** Stripped KDE/SDDM from `Arcade-OS`, kept stock `linux` kernel + Plymouth, created `Arcade-Candy` repo structure and docs.
 - [x] **Milestone 1 — Login GUI (`arcade-greeter`, tagged `login-screen-rc1`):**
   - [x] Theme-aware solid surfaces (`gsettings` light/dark), `8px` outer border with `CornerFillet` inner curves, expanding top-right status dock, bottom liquid-expanding action dock with red `Cancel`/`Back`, dynamic valid `.desktop` session filtering with sliding selection pill, user picker (`+` New Session), and smooth unlock transition.
-- [~] **Milestone 2 — Main Desktop (`arcade-compositor` + `desktop/shell.qml`):**
-  - [x] Solid hover-expanding Top Bar (Power/Lock/Reboot/Shutdown, Clock/Date, Lock, open-window pills, CPU/RAM, Brightness, PipeWire Volume, UPower Battery, Network).
-  - [x] `~/Desktop` Icons grid on `WlrLayer.Bottom`.
-  - [x] Floating bottom App-Icon Dock (`ToplevelManager`, pinned Terminal + Firefox, scroll-wheel icon resize, dock genie-absorb/restore animations).
-  - [ ] Fix remaining main desktop bugs & verify Wayfire `squeezimize` + `foreign-toplevel` + `SUPER + M` lockscreen in live VM.
+- [x] **Milestone 2 — Main Desktop (`arcade-compositor` + `desktop/shell.qml`):**
+  - [x] 32 px macOS/KDE-style Top Bar (Plymouth logo menu, clean active app name, hover-expanding Clock, Wi-Fi/BT/Battery status) + liquid-edge System Menu, CPU/RAM/Media HUD, and Control Center with vertical Sound & Brightness pill sliders.
+  - [x] Thin `8px` edge strips + `3px` maximized window gap + `18px` `Shape` `CornerFillet`s + GTK3/GTK4/Firefox rounded maximized corners.
+  - [x] Bottom Dock (`Terminal`, `Browser`, `Files` + running windows, `setRectangle` dock-targeted `squeezimize`, launch bounce) + Caelestia-style bottom-edge Search & `>` Command Launcher (`Super + Space`).
+  - [x] 2 GB RAM optimization (zero full-screen ARGB overlay, zero MSAA FBOs, gated lockscreen timers, lazy launcher indexing, `wobbly` disabled).
 - [x] **Milestone 3 — Lockscreen (`lock/shell.qml`):**
   - [x] Post-login `WlSessionLock` screen (`SUPER + L` / `SUPER + M`) with PAM password auth, live MPRIS media controls, and zero-black-flash macOS lock/unlock transitions.
 - [ ] **Milestone 4 — Installed System Parity:**

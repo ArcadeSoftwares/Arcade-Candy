@@ -7,10 +7,10 @@
 ## Key Components
 
 - **Desktop Session (`arcade-compositor`)**:
-  - **Wayfire** stacking Wayland compositor (`Arcade Candy`) with native floating windows, drag-to-resize borders, Apple Magic Lamp (`magiclamp`) minimize/restore animations, zoom open/close animations, and native titlebar minimize/maximize/close (`-`, `□`, `×`).
-  - **Desktop Icons** (`~/Desktop`) rendered on the background layer with double-click launch via `xdg-open` / `gtk-launch`.
-  - **Floating App-Icon Dock** powered by Quickshell `ToplevelManager` for launching pinned apps, minimizing/restoring windows, and scroll-wheel icon resizing (`30px`–`56px`).
-  - **Screen Lock** (`WlSessionLock` + PAM) with smooth macOS-style lock/unlock transitions, random Unsplash wallpapers with local fallback, live MPRIS media controls, and theme-aware `8px` liquid-edge frame.
+  - **Wayfire** stacking Wayland compositor (`Arcade Candy`) with native floating windows, drag-to-resize borders, dock-targeted Magic Lamp (`squeezimize`) minimize/restore animations, `zoom` open/close animations (`400ms`), and a `3px` wallpaper gap around maximized apps.
+  - **32 px Top Bar & Liquid-Edge Drawers** with Plymouth white logo System Menu, clean active application name, hover-expanding center clock + circular CPU/RAM/Media HUD, and Wi-Fi/Bluetooth/vertical Sound & Brightness Control Center.
+  - **Bottom Dock & Caelestia-Style Launcher** powered by `ToplevelManager` (pinned Terminal, Browser, Files + `setRectangle` minimize targeting, launch bounce animation, and bottom-edge `Super + Space` search & `>` command launcher).
+  - **Screen Lock** (`WlSessionLock` via Wayfire `session-lock` + PAM) with smooth macOS-style lock/unlock transitions, soft-faded MPRIS media card with 3-layer animated music waves, right-edge `Change Session` / `Restart` / `Power Off` bookmark tab, and `8px` liquid-edge frame.
 - **Login Greeter (`arcade-greeter`)**:
   - **greetd + Quickshell** login screen with liquid-edge outer border, expanding status dock (Wi-Fi, Bluetooth, Volume, Battery, Date/Time), bottom liquid-expanding action dock, dynamic session discovery, and user picker.
 

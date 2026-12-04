@@ -102,6 +102,7 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 4, bezier = "candy",
 local mainMod = "SUPER"
 
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kgx"))
+hl.bind(mainMod .. " + space",  hl.dsp.exec_cmd("qs ipc -p /etc/arcade-candy/desktop/shell.qml call arcade-launcher toggle"))
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares"))
 hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
 hl.bind(mainMod .. " + F",      hl.dsp.window.fullscreen({ mode = 0 }))

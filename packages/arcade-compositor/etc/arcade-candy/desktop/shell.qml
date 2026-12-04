@@ -61,7 +61,77 @@ ShellRoot {
     property bool controlMenuOpen: false
     property bool statsHudOpen: false
     property bool appMenuOpen: false
+    property int launcherSelectedIndex: 0
     property real uiEnter: 0.0
+
+    readonly property var launcherCommands: {
+        const cmds = [
+            { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
+            { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
+            { isCommand: true, name: "Restart", desc: "Reboot the system", action: "reboot", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
+            { isCommand: true, name: "Shut Down", desc: "Power off the system", action: "poweroff", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" },
+            { isCommand: true, name: "Light Mode", desc: "Switch desktop & GTK color scheme to light", action: "light", svg: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M2 12 L4 12 M20 12 L22 12" },
+            { isCommand: true, name: "Dark Mode", desc: "Switch desktop & GTK color scheme to dark", action: "dark", svg: "M21 12.79 A9 9 0 1 1 11.21 3 A7 7 0 0 0 21 12.79 Z" }
+        ];
+        if (root.isLiveBoot)
+            cmds.unshift({ isCommand: true, name: "Install Arcade OS", desc: "Launch the Calamares system installer", action: "install", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19" });
+        return cmds;
+    }
+
+    readonly property var launcherResults: {
+        const raw = root.appSearchQuery.trim();
+        if (raw.startsWith(">")) {
+            const q = raw.slice(1).trim().toLowerCase();
+            if (!q) return root.launcherCommands;
+            return root.launcherCommands.filter(c =>
+                c.name.toLowerCase().indexOf(q) !== -1 || c.desc.toLowerCase().indexOf(q) !== -1
+            );
+        }
+        const q = raw.toLowerCase();
+        if (!q) return root.installedApps;
+        return root.installedApps.filter(a =>
+            a.name.toLowerCase().indexOf(q) !== -1 || (a.desc && a.desc.toLowerCase().indexOf(q) !== -1)
+        );
+    }
+
+    function executeLauncherItem(item) {
+        if (!item) return;
+        root.appMenuOpen = false;
+        root.appSearchQuery = "";
+        if (item.isCommand) {
+            if (item.action === "lock") root.triggerLock();
+            else if (item.action === "session") Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
+            else if (item.action === "install") Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
+            else if (item.action === "reboot") Quickshell.execDetached(["systemctl", "reboot"]);
+            else if (item.action === "poweroff") Quickshell.execDetached(["systemctl", "poweroff"]);
+            else if (item.action === "light") {
+                root.isDarkTheme = false;
+                Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-light"]);
+            } else if (item.action === "dark") {
+                root.isDarkTheme = true;
+                Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"]);
+            }
+            return;
+        }
+        Quickshell.execDetached(["sh", "-c", "gtk-launch \"" + item.desktopFile + "\" >/dev/null 2>&1 || nohup " + item.execCmd + " >/dev/null 2>&1 &"]);
+    }
+
+    function toggleLauncher() {
+        const next = !root.appMenuOpen;
+        root.closeAllPopups();
+        root.appSearchQuery = "";
+        root.launcherSelectedIndex = 0;
+        root.appMenuOpen = next;
+        if (next && root.installedApps.length === 0 && !installedAppsProc.running)
+            installedAppsProc.running = true;
+    }
+
+    IpcHandler {
+        target: "arcade-launcher"
+        function toggle(): void {
+            root.toggleLauncher();
+        }
+    }
 
     Component.onCompleted: uiEnterAnim.start()
 
@@ -327,7 +397,7 @@ ShellRoot {
         Component.onCompleted: running = true
     }
 
-    // Discover installed .desktop applications for the Dock Menu launcher
+    // Discover installed .desktop applications for the Caelestia-style Launcher
     Process {
         id: installedAppsProc
         command: [
@@ -336,9 +406,22 @@ ShellRoot {
             "  [ -f \"$f\" ] || continue; " +
             "  grep -q '^NoDisplay=true' \"$f\" && continue; " +
             "  name=$(awk -F= '/^Name=/{print $2; exit}' \"$f\"); " +
+            "  desc=$(awk -F= '/^(GenericName|Comment)=/{print $2; exit}' \"$f\"); " +
             "  execCmd=$(awk -F= '/^Exec=/{print $2; exit}' \"$f\" | sed 's/ %[a-zA-Z]//g'); " +
-            "  [ -n \"$name\" ] && [ -n \"$execCmd\" ] && printf '%s\\t%s\\t%s\\n' \"$name\" \"$execCmd\" \"$(basename \"$f\")\"; " +
-            "done | sort -u -f | head -n 25"
+            "  iconName=$(awk -F= '/^Icon=/{print $2; exit}' \"$f\"); " +
+            "  iconPath=''; " +
+            "  if [ -n \"$iconName\" ]; then " +
+            "    if [ -f \"$iconName\" ]; then iconPath=\"$iconName\"; " +
+            "    else " +
+            "      for dir in /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
+            "        for ext in png svg; do " +
+            "          if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 2; fi; " +
+            "        done; " +
+            "      done; " +
+            "    fi; " +
+            "  fi; " +
+            "  [ -n \"$name\" ] && [ -n \"$execCmd\" ] && printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"$name\" \"$desc\" \"$execCmd\" \"$(basename \"$f\")\" \"$iconPath\"; " +
+            "done | sort -u -f | head -n 45"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -346,13 +429,13 @@ ShellRoot {
                 const list = [];
                 for (let i = 0; i < lines.length; i++) {
                     const p = lines[i].split("\t");
-                    if (p.length < 3) continue;
-                    list.push({ name: p[0], execCmd: p[1], desktopFile: p[2] });
+                    if (p.length < 4) continue;
+                    list.push({ isCommand: false, name: p[0], desc: p[1] || "", execCmd: p[2], desktopFile: p[3], iconPath: p[4] || "" });
                 }
                 root.installedApps = list;
             }
         }
-        // Loaded lazily when the Applications menu is opened so startup is instant
+        // Loaded lazily when the launcher is first opened so startup is instant
     }
 
     function fallbackSvgForApp(appClass, title) {
@@ -1607,7 +1690,7 @@ ShellRoot {
                 }
             }
 
-            // 7. Fluid App Launcher Menu Popup (opened by Dock SVG Menu button)
+            // 7. Caelestia-Style Bottom-Edge Liquid Launcher & '>' Command Palette
             PanelWindow {
                 visible: screenScope.isPrimary && appMenuCard.opacity > 0.01
                 screen: screenScope.modelData
@@ -1616,117 +1699,254 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: root.appMenuOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { bottom: true }
-                margins.bottom: root.dockIconSize + 44
-                implicitWidth: 340
-                implicitHeight: 340
+                margins.bottom: 8
+                implicitWidth: 560
+                implicitHeight: 400
 
-                Rectangle {
+                onVisibleChanged: {
+                    if (visible)
+                        launcherInput.forceActiveFocus();
+                }
+
+                Item {
                     id: appMenuCard
-                    anchors.fill: parent
-                    radius: 20
-                    color: root.themeSurface
-                    border.width: 1
-                    border.color: root.themeSurfaceBorder
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    readonly property int visibleRows: Math.min(6, root.launcherResults.length)
+                    readonly property int targetHeight: 68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44)
+                    width: parent.width
+                    height: root.appMenuOpen ? targetHeight : 0
                     opacity: root.appMenuOpen ? 1 : 0
-                    scale: root.appMenuOpen ? 1.0 : 0.94
-                    transformOrigin: Item.Bottom
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    clip: true
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 10
+                    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                        // Search Box
+                    // Liquid fillets curving smoothly into the 8px bottom border on both sides
+                    CornerFillet {
+                        anchors.bottom: parent.bottom
+                        anchors.right: launcherBody.left
+                        filletSize: 18
+                        rotation: 180
+                    }
+                    CornerFillet {
+                        anchors.bottom: parent.bottom
+                        anchors.left: launcherBody.right
+                        filletSize: 18
+                        rotation: 270
+                    }
+
+                    Rectangle {
+                        id: launcherBody
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 516
+                        radius: 22
+                        color: root.themeSurfaceSolid
+
+                        // Flatten bottom edge so it merges seamlessly with the 8px bottom border
                         Rectangle {
-                            width: parent.width
-                            height: 36
-                            radius: 10
-                            color: root.themePillBg
-                            border.width: 1
-                            border.color: root.themeRim
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 22
+                            color: root.themeSurfaceSolid
+                        }
 
-                            TextInput {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                verticalAlignment: TextInput.AlignVCenter
-                                color: root.themeTextPrimary
-                                font.family: root.uiFont
-                                font.pixelSize: 12
-                                text: root.appSearchQuery
-                                onTextChanged: root.appSearchQuery = text
+                        // Filtered Apps / Commands List
+                        ListView {
+                            id: launcherList
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: searchPill.top
+                            anchors.topMargin: 12
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            anchors.bottomMargin: 8
+                            spacing: 4
+                            clip: true
+                            model: root.launcherResults
+                            currentIndex: root.launcherSelectedIndex
 
-                                Text {
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                readonly property bool isHighlighted: index === root.launcherSelectedIndex || appRowM.containsMouse
+                                width: launcherList.width
+                                height: 48
+                                radius: 12
+                                color: isHighlighted ? root.themePillHover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Row {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "Search applications…"
-                                    color: root.themeTextMuted
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    visible: parent.text.length === 0
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    spacing: 12
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 32
+                                        height: 32
+                                        radius: 9
+                                        color: modelData.isCommand ? root.themeAccentSoft : "#18FFFFFF"
+
+                                        Image {
+                                            anchors.centerIn: parent
+                                            width: 22
+                                            height: 22
+                                            source: (!modelData.isCommand && modelData.iconPath) ? ("file://" + modelData.iconPath) : ""
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            visible: status === Image.Ready
+                                        }
+
+                                        VectorIcon {
+                                            anchors.centerIn: parent
+                                            iconSize: 17
+                                            strokeColor: modelData.isCommand ? root.themeAccent : root.themeTextPrimary
+                                            svgPath: modelData.isCommand ? modelData.svg : root.fallbackSvgForApp(modelData.desktopFile || "", modelData.name)
+                                            visible: modelData.isCommand || !modelData.iconPath
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 48
+                                        spacing: 1
+
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: modelData.name
+                                            color: root.themeTextPrimary
+                                            font.family: root.uiFont
+                                            font.pixelSize: 13
+                                            font.weight: Font.SemiBold
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            visible: text.length > 0
+                                            text: modelData.desc || ""
+                                            color: root.themeTextMuted
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: appRowM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: root.launcherSelectedIndex = index
+                                    onClicked: root.executeLauncherItem(modelData)
                                 }
                             }
                         }
 
-                        // Filtered Apps List
-                        Flickable {
-                            width: parent.width
-                            height: parent.height - 46
-                            contentHeight: appMenuListCol.implicitHeight
-                            clip: true
+                        Text {
+                            anchors.centerIn: launcherList
+                            visible: root.launcherResults.length === 0
+                            text: root.appSearchQuery.trim().startsWith(">") ? "No matching command" : "No matching applications"
+                            color: root.themeTextMuted
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+                        }
 
-                            Column {
-                                id: appMenuListCol
-                                width: parent.width
-                                spacing: 4
+                        // Bottom Pill Search Input (Caelestia-style)
+                        Rectangle {
+                            id: searchPill
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 14
+                            anchors.bottomMargin: 12
+                            height: 42
+                            radius: 21
+                            color: root.themePillBg
+                            border.width: 1
+                            border.color: launcherInput.activeFocus ? root.themeAccent : root.themeRim
 
-                                Repeater {
-                                    model: {
-                                        const q = root.appSearchQuery.trim().toLowerCase();
-                                        if (!q) return root.installedApps;
-                                        return root.installedApps.filter(a => a.name.toLowerCase().indexOf(q) !== -1);
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 12
+                                spacing: 10
+
+                                VectorIcon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    iconSize: 15
+                                    strokeColor: root.themeTextMuted
+                                    svgPath: "M11 3 A8 8 0 1 0 11 19 A8 8 0 1 0 11 3 M21 21 L16.65 16.65"
+                                }
+
+                                TextInput {
+                                    id: launcherInput
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 13
+                                    selectionColor: root.themeAccentSoft
+                                    text: root.appSearchQuery
+                                    onTextChanged: {
+                                        root.appSearchQuery = text;
+                                        root.launcherSelectedIndex = 0;
                                     }
 
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: appMenuListCol.width
-                                        height: 36
-                                        radius: 10
-                                        color: appRowM.containsMouse ? root.themePillHover : "transparent"
-
-                                        Row {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.leftMargin: 10
-                                            spacing: 10
-
-                                            VectorIcon {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                iconSize: 16
-                                                strokeColor: root.themeAccent
-                                                svgPath: root.fallbackSvgForApp(modelData.desktopFile, modelData.name)
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: modelData.name
-                                                color: root.themeTextPrimary
-                                                font.family: root.uiFont
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
+                                    Keys.onUpPressed: {
+                                        if (root.launcherResults.length > 0)
+                                            root.launcherSelectedIndex = Math.max(0, root.launcherSelectedIndex - 1);
+                                    }
+                                    Keys.onDownPressed: {
+                                        if (root.launcherResults.length > 0)
+                                            root.launcherSelectedIndex = Math.min(root.launcherResults.length - 1, root.launcherSelectedIndex + 1);
+                                    }
+                                    Keys.onReturnPressed: {
+                                        if (root.launcherResults.length > 0) {
+                                            const idx = Math.max(0, Math.min(root.launcherResults.length - 1, root.launcherSelectedIndex));
+                                            root.executeLauncherItem(root.launcherResults[idx]);
                                         }
+                                    }
+                                    Keys.onEscapePressed: root.appMenuOpen = false
 
-                                        MouseArea {
-                                            id: appRowM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                root.appMenuOpen = false;
-                                                Quickshell.execDetached(["sh", "-c", "gtk-launch \"" + modelData.desktopFile + "\" >/dev/null 2>&1 || nohup " + modelData.execCmd + " >/dev/null 2>&1 &"]);
-                                            }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Type \">\" for commands"
+                                        color: root.themeTextMuted
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        visible: parent.text.length === 0
+                                    }
+                                }
+
+                                // Clear search button
+                                Item {
+                                    visible: root.appSearchQuery.length > 0
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
+                                    Layout.alignment: Qt.AlignVCenter
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 12
+                                        strokeColor: root.themeTextMuted
+                                        svgPath: "M18 6 L6 18 M6 6 L18 18"
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.appSearchQuery = "";
+                                            launcherInput.forceActiveFocus();
                                         }
                                     }
                                 }
@@ -1756,7 +1976,8 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: dockContentRow.implicitWidth + 24
                     height: root.dockIconSize + 20
-                    opacity: root.uiEnter
+                    opacity: root.appMenuOpen ? 0 : root.uiEnter
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     transform: Translate { y: (1.0 - root.uiEnter) * 48 }
 
                     Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -1898,9 +2119,9 @@ ShellRoot {
                                         width: root.dockIconSize
                                         height: root.dockIconSize
                                         opacity: appDelegate.isMinimized ? 0.62 : 1.0
-                                        scale: lampScale * (appMouse.pressed ? 0.90 : (appMouse.containsMouse ? 1.12 : 1.0))
-                                        transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -3 : 0) }
-                                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                                        scale: lampScale * (appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.10 : 1.0))
+                                        transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -3 : 0); Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } } }
+                                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                                         Rectangle {
                                             anchors.fill: parent
@@ -2006,8 +2227,8 @@ ShellRoot {
                                     color: root.appMenuOpen ? root.themeAccentSoft : (menuBtnMouse.containsMouse ? root.themePillBg : "#16FFFFFF")
                                     border.width: 1
                                     border.color: root.appMenuOpen ? root.themeAccent : root.themeRim
-                                    scale: menuBtnMouse.pressed ? 0.90 : (menuBtnMouse.containsMouse ? 1.12 : 1.0)
-                                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                                    scale: menuBtnMouse.pressed ? 0.92 : (menuBtnMouse.containsMouse ? 1.10 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                                     VectorIcon {
                                         anchors.centerIn: parent
@@ -2022,13 +2243,7 @@ ShellRoot {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        const next = !root.appMenuOpen;
-                                        root.closeAllPopups();
-                                        root.appMenuOpen = next;
-                                        if (next && root.installedApps.length === 0 && !installedAppsProc.running)
-                                            installedAppsProc.running = true;
-                                    }
+                                    onClicked: root.toggleLauncher()
                                 }
                             }
                         }
