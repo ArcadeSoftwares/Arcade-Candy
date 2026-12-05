@@ -143,6 +143,8 @@ ShellRoot {
 
     function setLightDarkMode(dark) {
         root.isDarkTheme = dark;
+        root.themeSurfaceSolid = root.hslToHex(root.customHue, dark ? 0.24 : 0.14, dark ? 0.095 : 0.94);
+        root.themeAccent = root.hslToHex(root.customHue, 0.80, dark ? 0.60 : 0.48);
         root.syncSystemTheme(dark);
         if (root.dynamicTheme)
             root.updateAdaptiveTheme(root.activeWallpaper);
@@ -196,6 +198,7 @@ ShellRoot {
 
     function updateAdaptiveTheme(path) {
         if (!path || !root.dynamicTheme) return;
+        root.themeProbeRequest = "";
         root.themeProbeRequest = "file://" + path;
     }
 
@@ -719,10 +722,10 @@ ShellRoot {
         const p = entry.path;
         desktopLaunchProc.pendingLabel = entry.label || "Installer";
         desktopLaunchProc.errBuf = "";
-        if (p === "arcade://installer") {
+        if (entry.kind === "installer" || p === "arcade://installer") {
             desktopLaunchProc.command = [
                 "sh", "-c",
-                "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; then exit 0; " +
+                "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares 2>/dev/null; then exit 0; " +
                 "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares; " +
                 "else sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi"
             ];
@@ -2646,7 +2649,12 @@ ShellRoot {
                                         width: 32
                                         height: 32
                                         radius: 9
-                                        color: modelData.isCommand ? root.themeAccentSoft : "#18FFFFFF"
+                                        readonly property bool hasArcadeTile: !modelData.isCommand && Boolean(root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || ""))
+                                        color: modelData.isCommand
+                                            ? root.themeAccentSoft
+                                            : (hasArcadeTile ? "transparent" : (root.isDarkTheme ? "#121216" : "#FFFFFF"))
+                                        border.width: (!modelData.isCommand && !hasArcadeTile) ? 1 : 0
+                                        border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
 
                                         Image {
                                             id: launcherImg
@@ -3014,15 +3022,16 @@ ShellRoot {
                                         transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -4 : 0); Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } } }
                                         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
-                                        // Subtle rounded highlight pill only for fallback SVG icons or hover/active backdrop
+                                        // macOS-style dark/light squircle for fallback/system icons; transparent for pre-styled ArcadeCandy icons
                                         Rectangle {
                                             anchors.fill: parent
-                                            radius: 12
-                                            color: !appDelegate.modelData.iconPath
-                                                ? (appDelegate.isActive ? root.themePillHover : "#18FFFFFF")
+                                            radius: Math.round(root.dockIconSize * 0.24)
+                                            readonly property bool hasArcadeTile: Boolean(appDelegate.modelData.iconPath && appDelegate.modelData.iconPath.indexOf("/ArcadeCandy/") !== -1)
+                                            color: !hasArcadeTile
+                                                ? (root.isDarkTheme ? "#121216" : "#FFFFFF")
                                                 : (appMouse.containsMouse ? "#1EFFFFFF" : "transparent")
-                                            border.width: !appDelegate.modelData.iconPath ? 1 : 0
-                                            border.color: appDelegate.isActive ? root.themeAccent : root.themeRim
+                                            border.width: !hasArcadeTile ? 1 : 0
+                                            border.color: appDelegate.isActive ? root.themeAccent : (root.isDarkTheme ? "#28FFFFFF" : "#18000000")
 
                                             Image {
                                                 id: dockImg

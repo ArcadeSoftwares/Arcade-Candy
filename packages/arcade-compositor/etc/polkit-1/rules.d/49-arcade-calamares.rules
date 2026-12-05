@@ -1,0 +1,9 @@
+polkit.addRule(function(action, subject) {
+    if (action.id == "com.github.calamares.calamares.pkexec.run" ||
+        (action.id == "org.freedesktop.policykit.exec" &&
+         action.lookup("program") == "/usr/bin/calamares")) {
+        if (subject.isInGroup("wheel") || subject.local) {
+            return polkit.Result.YES;
+        }
+    }
+});
