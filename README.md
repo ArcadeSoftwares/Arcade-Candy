@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/arcade-candy-logo.png" alt="Arcade Candy Logo" width="140" />
+
 # Arcade Candy
 
 **A lightweight, macOS- and Liquid Glass–inspired Wayland desktop environment for Arcade OS.**
