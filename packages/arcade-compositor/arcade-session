@@ -5,6 +5,7 @@ export XDG_CURRENT_DESKTOP="Arcade Candy"
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP="Arcade Candy"
 export QT_QPA_PLATFORM=wayland
+export QT_QPA_PLATFORMTHEME=gtk3
 export MOZ_ENABLE_WAYLAND=1
 export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=24
