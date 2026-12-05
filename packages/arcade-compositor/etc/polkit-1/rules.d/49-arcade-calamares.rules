@@ -1,9 +1,15 @@
 polkit.addRule(function(action, subject) {
-    if (action.id == "com.github.calamares.calamares.pkexec.run" ||
-        (action.id == "org.freedesktop.policykit.exec" &&
-         action.lookup("program") == "/usr/bin/calamares")) {
-        if (subject.isInGroup("wheel") || subject.local) {
-            return polkit.Result.YES;
+    if (action.id == "com.github.calamares.calamares.pkexec.run") {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.policykit.exec") {
+        var prog = action.lookup("program") || "";
+        var cmd = action.lookup("command_line") || "";
+        if (prog == "/usr/bin/calamares" ||
+            (prog == "/usr/bin/env" && cmd.indexOf("/usr/bin/calamares") !== -1)) {
+            if (subject.isInGroup("wheel") || subject.local || subject.active) {
+                return polkit.Result.YES;
+            }
         }
     }
 });

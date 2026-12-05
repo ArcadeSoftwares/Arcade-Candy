@@ -44,6 +44,31 @@ ShellRoot {
     property bool dockMenuOpen: false
     property var dockMenuItem: null
     property int dockMenuIndex: -1
+    property var launchingApps: ({})
+
+    function markAppLaunching(key) {
+        if (!key) return;
+        const k = key.toLowerCase();
+        const next = Object.assign({}, root.launchingApps);
+        next[k] = Date.now() + 2600;
+        root.launchingApps = next;
+    }
+
+    Timer {
+        interval: 400
+        repeat: true
+        running: Object.keys(root.launchingApps).length > 0
+        onTriggered: {
+            const now = Date.now();
+            const next = {};
+            let changed = false;
+            for (const k in root.launchingApps) {
+                if (root.launchingApps[k] > now) next[k] = root.launchingApps[k];
+                else changed = true;
+            }
+            if (changed) root.launchingApps = next;
+        }
+    }
 
     // Error modal popup state
     property bool errorModalOpen: false
@@ -726,7 +751,7 @@ ShellRoot {
             desktopLaunchProc.command = [
                 "sh", "-c",
                 "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares 2>/dev/null; then exit 0; " +
-                "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares; " +
+                "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares || pkexec /usr/bin/calamares; " +
                 "else sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi"
             ];
             desktopLaunchProc.running = true;
@@ -2867,7 +2892,7 @@ ShellRoot {
                 margins.bottom: 14
                 anchors { bottom: true }
                 implicitWidth: Math.max(bottomActionDock.width + 64, 360)
-                implicitHeight: root.dockIconSize + 76
+                implicitHeight: root.dockIconSize + 84
 
                 Item {
                     id: bottomActionDock
@@ -2911,23 +2936,22 @@ ShellRoot {
                                     readonly property bool isRunning: Boolean(modelData.toplevel)
                                     readonly property bool isActive: Boolean(modelData.toplevel && modelData.toplevel.activated)
                                     readonly property bool isMinimized: Boolean(modelData.toplevel && modelData.toplevel.minimized)
-                                    property bool isLaunching: false
+                                    readonly property bool isLaunching: {
+                                        const c = (modelData.appClass || "").toLowerCase();
+                                        const e = (modelData.execCmd || "").toLowerCase();
+                                        return Boolean((c && root.launchingApps[c]) || (e && root.launchingApps[e]));
+                                    }
                                     width: root.dockIconSize + 10
                                     height: root.dockIconSize + 12
-
-                                    Timer {
-                                        id: launchStopTimer
-                                        interval: 2200
-                                        onTriggered: appDelegate.isLaunching = false
-                                    }
 
                                     SequentialAnimation {
                                         id: launchBounceAnim
                                         loops: Animation.Infinite
                                         running: appDelegate.isLaunching && !appDelegate.isRunning
                                         onStopped: iconTile.lampY = 0
-                                        NumberAnimation { target: iconTile; property: "lampY"; to: -11; duration: 240; easing.type: Easing.OutCubic }
-                                        NumberAnimation { target: iconTile; property: "lampY"; to: 0; duration: 300; easing.type: Easing.OutBounce }
+                                        NumberAnimation { target: iconTile; property: "lampY"; to: -18; duration: 200; easing.type: Easing.OutQuad }
+                                        NumberAnimation { target: iconTile; property: "lampY"; to: 0; duration: 280; easing.type: Easing.OutBounce }
+                                        PauseAnimation { duration: 110 }
                                     }
 
                                     // Report dock icon geometry to Wayfire for squeezimize magic-lamp animation
@@ -3011,6 +3035,8 @@ ShellRoot {
                                     Item {
                                         id: iconTile
                                         property real lampY: 0
+                                        property real hoverY: appMouse.containsMouse ? -4 : 0
+                                        Behavior on hoverY { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
                                         property real lampScale: 1.0
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         anchors.top: parent.top
@@ -3019,7 +3045,7 @@ ShellRoot {
                                         height: root.dockIconSize
                                         opacity: appDelegate.isMinimized ? 0.62 : 1.0
                                         scale: lampScale * (appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.15 : 1.0))
-                                        transform: Translate { y: iconTile.lampY + (appMouse.containsMouse ? -4 : 0); Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } } }
+                                        transform: Translate { y: iconTile.lampY + iconTile.hoverY }
                                         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
 
                                         // macOS-style dark/light squircle for fallback/system icons; transparent for pre-styled ArcadeCandy icons
@@ -3103,8 +3129,7 @@ ShellRoot {
                                             }
                                             root.dockMenuOpen = false;
                                             if (!appDelegate.isRunning && appDelegate.modelData.execCmd) {
-                                                appDelegate.isLaunching = true;
-                                                launchStopTimer.restart();
+                                                root.markAppLaunching(appDelegate.modelData.appClass || appDelegate.modelData.execCmd);
                                             }
                                             root.handleDockClick(appDelegate.modelData);
                                         }
@@ -3302,7 +3327,7 @@ ShellRoot {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: "#77000000"
+                    color: "#88000000"
 
                     MouseArea {
                         anchors.fill: parent
@@ -3310,14 +3335,18 @@ ShellRoot {
                     }
 
                     Rectangle {
+                        id: errModalCard
+                        property bool copied: false
                         anchors.centerIn: parent
-                        width: 400
+                        width: 320
                         height: errCol.implicitHeight + 36
-                        radius: 18
-                        color: root.themeSurfaceSolid
+                        radius: 28
+                        color: root.themeSurface
                         border.width: 1
-                        border.color: "#FB7185"
+                        border.color: root.themeRim
                         antialiasing: true
+                        scale: root.errorModalOpen ? 1.0 : 0.92
+                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -3328,53 +3357,95 @@ ShellRoot {
                             id: errCol
                             anchors.fill: parent
                             anchors.margins: 18
-                            spacing: 12
+                            spacing: 10
 
                             Text {
                                 width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
                                 text: root.errorModalTitle
-                                color: "#FB7185"
+                                color: root.themeTextPrimary
                                 font.family: root.uiFont
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 font.weight: Font.Bold
                             }
 
                             Text {
+                                id: errMsgText
                                 width: parent.width
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 8
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WrapAnywhere
+                                maximumLineCount: 6
                                 elide: Text.ElideRight
                                 text: root.errorModalMessage
-                                color: root.themeTextPrimary
+                                color: root.themeTextMuted
                                 font.family: root.uiFont
                                 font.pixelSize: 12
                             }
 
-                            Rectangle {
-                                anchors.right: parent.right
-                                width: 76
-                                height: 32
-                                radius: 10
-                                color: errOkMouse.containsMouse ? root.themeAccent : root.themeAccentSoft
-                                border.width: 1
-                                border.color: root.themeAccent
+                            Item { width: 1; height: 4 }
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "OK"
-                                    color: root.themeTextPrimary
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.SemiBold
+                            Row {
+                                width: parent.width
+                                spacing: 10
+
+                                Rectangle {
+                                    width: (parent.width - 10) / 2
+                                    height: 38
+                                    radius: 19
+                                    color: errCopyMouse.containsMouse ? root.themePillHover : root.themePillBg
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: errModalCard.copied ? "Copied" : "Copy Details"
+                                        color: root.themeTextPrimary
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.SemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: errCopyMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const esc = (root.errorModalMessage || "").replace(/'/g, "'\\''");
+                                            Quickshell.execDetached(["sh", "-c", "printf '%s' '" + esc + "' | wl-copy 2>/dev/null || true"]);
+                                            errModalCard.copied = true;
+                                            copyResetTimer.restart();
+                                        }
+                                    }
+
+                                    Timer {
+                                        id: copyResetTimer
+                                        interval: 1500
+                                        onTriggered: errModalCard.copied = false
+                                    }
                                 }
 
-                                MouseArea {
-                                    id: errOkMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.errorModalOpen = false
+                                Rectangle {
+                                    width: (parent.width - 10) / 2
+                                    height: 38
+                                    radius: 19
+                                    color: errOkMouse.containsMouse ? root.themeAccent : root.themeAccentSoft
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "OK"
+                                        color: root.themeTextPrimary
+                                        font.family: root.uiFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.SemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: errOkMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.errorModalOpen = false
+                                    }
                                 }
                             }
                         }
