@@ -93,6 +93,11 @@ ShellRoot {
     property string confirmModalTitle: ""
     property string confirmModalMessage: ""
     property string confirmModalTargetPath: ""
+    property var confirmModalTargets: []
+
+    // Properties modal
+    property bool propsModalOpen: false
+    property var propsModalData: ({})
 
     function showModal(type, title, message) {
         root.errorModalType = type || "error";
@@ -104,9 +109,21 @@ ShellRoot {
     // Desktop icons state (~/Desktop)
     property var desktopEntries: []
     property string selectedDesktopPath: ""
+    property var selectedDesktopPaths: []
     property int desktopIconSize: 48
     property var desktopPositions: ({})
     property bool promptFolderPickerExpanded: false
+    property string desktopSortBy: "name" // "name" | "type"
+    property string desktopArrange: "columns" // "columns" | "rows"
+    property bool desktopShowPreviews: true
+
+    // Folder Preview Popup state
+    property bool folderPreviewOpen: false
+    property string folderPreviewPath: ""
+    property string folderPreviewTitle: ""
+    property real folderPreviewX: 0
+    property real folderPreviewY: 0
+    property var folderPreviewItems: []
 
     Process {
         id: desktopPosLoadProc
@@ -125,9 +142,107 @@ ShellRoot {
         Component.onCompleted: running = true
     }
 
+    Process {
+        id: propsProc
+        property var pendingEntry: null
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim().split("|");
+                const e = propsProc.pendingEntry || ({});
+                root.propsModalData = {
+                    label: e.label || "",
+                    iconPath: e.iconPath || "",
+                    kind: e.kind || "file",
+                    path: e.path || "",
+                    sizeStr: p[0] || "—",
+                    contentsStr: p[1] || "—",
+                    modifiedStr: p[2] || "—",
+                    fsType: p[3] || "—",
+                    freeStr: p[4] || "—",
+                    usedPct: parseFloat(p[5] || "0") || 0
+                };
+                root.propsModalOpen = true;
+            }
+        }
+    }
+
+    function openDesktopProperties(entry) {
+        if (!entry || !entry.path) return;
+        propsProc.pendingEntry = entry;
+        const esc = entry.path.replace(/'/g, "'\\''");
+        propsProc.command = [
+            "sh", "-c",
+            "p='" + esc + "'; " +
+            "sz=$(du -sh \"$p\" 2>/dev/null | cut -f1); " +
+            "if [ -d \"$p\" ]; then " +
+            "  fc=$(find \"$p\" -mindepth 1 -maxdepth 1 -type f 2>/dev/null | wc -l); " +
+            "  dc=$(find \"$p\" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l); " +
+            "  cnt=\"$fc files, $dc sub-folders\"; " +
+            "else cnt='Single file'; fi; " +
+            "mod=$(stat -c '%y' \"$p\" 2>/dev/null | cut -d. -f1); " +
+            "fst=$(df -T \"$p\" 2>/dev/null | awk 'NR==2{print $2}'); " +
+            "avail=$(df -h \"$p\" 2>/dev/null | awk 'NR==2{printf \"%s free of %s (%s used)\", $4, $2, $5}'); " +
+            "pct=$(df \"$p\" 2>/dev/null | awk 'NR==2{gsub(/%/, \"\", $5); print $5}'); " +
+            "printf '%s|%s|%s|%s|%s|%s' \"$sz\" \"$cnt\" \"$mod\" \"$fst\" \"$avail\" \"$pct\""
+        ];
+        propsProc.running = true;
+    }
+
     function saveDesktopPositions() {
         const esc = JSON.stringify(root.desktopPositions || {}).replace(/'/g, "'\\''");
         Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' '" + esc + "' > \"$HOME/.config/arcade-candy/desktop-positions.json\""]);
+    }
+
+    function computeDesktopLayout(entries, saved, canvasW, canvasH, iconSz, arrangeMode) {
+        const cellW = Math.max(98, iconSz + 52);
+        const cellH = Math.max(102, iconSz + 54);
+        const stepX = cellW + 12;
+        const stepY = cellH + 10;
+        const maxRows = Math.max(1, Math.floor((Math.max(200, canvasH) - 20) / stepY));
+        const maxCols = Math.max(1, Math.floor((Math.max(200, canvasW) - 20) / stepX));
+        const placed = [];
+        const result = {};
+
+        // First record all saved positions
+        for (let i = 0; i < entries.length; i++) {
+            const p = entries[i].path;
+            const s = saved ? saved[p] : null;
+            if (s && typeof s.x === "number" && typeof s.y === "number") {
+                const cx = Math.max(0, Math.min(Math.max(0, canvasW - cellW), s.x));
+                const cy = Math.max(0, Math.min(Math.max(0, canvasH - cellH), s.y));
+                result[p] = { x: cx, y: cy };
+                placed.push({ x: cx, y: cy });
+            }
+        }
+
+        // Assign free grid slots to any entry without a saved position
+        let slot = 0;
+        for (let i = 0; i < entries.length; i++) {
+            const p = entries[i].path;
+            if (result[p]) continue;
+            while (slot < 500) {
+                const gx = arrangeMode === "rows"
+                    ? (slot % maxCols) * stepX
+                    : Math.floor(slot / maxRows) * stepX;
+                const gy = arrangeMode === "rows"
+                    ? Math.floor(slot / maxCols) * stepY
+                    : (slot % maxRows) * stepY;
+                slot++;
+                let collides = false;
+                for (let k = 0; k < placed.length; k++) {
+                    if (Math.abs(placed[k].x - gx) < cellW * 0.65 && Math.abs(placed[k].y - gy) < cellH * 0.65) {
+                        collides = true;
+                        break;
+                    }
+                }
+                if (!collides) {
+                    result[p] = { x: gx, y: gy };
+                    placed.push({ x: gx, y: gy });
+                    break;
+                }
+            }
+        }
+        return result;
     }
 
     // Live system & connectivity state
@@ -621,6 +736,12 @@ ShellRoot {
             "    printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$label\" \"$f\" \"$iconPath\"; " +
             "  done; " +
             "fi; " +
+            "tdir=\"$HOME/.local/share/Trash/files\"; " +
+            "if [ -d \"$tdir\" ] && [ -n \"$(ls -A \"$tdir\" 2>/dev/null)\" ]; then " +
+            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/shared/trash-full.png\\n'; " +
+            "else " +
+            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/shared/trash-empty.png\\n'; " +
+            "fi; " +
             "if [ \"$has_inst\" -eq 0 ] && [ -x /usr/bin/calamares ]; then " +
             "  cicon=$(find_icon calamares); " +
             "  [ -z \"$cicon\" ] && [ -f /usr/share/calamares/branding/arcade/logo.png ] && cicon=/usr/share/calamares/branding/arcade/logo.png; " +
@@ -644,6 +765,18 @@ ShellRoot {
                         iconPath: p.length >= 4 ? p[3] : ""
                     });
                 }
+                // Keep Trash first (at top), then Installer, then folders/files sorted by desktopSortBy
+                list.sort((a, b) => {
+                    if (a.kind === "trash" && b.kind !== "trash") return -1;
+                    if (b.kind === "trash" && a.kind !== "trash") return 1;
+                    if (a.kind === "installer" && b.kind !== "installer") return -1;
+                    if (b.kind === "installer" && a.kind !== "installer") return 1;
+                    if (root.desktopSortBy === "type" && a.kind !== b.kind) {
+                        if (a.kind === "dir") return -1;
+                        if (b.kind === "dir") return 1;
+                    }
+                    return (a.label || "").localeCompare(b.label || "");
+                });
                 root.desktopEntries = list;
             }
         }
@@ -804,6 +937,10 @@ ShellRoot {
         const p = entry.path;
         desktopLaunchProc.pendingLabel = entry.label || "Installer";
         desktopLaunchProc.errBuf = "";
+        if (entry.kind === "trash" || p === "arcade://trash") {
+            Quickshell.execDetached(["sh", "-c", "nautilus trash:/// >/dev/null 2>&1 || xdg-open trash:/// >/dev/null 2>&1 &"]);
+            return;
+        }
         if (entry.kind === "installer" || p === "arcade://installer") {
             desktopLaunchProc.command = [
                 "sh", "-c",
@@ -828,6 +965,49 @@ ShellRoot {
         }
     }
 
+    Process {
+        id: folderPreviewProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                const items = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    const p = line.split("\t");
+                    if (p.length < 3) continue;
+                    items.push({ kind: p[0], label: p[1], path: p[2], iconPath: p.length >= 4 ? p[3] : "" });
+                }
+                root.folderPreviewItems = items;
+                root.folderPreviewOpen = true;
+            }
+        }
+    }
+
+    function openFolderPreview(dirPath, title, px, py) {
+        if (!dirPath) return;
+        root.folderPreviewPath = dirPath;
+        root.folderPreviewTitle = title || dirPath.split("/").pop() || "Folder";
+        root.folderPreviewX = px;
+        root.folderPreviewY = py;
+        const esc = dirPath.replace(/'/g, "'\\''");
+        folderPreviewProc.command = [
+            "sh", "-c",
+            "d='" + esc + "'; [ -d \"$d\" ] || exit 0; " +
+            "for f in \"$d\"/*; do " +
+            "  [ -e \"$f\" ] || continue; " +
+            "  b=$(basename \"$f\"); kind='file'; icon=''; " +
+            "  if [ -d \"$f\" ]; then " +
+            "    kind='dir'; " +
+            "    if [ -f \"$f/.directory\" ]; then icon=$(awk -F= '/^Icon=/{print $2; exit}' \"$f/.directory\" 2>/dev/null); fi; " +
+            "    [ -z \"$icon\" ] && icon='/usr/share/icons/ArcadeCandy/folders/blue.png'; " +
+            "  fi; " +
+            "  printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$b\" \"$f\" \"$icon\"; " +
+            "done | head -n 24"
+        ];
+        folderPreviewProc.running = true;
+    }
+
     function closeAllPopups() {
         root.systemMenuOpen = false;
         root.controlMenuOpen = false;
@@ -835,6 +1015,7 @@ ShellRoot {
         root.appMenuOpen = false;
         root.dockMenuOpen = false;
         root.desktopMenuOpen = false;
+        root.folderPreviewOpen = false;
     }
 
     function triggerLock() {
@@ -2273,37 +2454,93 @@ ShellRoot {
                 WlrLayershell.keyboardFocus: (root.selectedDesktopPath !== "" && !root.appMenuOpen && !root.promptModalOpen && !root.confirmModalOpen && !root.errorModalOpen) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; bottom: true; left: true; right: true }
-                margins.top: 52
-                margins.bottom: 92
-                margins.left: 20
-                margins.right: 20
+                margins.top: 54
+                margins.bottom: 96
+                margins.left: 24
+                margins.right: 24
 
                 Item {
                     id: desktopCanvas
                     anchors.fill: parent
                     focus: root.selectedDesktopPath !== ""
+                    readonly property var layoutMap: root.computeDesktopLayout(root.desktopEntries, root.desktopPositions, width, height, root.desktopIconSize, root.desktopArrange)
 
                     Keys.onPressed: event => {
-                        if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.selectedDesktopPath && root.selectedDesktopPath !== "arcade://installer") {
-                            for (let i = 0; i < root.desktopEntries.length; i++) {
-                                if (root.desktopEntries[i].path === root.selectedDesktopPath) {
+                        if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+                            const targets = (root.selectedDesktopPaths || []).filter(p => p && p !== "arcade://installer" && p !== "arcade://trash");
+                            if (targets.length === 0 && root.selectedDesktopPath && root.selectedDesktopPath !== "arcade://installer" && root.selectedDesktopPath !== "arcade://trash")
+                                targets.push(root.selectedDesktopPath);
+                            if (targets.length > 0) {
+                                root.confirmModalTargets = targets;
+                                root.confirmModalTargetPath = targets[0];
+                                if (targets.length === 1) {
+                                    const nm = targets[0].split("/").pop() || "item";
                                     root.confirmModalTitle = "Move to Trash?";
-                                    root.confirmModalMessage = "Are you sure you want to move \"" + root.desktopEntries[i].label + "\" to the Trash?";
-                                    root.confirmModalTargetPath = root.desktopEntries[i].path;
-                                    root.confirmModalOpen = true;
-                                    event.accepted = true;
-                                    break;
+                                    root.confirmModalMessage = "Are you sure you want to move \"" + nm + "\" to the Trash?";
+                                } else {
+                                    root.confirmModalTitle = "Move " + targets.length + " Items to Trash?";
+                                    root.confirmModalMessage = "Are you sure you want to move these " + targets.length + " selected items to the Trash?";
                                 }
+                                root.confirmModalOpen = true;
+                                event.accepted = true;
                             }
                         }
                     }
 
                     MouseArea {
+                        id: desktopBgMouse
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: mouse => {
-                            root.selectedDesktopPath = "";
+                        property real selStartX: 0
+                        property real selStartY: 0
+                        property bool selActive: false
+                        property real selX: 0
+                        property real selY: 0
+                        property real selW: 0
+                        property real selH: 0
+
+                        onPressed: mouse => {
+                            selStartX = mouse.x;
+                            selStartY = mouse.y;
+                            selActive = false;
+                            selX = mouse.x; selY = mouse.y; selW = 0; selH = 0;
                             root.closeAllPopups();
+                        }
+
+                        onPositionChanged: mouse => {
+                            if (!(mouse.buttons & (Qt.LeftButton | Qt.RightButton))) return;
+                            if (!selActive && (Math.abs(mouse.x - selStartX) > 6 || Math.abs(mouse.y - selStartY) > 6))
+                                selActive = true;
+                            if (!selActive) return;
+                            selX = Math.min(selStartX, mouse.x);
+                            selY = Math.min(selStartY, mouse.y);
+                            selW = Math.abs(mouse.x - selStartX);
+                            selH = Math.abs(mouse.y - selStartY);
+
+                            const hits = [];
+                            const cellW = root.desktopIconSize + 44;
+                            const cellH = root.desktopIconSize + 48;
+                            const lmap = desktopCanvas.layoutMap;
+                            for (let i = 0; i < root.desktopEntries.length; i++) {
+                                const p = root.desktopEntries[i].path;
+                                const pos = lmap[p];
+                                if (!pos) continue;
+                                if (pos.x < selX + selW && pos.x + cellW > selX && pos.y < selY + selH && pos.y + cellH > selY)
+                                    hits.push(p);
+                            }
+                            root.selectedDesktopPaths = hits;
+                            root.selectedDesktopPath = hits.length > 0 ? hits[0] : "";
+                            if (hits.length > 0) desktopCanvas.forceActiveFocus();
+                        }
+
+                        onReleased: mouse => {
+                            if (selActive) {
+                                selActive = false;
+                                selW = 0; selH = 0;
+                                return;
+                            }
+                            root.selectedDesktopPath = "";
+                            root.selectedDesktopPaths = [];
                             if (mouse.button === Qt.RightButton) {
                                 root.desktopMenuEntry = null;
                                 root.desktopMenuX = mouse.x;
@@ -2313,6 +2550,20 @@ ShellRoot {
                         }
                     }
 
+                    // Translucent Marquee Selection Box
+                    Rectangle {
+                        visible: desktopBgMouse.selActive && desktopBgMouse.selW > 2 && desktopBgMouse.selH > 2
+                        x: desktopBgMouse.selX
+                        y: desktopBgMouse.selY
+                        width: desktopBgMouse.selW
+                        height: desktopBgMouse.selH
+                        radius: 6
+                        color: Qt.rgba(root.themeAccent.r, root.themeAccent.g, root.themeAccent.b, 0.18)
+                        border.width: 1
+                        border.color: root.themeAccent
+                        z: 25
+                    }
+
                     Repeater {
                         model: root.desktopEntries
 
@@ -2320,15 +2571,12 @@ ShellRoot {
                             id: deskDelegate
                             required property var modelData
                             required property int index
-                            readonly property bool isSelected: root.selectedDesktopPath === modelData.path
-                            readonly property int cellW: root.desktopIconSize + 44
-                            readonly property int cellH: root.desktopIconSize + 48
-                            readonly property int maxRows: Math.max(1, Math.floor((desktopCanvas.height - 20) / cellH))
-                            readonly property var savedPos: root.desktopPositions ? root.desktopPositions[modelData.path] : null
-                            readonly property real defaultX: Math.floor(index / maxRows) * (cellW + 12)
-                            readonly property real defaultY: (index % maxRows) * (cellH + 10)
-                            x: savedPos ? Math.max(0, Math.min(desktopCanvas.width - width, savedPos.x)) : defaultX
-                            y: savedPos ? Math.max(0, Math.min(desktopCanvas.height - height, savedPos.y)) : defaultY
+                            readonly property bool isSelected: root.selectedDesktopPath === modelData.path || (root.selectedDesktopPaths && root.selectedDesktopPaths.indexOf(modelData.path) !== -1)
+                            readonly property int cellW: Math.max(98, root.desktopIconSize + 52)
+                            readonly property int cellH: Math.max(102, root.desktopIconSize + 54)
+                            readonly property var slotPos: desktopCanvas.layoutMap[modelData.path]
+                            x: slotPos ? slotPos.x : 0
+                            y: slotPos ? slotPos.y : 0
                             width: cellW
                             height: cellH
                             radius: 12
@@ -2427,6 +2675,29 @@ ShellRoot {
                                 onReleased: mouse => {
                                     if (dragging) {
                                         dragging = false;
+                                        const trashPos = desktopCanvas.layoutMap["arcade://trash"];
+                                        if (modelData.path !== "arcade://trash" && modelData.path !== "arcade://installer" && trashPos) {
+                                            const cx = deskDelegate.x + deskDelegate.width * 0.5;
+                                            const cy = deskDelegate.y + deskDelegate.height * 0.5;
+                                            if (cx >= trashPos.x - 10 && cx <= trashPos.x + deskDelegate.width + 10 &&
+                                                cy >= trashPos.y - 10 && cy <= trashPos.y + deskDelegate.height + 10) {
+                                                deskDelegate.x = origX;
+                                                deskDelegate.y = origY;
+                                                const sel = (root.selectedDesktopPaths || []).filter(p => p && p !== "arcade://installer" && p !== "arcade://trash");
+                                                const targets = (sel.length > 1 && sel.indexOf(modelData.path) !== -1) ? sel : [modelData.path];
+                                                root.confirmModalTargets = targets;
+                                                root.confirmModalTargetPath = targets[0];
+                                                if (targets.length === 1) {
+                                                    root.confirmModalTitle = "Move to Trash?";
+                                                    root.confirmModalMessage = "Are you sure you want to move \"" + modelData.label + "\" to the Trash?";
+                                                } else {
+                                                    root.confirmModalTitle = "Move " + targets.length + " Items to Trash?";
+                                                    root.confirmModalMessage = "Are you sure you want to move these " + targets.length + " selected items to the Trash?";
+                                                }
+                                                root.confirmModalOpen = true;
+                                                return;
+                                            }
+                                        }
                                         const next = Object.assign({}, root.desktopPositions || {});
                                         next[modelData.path] = { x: Math.round(deskDelegate.x), y: Math.round(deskDelegate.y) };
                                         root.desktopPositions = next;
@@ -2434,6 +2705,9 @@ ShellRoot {
                                     }
                                 }
                                 onClicked: mouse => {
+                                    if (root.selectedDesktopPaths.indexOf(modelData.path) === -1) {
+                                        root.selectedDesktopPaths = [modelData.path];
+                                    }
                                     root.selectedDesktopPath = modelData.path;
                                     desktopCanvas.forceActiveFocus();
                                     if (mouse.button === Qt.RightButton) {
@@ -2452,25 +2726,60 @@ ShellRoot {
                                         root.openDesktopEntry(modelData);
                                 }
                             }
+
+                            // KDE-style Folder Preview Toggle Badge (▲) on top-left of folder icon
+                            Rectangle {
+                                visible: modelData.kind === "dir" && root.desktopShowPreviews && (dIconMouse.containsMouse || fPrevBadgeM.containsMouse || deskDelegate.isSelected)
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.topMargin: 2
+                                anchors.leftMargin: 4
+                                width: 20
+                                height: 20
+                                radius: 10
+                                color: fPrevBadgeM.containsMouse ? root.themeAccent : "#BB18181B"
+                                border.width: 1
+                                border.color: "#44FFFFFF"
+                                z: 15
+
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    iconSize: 10
+                                    strokeColor: "#FFFFFF"
+                                    svgPath: "M6 14 L12 8 L18 14"
+                                }
+
+                                MouseArea {
+                                    id: fPrevBadgeM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.openFolderPreview(modelData.path, modelData.label, deskDelegate.x + deskDelegate.width + 6, deskDelegate.y);
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Desktop Right-Click Context Menu
+                    // Desktop Right-Click Context Menu (iOS Liquid Glass style)
                     Rectangle {
                         id: desktopCtxMenu
-                        visible: root.desktopMenuOpen
+                        visible: opacity > 0.01
+                        opacity: root.desktopMenuOpen ? 1 : 0
                         x: Math.max(8, Math.min(desktopCanvas.width - width - 8, root.desktopMenuX))
                         y: Math.max(8, Math.min(desktopCanvas.height - height - 8, root.desktopMenuY))
-                        width: 224
+                        width: 236
                         height: dCtxCol.implicitHeight + 16
-                        radius: 16
+                        radius: 20
                         color: root.themeSurface
                         border.width: 1
                         border.color: root.themeRim
                         antialiasing: true
                         z: 30
-                        scale: root.desktopMenuOpen ? 1.0 : 0.94
-                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                        scale: root.desktopMenuOpen ? 1.0 : 0.92
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -2488,10 +2797,15 @@ ShellRoot {
                                     const e = root.desktopMenuEntry;
                                     if (e) {
                                         const list = [{ label: "Open", action: "open", svg: "M5 12 L19 12 M13 6 L19 12 L13 18" }];
-                                        if (e.path !== "arcade://installer") {
-                                            if (e.kind === "dir")
+                                        if (e.path === "arcade://trash") {
+                                            list.push({ label: "Empty Trash", action: "empty_trash", danger: true, svg: "M3 6 L21 6 M8 6 L8 4 L16 4 L16 6 M19 6 L18 20 L6 20 L5 6" });
+                                        } else if (e.path !== "arcade://installer") {
+                                            if (e.kind === "dir") {
+                                                list.push({ label: "Preview Contents", action: "preview_folder", svg: "M1 12 S5 4 12 4 S23 12 23 12 S19 20 12 20 S1 12 1 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9" });
                                                 list.push({ label: "Customize Folder", action: "customize_folder", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" });
+                                            }
                                             list.push({ label: "Rename", action: "rename", svg: "M12 20 L21 20 M16.5 3.5 A2.1 2.1 0 0 1 19.5 6.5 L7 19 L3 20 L4 16 Z" });
+                                            list.push({ label: "Properties", action: "properties", svg: "M12 16 L12 12 M12 8 L12.01 8 M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 Z" });
                                             list.push({ label: "Move to Trash", action: "trash", danger: true, svg: "M3 6 L21 6 M8 6 L8 4 L16 4 L16 6 M19 6 L18 20 L6 20 L5 6" });
                                         }
                                         return list;
@@ -2508,19 +2822,20 @@ ShellRoot {
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: dCtxCol.width
-                                    height: 32
-                                    radius: 9
+                                    height: 34
+                                    radius: 11
                                     color: dCtxRowM.containsMouse ? (modelData.danger ? "#28FB7185" : root.themeAccentSoft) : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 100 } }
 
                                     Row {
                                         anchors.verticalCenter: parent.verticalCenter
                                         anchors.left: parent.left
-                                        anchors.leftMargin: 10
+                                        anchors.leftMargin: 11
                                         spacing: 10
 
                                         VectorIcon {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            iconSize: 14
+                                            iconSize: 15
                                             strokeColor: modelData.danger ? "#FB7185" : root.themeTextPrimary
                                             svgPath: modelData.svg
                                         }
@@ -2530,7 +2845,7 @@ ShellRoot {
                                             text: modelData.label
                                             color: modelData.danger ? "#FB7185" : root.themeTextPrimary
                                             font.family: root.uiFont
-                                            font.pixelSize: 12
+                                            font.pixelSize: 13
                                             font.weight: Font.Medium
                                         }
                                     }
@@ -2546,6 +2861,9 @@ ShellRoot {
                                             root.desktopMenuOpen = false;
                                             if (act === "open" && entry) {
                                                 root.openDesktopEntry(entry);
+                                            } else if (act === "preview_folder" && entry) {
+                                                const pos = desktopCanvas.layoutMap[entry.path];
+                                                root.openFolderPreview(entry.path, entry.label, pos ? (pos.x + 106) : root.desktopMenuX, pos ? pos.y : root.desktopMenuY);
                                             } else if (act === "new_folder") {
                                                 root.promptModalMode = "new_folder";
                                                 root.promptModalTitle = "Create New Folder";
@@ -2570,10 +2888,23 @@ ShellRoot {
                                                 root.promptModalTargetPath = entry.path;
                                                 root.promptFolderPickerExpanded = false;
                                                 root.promptModalOpen = true;
+                                            } else if (act === "properties" && entry) {
+                                                root.openDesktopProperties(entry);
+                                            } else if (act === "empty_trash") {
+                                                Quickshell.execDetached(["sh", "-c", "rm -rf \"$HOME/.local/share/Trash/files/\"* \"$HOME/.local/share/Trash/info/\"* 2>/dev/null || true"]);
+                                                desktopRefreshDelay.restart();
                                             } else if (act === "trash" && entry) {
-                                                root.confirmModalTitle = "Move to Trash?";
-                                                root.confirmModalMessage = "Are you sure you want to move \"" + entry.label + "\" to the Trash?";
-                                                root.confirmModalTargetPath = entry.path;
+                                                const sel = (root.selectedDesktopPaths || []).filter(p => p && p !== "arcade://installer");
+                                                const targets = (sel.length > 1 && sel.indexOf(entry.path) !== -1) ? sel : [entry.path];
+                                                root.confirmModalTargets = targets;
+                                                root.confirmModalTargetPath = targets[0];
+                                                if (targets.length === 1) {
+                                                    root.confirmModalTitle = "Move to Trash?";
+                                                    root.confirmModalMessage = "Are you sure you want to move \"" + entry.label + "\" to the Trash?";
+                                                } else {
+                                                    root.confirmModalTitle = "Move " + targets.length + " Items to Trash?";
+                                                    root.confirmModalMessage = "Are you sure you want to move these " + targets.length + " selected items to the Trash?";
+                                                }
                                                 root.confirmModalOpen = true;
                                             } else if (act === "terminal") {
                                                 Quickshell.execDetached(["sh", "-c", "cd \"$HOME/Desktop\" && nohup kgx >/dev/null 2>&1 &"]);
@@ -2647,6 +2978,262 @@ ShellRoot {
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: root.desktopIconSize = modelData.size
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Sort By & Arrange Controls (Name/Type, Col/Row)
+                            Row {
+                                visible: !root.desktopMenuEntry
+                                width: dCtxCol.width
+                                height: 30
+                                spacing: 4
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    leftPadding: 10
+                                    text: "Sort"
+                                    color: root.themeTextMuted
+                                    font.family: root.uiFont
+                                    font.pixelSize: 11
+                                    font.weight: Font.SemiBold
+                                    width: 48
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { label: "Name", key: "name" },
+                                        { label: "Folders", key: "type" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property bool isCur: root.desktopSortBy === modelData.key
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 72
+                                        height: 24
+                                        radius: 8
+                                        color: isCur ? root.themeAccentSoft : (srtM.containsMouse ? root.themePillHover : root.themePillBg)
+                                        border.width: isCur ? 1 : 0
+                                        border.color: root.themeAccent
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: root.themeTextPrimary
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: Font.SemiBold
+                                        }
+
+                                        MouseArea {
+                                            id: srtM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.desktopSortBy = modelData.key;
+                                                if (!desktopEntriesProc.running) desktopEntriesProc.running = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row {
+                                visible: !root.desktopMenuEntry
+                                width: dCtxCol.width
+                                height: 30
+                                spacing: 4
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    leftPadding: 10
+                                    text: "Grid"
+                                    color: root.themeTextMuted
+                                    font.family: root.uiFont
+                                    font.pixelSize: 11
+                                    font.weight: Font.SemiBold
+                                    width: 48
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { label: "Cols", key: "columns" },
+                                        { label: "Rows", key: "rows" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property bool isCur: root.desktopArrange === modelData.key
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 72
+                                        height: 24
+                                        radius: 8
+                                        color: isCur ? root.themeAccentSoft : (arrM.containsMouse ? root.themePillHover : root.themePillBg)
+                                        border.width: isCur ? 1 : 0
+                                        border.color: root.themeAccent
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: root.themeTextPrimary
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: Font.SemiBold
+                                        }
+
+                                        MouseArea {
+                                            id: arrM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.desktopArrange = modelData.key
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // KDE-Style Floating Folder Preview Popup
+                    Rectangle {
+                        id: folderPreviewPopup
+                        visible: opacity > 0.01
+                        opacity: root.folderPreviewOpen ? 1 : 0
+                        x: Math.max(8, Math.min(desktopCanvas.width - width - 8, root.folderPreviewX))
+                        y: Math.max(8, Math.min(desktopCanvas.height - height - 8, root.folderPreviewY))
+                        width: 316
+                        height: Math.min(300, fpCol.implicitHeight + 24)
+                        radius: 20
+                        color: root.themeSurface
+                        border.width: 1
+                        border.color: root.themeRim
+                        antialiasing: true
+                        z: 28
+                        scale: root.folderPreviewOpen ? 1.0 : 0.92
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: mouse => mouse.accepted = true
+                        }
+
+                        Column {
+                            id: fpCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 10
+
+                            Row {
+                                width: parent.width
+                                spacing: 8
+
+                                Text {
+                                    width: parent.width - 56
+                                    elide: Text.ElideRight
+                                    text: root.folderPreviewTitle
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                }
+
+                                Text {
+                                    text: "Open"
+                                    color: root.themeAccent
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.folderPreviewOpen = false;
+                                            Quickshell.execDetached(["sh", "-c", "xdg-open \"" + root.folderPreviewPath + "\" >/dev/null 2>&1 &"]);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: root.folderPreviewItems.length === 0
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                topPadding: 14
+                                bottomPadding: 14
+                                text: "Empty Folder"
+                                color: root.themeTextMuted
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                            }
+
+                            Grid {
+                                visible: root.folderPreviewItems.length > 0
+                                width: parent.width
+                                columns: 3
+                                spacing: 8
+
+                                Repeater {
+                                    model: root.folderPreviewItems.slice(0, 9)
+
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: (fpCol.width - 16) / 3
+                                        height: 68
+                                        radius: 10
+                                        color: fpItemM.containsMouse ? root.themePillHover : "transparent"
+
+                                        Column {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Image {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                width: 34
+                                                height: 34
+                                                source: modelData.iconPath ? ("file://" + root.themedIconPath(modelData.iconPath)) : ""
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                visible: status === Image.Ready
+                                            }
+
+                                            VectorIcon {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                visible: !modelData.iconPath
+                                                iconSize: 24
+                                                strokeColor: modelData.kind === "dir" ? "#60A5FA" : root.themeTextPrimary
+                                                svgPath: modelData.kind === "dir"
+                                                    ? "M 3 7 L 3 19 L 21 19 L 21 9 L 12 9 L 10 7 Z"
+                                                    : "M 6 3 L 14 3 L 19 8 L 19 21 L 6 21 Z M 14 3 L 14 8 L 19 8"
+                                            }
+
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                width: 82
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                text: modelData.label
+                                                color: root.themeTextPrimary
+                                                font.family: root.uiFont
+                                                font.pixelSize: 10
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: fpItemM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (modelData.kind === "dir") {
+                                                    root.openFolderPreview(modelData.path, modelData.label, folderPreviewPopup.x + 24, folderPreviewPopup.y + 24);
+                                                } else {
+                                                    root.folderPreviewOpen = false;
+                                                    Quickshell.execDetached(["sh", "-c", "xdg-open \"" + modelData.path + "\" >/dev/null 2>&1 &"]);
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -3615,13 +4202,15 @@ ShellRoot {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 16
+                    radius: 20
                     color: root.themeSurface
                     border.width: 1
                     border.color: root.themeRim
                     antialiasing: true
-                    scale: root.dockMenuOpen ? 1.0 : 0.94
-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                    scale: root.dockMenuOpen ? 1.0 : 0.92
+                    opacity: root.dockMenuOpen ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
                     Column {
                         id: dockCtxCol
@@ -3672,19 +4261,20 @@ ShellRoot {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: dockCtxCol.width
-                                height: 32
-                                radius: 9
+                                height: 34
+                                radius: 11
                                 color: ctxRowMouse.containsMouse ? (modelData.danger ? "#28FB7185" : root.themeAccentSoft) : "transparent"
+                                Behavior on color { ColorAnimation { duration: 100 } }
 
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 10
+                                    anchors.leftMargin: 11
                                     spacing: 10
 
                                     VectorIcon {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        iconSize: 14
+                                        iconSize: 15
                                         strokeColor: modelData.danger ? "#FB7185" : root.themeTextPrimary
                                         svgPath: modelData.svg
                                     }
@@ -3694,7 +4284,7 @@ ShellRoot {
                                         text: modelData.label
                                         color: modelData.danger ? "#FB7185" : root.themeTextPrimary
                                         font.family: root.uiFont
-                                        font.pixelSize: 12
+                                        font.pixelSize: 13
                                         font.weight: Font.Medium
                                     }
                                 }
@@ -3993,6 +4583,18 @@ ShellRoot {
                                                 Quickshell.execDetached(["sh", "-c", "printf '[Desktop Entry]\\nIcon=%s\\n' '" + iconEsc + "' > '" + dirEsc + "/.directory'"]);
                                             } else {
                                                 if (!val || val.indexOf("/") !== -1) return;
+                                                const lowVal = val.toLowerCase();
+                                                const list = root.desktopEntries || [];
+                                                for (let i = 0; i < list.length; i++) {
+                                                    const e = list[i];
+                                                    if (root.promptModalMode === "rename" && e.path === root.promptModalTargetPath) continue;
+                                                    const base = (e.path.split("/").pop() || "").toLowerCase();
+                                                    if (base === lowVal || (e.label || "").toLowerCase() === lowVal) {
+                                                        root.promptModalOpen = false;
+                                                        root.showModal("warning", "Name Already Exists", "An item named \"" + val + "\" already exists on the Desktop. Please choose a different name.");
+                                                        return;
+                                                    }
+                                                }
                                                 const escVal = val.replace(/'/g, "'\\''");
                                                 if (root.promptModalMode === "new_folder") {
                                                     Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/Desktop/" + escVal + "\" && printf '[Desktop Entry]\\nIcon=%s\\n' '" + iconEsc + "' > \"$HOME/Desktop/" + escVal + "/.directory\""]);
@@ -4061,9 +4663,9 @@ ShellRoot {
 
                                 Repeater {
                                     model: [
-                                        "blue.png", "green.png", "blue-code.png", "green-code.png", "blue-games.png", "green-games.png",
-                                        "blue-music.png", "green-music.png", "blue-photos.png", "green-photos.png", "blue-downloads.png", "green-downloads.png",
-                                        "blue-github.png", "green-github.png", "blue-home.png", "green-home.png", "blue-arch.png"
+                                        "blue.png", "green.png", "important.png", "blue-code.png", "green-code.png", "blue-games.png",
+                                        "green-games.png", "blue-music.png", "green-music.png", "blue-photos.png", "green-photos.png", "blue-downloads.png",
+                                        "green-downloads.png", "blue-github.png", "green-github.png", "blue-home.png", "green-home.png", "blue-arch.png"
                                     ]
 
                                     delegate: Rectangle {
@@ -4291,14 +4893,177 @@ ShellRoot {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            const target = root.confirmModalTargetPath;
+                                            const targets = (root.confirmModalTargets && root.confirmModalTargets.length > 0)
+                                                ? root.confirmModalTargets
+                                                : (root.confirmModalTargetPath ? [root.confirmModalTargetPath] : []);
                                             root.confirmModalOpen = false;
-                                            if (!target) return;
-                                            const esc = target.replace(/'/g, "'\\''");
-                                            Quickshell.execDetached(["sh", "-c", "gio trash '" + esc + "' 2>/dev/null || (mkdir -p \"$HOME/.local/share/Trash/files\" && mv '" + esc + "' \"$HOME/.local/share/Trash/files/\")"]);
+                                            if (targets.length === 0) return;
+                                            for (let i = 0; i < targets.length; i++) {
+                                                const esc = targets[i].replace(/'/g, "'\\''");
+                                                Quickshell.execDetached(["sh", "-c", "gio trash '" + esc + "' 2>/dev/null || (mkdir -p \"$HOME/.local/share/Trash/files\" && mv '" + esc + "' \"$HOME/.local/share/Trash/files/\")"]);
+                                            }
+                                            root.selectedDesktopPaths = [];
+                                            root.selectedDesktopPath = "";
                                             desktopRefreshDelay.restart();
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 13. Centered iOS-Style Folder / Item Properties Modal
+            PanelWindow {
+                visible: screenScope.isPrimary && root.propsModalOpen
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+                exclusionMode: ExclusionMode.Ignore
+                anchors { top: true; bottom: true; left: true; right: true }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#88000000"
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.propsModalOpen = false
+                    }
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 360
+                        height: propsCol.implicitHeight + 36
+                        radius: 26
+                        color: root.themeSurface
+                        border.width: 1
+                        border.color: root.themeRim
+                        antialiasing: true
+                        scale: root.propsModalOpen ? 1.0 : 0.92
+                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: mouse => mouse.accepted = true
+                        }
+
+                        Column {
+                            id: propsCol
+                            anchors.fill: parent
+                            anchors.margins: 18
+                            spacing: 12
+
+                            Row {
+                                width: parent.width
+                                spacing: 12
+
+                                Image {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 44
+                                    height: 44
+                                    source: root.propsModalData.iconPath ? ("file://" + root.themedIconPath(root.propsModalData.iconPath)) : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                    visible: status === Image.Ready
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 56
+                                    spacing: 2
+
+                                    Text {
+                                        width: parent.width
+                                        elide: Text.ElideRight
+                                        text: root.propsModalData.label || ""
+                                        color: root.themeTextPrimary
+                                        font.family: root.uiFont
+                                        font.pixelSize: 15
+                                        font.weight: Font.Bold
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        text: root.propsModalData.kind === "dir" ? "Folder • ~/Desktop" : "Item • ~/Desktop"
+                                        color: root.themeTextMuted
+                                        font.family: root.uiFont
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+
+                            Rectangle { width: parent.width; height: 1; color: root.themeRim }
+
+                            Repeater {
+                                model: [
+                                    { k: "Size", v: root.propsModalData.sizeStr || "—" },
+                                    { k: "Contents", v: root.propsModalData.contentsStr || "—" },
+                                    { k: "Modified", v: root.propsModalData.modifiedStr || "—" },
+                                    { k: "File System", v: root.propsModalData.fsType || "—" },
+                                    { k: "Storage", v: root.propsModalData.freeStr || "—" }
+                                ]
+                                delegate: Row {
+                                    required property var modelData
+                                    width: propsCol.width
+                                    spacing: 8
+
+                                    Text {
+                                        width: 86
+                                        text: modelData.k
+                                        color: root.themeTextMuted
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+
+                                    Text {
+                                        width: parent.width - 94
+                                        elide: Text.ElideRight
+                                        text: modelData.v
+                                        color: root.themeTextPrimary
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 6
+                                radius: 3
+                                color: root.themePillBg
+
+                                Rectangle {
+                                    width: parent.width * Math.max(0, Math.min(1, (root.propsModalData.usedPct || 0) / 100))
+                                    height: parent.height
+                                    radius: 3
+                                    color: root.themeAccent
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 38
+                                radius: 19
+                                color: propsOkM.containsMouse ? root.themeAccent : root.themeAccentSoft
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Done"
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.SemiBold
+                                }
+
+                                MouseArea {
+                                    id: propsOkM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.propsModalOpen = false
                                 }
                             }
                         }
