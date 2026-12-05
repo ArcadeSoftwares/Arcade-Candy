@@ -70,10 +70,18 @@ ShellRoot {
         }
     }
 
-    // Error modal popup state
+    // Modal popup state (type: "error" | "warning" | "info" | "success")
     property bool errorModalOpen: false
+    property string errorModalType: "error"
     property string errorModalTitle: ""
     property string errorModalMessage: ""
+
+    function showModal(type, title, message) {
+        root.errorModalType = type || "error";
+        root.errorModalTitle = title || "";
+        root.errorModalMessage = message || "";
+        root.errorModalOpen = true;
+    }
 
     // Desktop icons state (~/Desktop)
     property var desktopEntries: []
@@ -3359,10 +3367,39 @@ ShellRoot {
                             anchors.margins: 18
                             spacing: 10
 
+                            Item {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 42
+                                height: 42
+                                readonly property color badgeColor: root.errorModalType === "warning" ? "#F59E0B" : (root.errorModalType === "info" ? "#38BDF8" : (root.errorModalType === "success" ? "#34D399" : "#FB7185"))
+                                readonly property color badgeBg: root.errorModalType === "warning" ? "#26F59E0B" : (root.errorModalType === "info" ? "#2638BDF8" : (root.errorModalType === "success" ? "#2634D399" : "#26FB7185"))
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 21
+                                    color: parent.badgeBg
+                                    border.width: 1
+                                    border.color: Qt.rgba(parent.badgeColor.r, parent.badgeColor.g, parent.badgeColor.b, 0.35)
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 21
+                                        strokeColor: parent.parent.badgeColor
+                                        svgPath: root.errorModalType === "info"
+                                            ? "M12 16 L12 12 M12 8 L12.01 8 M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 Z"
+                                            : (root.errorModalType === "success"
+                                                ? "M20 6 L9 17 L4 12"
+                                                : (root.errorModalType === "warning"
+                                                    ? "M12 9 L12 13 M12 17 L12.01 17 M10.29 3.86 L1.82 18 A2 2 0 0 0 3.53 21 L20.47 21 A2 2 0 0 0 22.18 18 L13.71 3.86 A2 2 0 0 0 10.29 3.86 Z"
+                                                    : "M15 9 L9 15 M9 9 L15 15 M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 Z"))
+                                    }
+                                }
+                            }
+
                             Text {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
+                                wrapMode: Text.Wrap
                                 text: root.errorModalTitle
                                 color: root.themeTextPrimary
                                 font.family: root.uiFont
@@ -3374,8 +3411,8 @@ ShellRoot {
                                 id: errMsgText
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WrapAnywhere
-                                maximumLineCount: 6
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 8
                                 elide: Text.ElideRight
                                 text: root.errorModalMessage
                                 color: root.themeTextMuted
