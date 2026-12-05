@@ -48,6 +48,13 @@ ShellRoot {
     property bool dockFloating: true
     property bool dockTranslucent: true
     property bool dockShowBadge: true
+    property string dockAlign: "center" // "center" | "left" | "right"
+    property string dockWidthMode: "fit" // "fit" | "fill"
+    property string dockVisibility: "always" // "always" | "dodge"
+    property bool dockEdgeHovered: false
+    property bool dockMagnify: true
+    property var dockPreviewItem: null
+    property bool dockPreviewOpen: false
     property var launchingApps: ({})
 
     function markAppLaunching(key) {
@@ -1021,6 +1028,7 @@ ShellRoot {
         root.appMenuOpen = false;
         root.dockMenuOpen = false;
         root.dockSettingsOpen = false;
+        root.dockPreviewOpen = false;
         root.desktopMenuOpen = false;
         root.folderPreviewOpen = false;
     }
@@ -3896,31 +3904,90 @@ ShellRoot {
                 }
             }
 
-            // 8. Floating Bottom Dock (hidden when launcher covers bottom edge so dock never steals clicks)
+            // 8. Floating Bottom Dock (submerges to bottom edge in Dodge mode & reveals on bottom-edge hover even in fullscreen)
+            Timer {
+                id: dockLeaveTimer
+                interval: 420
+                onTriggered: root.dockEdgeHovered = false
+            }
+
             PanelWindow {
                 id: bottomDockWindow
+                readonly property bool dockSubmerged: root.dockVisibility === "dodge" && root.isAppMaximized && !root.dockEdgeHovered && !root.dockSettingsOpen && !root.dockMenuOpen && !root.dockPreviewOpen
                 visible: screenScope.isPrimary && !root.appMenuOpen
                 screen: screenScope.modelData
                 color: "transparent"
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
-                margins.bottom: root.dockFloating ? 14 : 0
-                anchors { bottom: true }
-                implicitWidth: Math.max(bottomActionDock.width + 64, 360)
-                implicitHeight: root.dockIconSize + 84
+                margins.bottom: dockSubmerged ? 0 : (root.dockFloating ? 14 : 0)
+                margins.left: root.dockAlign === "left" ? 20 : 0
+                margins.right: root.dockAlign === "right" ? 20 : 0
+                anchors {
+                    bottom: true
+                    left: root.dockAlign === "left" || root.dockWidthMode === "fill"
+                    right: root.dockAlign === "right" || root.dockWidthMode === "fill"
+                }
+                implicitWidth: root.dockWidthMode === "fill" ? 1200 : Math.max(bottomActionDock.width + 64, 360)
+                implicitHeight: dockSubmerged ? 12 : (root.dockIconSize + 84)
+
+                // Always-active bottom-edge trigger strip (reveals submerged dock even over fullscreen windows)
+                Item {
+                    id: edgeTriggerStrip
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.max(260, bottomActionDock.width)
+                    height: 12
+                    z: 60
+
+                    Rectangle {
+                        visible: bottomDockWindow.dockSubmerged
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 3
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 48
+                        height: 4
+                        radius: 2
+                        color: root.themeTextMuted
+                        opacity: 0.45
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                        onEntered: {
+                            dockLeaveTimer.stop();
+                            root.dockEdgeHovered = true;
+                        }
+                    }
+                }
 
                 Item {
                     id: bottomActionDock
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: dockContentRow.implicitWidth + 28
+                    width: root.dockWidthMode === "fill" ? (parent.width - 36) : (dockContentRow.implicitWidth + 28)
                     height: root.dockIconSize + 24
-                    opacity: root.appMenuOpen ? 0 : root.uiEnter
-                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    transform: Translate { y: (1.0 - root.uiEnter) * 48 }
+                    opacity: root.appMenuOpen ? 0 : (bottomDockWindow.dockSubmerged ? 0.0 : root.uiEnter)
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    transform: Translate {
+                        y: bottomDockWindow.dockSubmerged ? (bottomActionDock.height + 24) : ((1.0 - root.uiEnter) * 48)
+                        Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                    }
 
                     Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    HoverHandler {
+                        onHoveredChanged: {
+                            if (hovered) {
+                                dockLeaveTimer.stop();
+                                root.dockEdgeHovered = true;
+                            } else {
+                                dockLeaveTimer.restart();
+                            }
+                        }
+                    }
 
                     WheelHandler {
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -3932,11 +3999,23 @@ ShellRoot {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: root.dockFloating ? 22 : 14
+                        radius: root.dockFloating ? 24 : 14
                         color: root.dockTranslucent ? root.themeSurface : root.themeSurfaceSolid
                         border.width: 1
                         border.color: root.themeRim
                         antialiasing: true
+
+                        // Subtle macOS Liquid Glass top inner highlight sheen
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.topMargin: 1
+                            anchors.leftMargin: parent.radius * 0.65
+                            anchors.rightMargin: parent.radius * 0.65
+                            height: 1
+                            color: root.isDarkTheme ? "#28FFFFFF" : "#66FFFFFF"
+                        }
 
                         MouseArea {
                             anchors.fill: parent
@@ -4000,7 +4079,7 @@ ShellRoot {
                                     onIsRunningChanged: Qt.callLater(syncMinimizeRect)
 
                                     Rectangle {
-                                        opacity: appMouse.containsMouse ? 1 : 0
+                                        opacity: (appMouse.containsMouse && !root.dockPreviewOpen) ? 1 : 0
                                         visible: opacity > 0.01
                                         Behavior on opacity { NumberAnimation { duration: 120 } }
                                         anchors.bottom: parent.top
@@ -4063,8 +4142,8 @@ ShellRoot {
                                         id: iconTile
                                         property real lampY: 0
                                         property real dragX: 0
-                                        property real hoverY: appMouse.dragging ? -8 : (appMouse.containsMouse ? -4 : 0)
-                                        Behavior on hoverY { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
+                                        property real hoverY: appMouse.dragging ? -8 : (appMouse.containsMouse ? (root.dockMagnify ? -7 : -3) : 0)
+                                        Behavior on hoverY { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
                                         Behavior on dragX { enabled: !appMouse.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                                         property real lampScale: 1.0
                                         z: appMouse.dragging ? 40 : 1
@@ -4074,9 +4153,9 @@ ShellRoot {
                                         width: root.dockIconSize
                                         height: root.dockIconSize
                                         opacity: appMouse.dragging ? 0.92 : (appDelegate.isMinimized ? 0.62 : 1.0)
-                                        scale: lampScale * (appMouse.dragging ? 1.24 : (appMouse.pressed ? 0.92 : (appMouse.containsMouse ? 1.15 : 1.0)))
+                                        scale: lampScale * (appMouse.dragging ? 1.26 : (appMouse.pressed ? 0.90 : (appMouse.containsMouse ? (root.dockMagnify ? 1.22 : 1.08) : 1.0)))
                                         transform: Translate { x: iconTile.dragX; y: iconTile.lampY + iconTile.hoverY }
-                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuint } }
+                                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
 
                                         // macOS-style dark/light squircle for fallback/system icons; transparent for pre-styled ArcadeCandy icons
                                         Rectangle {
@@ -4155,6 +4234,16 @@ ShellRoot {
                                         cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                         property real pressX: 0
                                         property bool dragging: false
+                                        onEntered: {
+                                            dockPreviewCloseTimer.stop();
+                                            if (appDelegate.modelData.toplevels && appDelegate.modelData.toplevels.length > 0 && !root.dockMenuOpen && !root.dockSettingsOpen) {
+                                                root.dockPreviewItem = appDelegate.modelData;
+                                                root.dockPreviewOpen = true;
+                                            }
+                                        }
+                                        onExited: {
+                                            dockPreviewCloseTimer.restart();
+                                        }
                                         onPressed: mouse => {
                                             pressX = mouse.x;
                                             dragging = false;
@@ -4395,7 +4484,7 @@ ShellRoot {
                 }
             }
 
-            // 9b. Dock Settings Card (right-click on Dock background)
+            // 9b. Dock Settings Card (2x3 visual tile grid, right-click on Dock background)
             PanelWindow {
                 visible: screenScope.isPrimary && root.dockSettingsOpen
                 screen: screenScope.modelData
@@ -4405,7 +4494,7 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 margins.bottom: root.dockIconSize + 48
                 anchors { bottom: true }
-                implicitWidth: 340
+                implicitWidth: 410
                 implicitHeight: dockSetCol.implicitHeight + 32
 
                 Rectangle {
@@ -4456,7 +4545,89 @@ ShellRoot {
                             }
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: root.themeRim }
+                        // 2x3 Visual Settings Grid (Alignment, Width, Visibility, Opacity, Floating, Badges)
+                        Grid {
+                            width: parent.width
+                            columns: 3
+                            columnSpacing: 10
+                            rowSpacing: 10
+
+                            Repeater {
+                                model: [
+                                    { title: "Alignment", val: root.dockAlign === "center" ? "Center" : (root.dockAlign === "left" ? "Left" : "Right"), key: "align", active: true },
+                                    { title: "Width", val: root.dockWidthMode === "fit" ? "Fit Content" : "Fill Width", key: "width", active: root.dockWidthMode === "fill" },
+                                    { title: "Visibility", val: root.dockVisibility === "always" ? "Always Visible" : "Dodge Apps", key: "vis", active: root.dockVisibility === "dodge" },
+                                    { title: "Opacity", val: root.dockTranslucent ? "Translucent" : "Solid", key: "opacity", active: root.dockTranslucent },
+                                    { title: "Floating", val: root.dockFloating ? "Floating" : "Docked", key: "float", active: root.dockFloating },
+                                    { title: "Magnify", val: root.dockMagnify ? "macOS Zoom" : "Standard", key: "magnify", active: root.dockMagnify }
+                                ]
+
+                                delegate: Column {
+                                    required property var modelData
+                                    width: (dockSetCol.width - 20) / 3
+                                    spacing: 5
+
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: modelData.title
+                                        color: root.themeTextMuted
+                                        font.family: root.uiFont
+                                        font.pixelSize: 11
+                                        font.weight: Font.SemiBold
+                                    }
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 52
+                                        radius: 12
+                                        color: modelData.active ? root.themeAccentSoft : root.themePillBg
+                                        border.width: 1
+                                        border.color: modelData.active ? root.themeAccent : root.themeRim
+
+                                        // Mini visual preview bar inside tile
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: modelData.key === "float" && root.dockFloating ? 8 : 3
+                                            anchors.horizontalCenter: modelData.key === "align" && root.dockAlign !== "center" ? undefined : parent.horizontalCenter
+                                            anchors.left: modelData.key === "align" && root.dockAlign === "left" ? parent.left : undefined
+                                            anchors.right: modelData.key === "align" && root.dockAlign === "right" ? parent.right : undefined
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            width: modelData.key === "width" && root.dockWidthMode === "fill" ? (parent.width - 16) : 52
+                                            height: 11
+                                            radius: 5
+                                            color: modelData.active ? root.themeAccent : root.themeTextMuted
+                                            opacity: modelData.key === "opacity" && root.dockTranslucent ? 0.65 : 1.0
+                                        }
+
+                                        Text {
+                                            anchors.top: parent.top
+                                            anchors.topMargin: 8
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: modelData.val
+                                            color: root.themeTextPrimary
+                                            font.family: root.uiFont
+                                            font.pixelSize: 11
+                                            font.weight: Font.SemiBold
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const k = modelData.key;
+                                                if (k === "align") root.dockAlign = root.dockAlign === "center" ? "left" : (root.dockAlign === "left" ? "right" : "center");
+                                                else if (k === "width") root.dockWidthMode = root.dockWidthMode === "fit" ? "fill" : "fit";
+                                                else if (k === "vis") root.dockVisibility = root.dockVisibility === "always" ? "dodge" : "always";
+                                                else if (k === "opacity") root.dockTranslucent = !root.dockTranslucent;
+                                                else if (k === "float") root.dockFloating = !root.dockFloating;
+                                                else if (k === "magnify") root.dockMagnify = !root.dockMagnify;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         // Icon Size (- 48 +)
                         Row {
@@ -4466,7 +4637,7 @@ ShellRoot {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 124
-                                text: "Icon Size"
+                                text: "Dock Icon Size"
                                 color: root.themeTextPrimary
                                 font.family: root.uiFont
                                 font.pixelSize: 12
@@ -4498,77 +4669,144 @@ ShellRoot {
                                 MouseArea { id: incM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.dockIconSize = Math.min(68, root.dockIconSize + 4) }
                             }
                         }
+                    }
+                }
+            }
 
-                        // Style: Translucent vs Solid & Floating vs Docked
-                        Row {
-                            width: parent.width
-                            spacing: 8
+            // 9c. Hover Window-Preview Switcher (shows all open windows of hovered dock app)
+            Timer {
+                id: dockPreviewCloseTimer
+                interval: 240
+                onTriggered: root.dockPreviewOpen = false
+            }
 
-                            Rectangle {
-                                width: (parent.width - 8) / 2
-                                height: 34
-                                radius: 11
-                                color: root.dockTranslucent ? root.themeAccentSoft : root.themePillBg
+            PanelWindow {
+                visible: screenScope.isPrimary && root.dockPreviewOpen && Boolean(root.dockPreviewItem) && !root.dockMenuOpen && !root.dockSettingsOpen
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                margins.bottom: root.dockIconSize + 44
+                anchors { bottom: true }
+                implicitWidth: Math.min(820, Math.max(240, previewRow.implicitWidth + 24))
+                implicitHeight: 112
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 18
+                    color: root.themeSurface
+                    border.width: 1
+                    border.color: root.themeRim
+                    antialiasing: true
+                    scale: root.dockPreviewOpen ? 1.0 : 0.94
+                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onEntered: dockPreviewCloseTimer.stop()
+                        onExited: dockPreviewCloseTimer.restart()
+                    }
+
+                    Row {
+                        id: previewRow
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        Repeater {
+                            model: (root.dockPreviewItem && root.dockPreviewItem.toplevels) ? root.dockPreviewItem.toplevels : []
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool isAct: Boolean(modelData && modelData.activated)
+                                width: 176
+                                height: 86
+                                radius: 13
+                                color: prevCardM.containsMouse ? root.themeAccentSoft : (isAct ? root.themePillHover : root.themePillBg)
                                 border.width: 1
-                                border.color: root.dockTranslucent ? root.themeAccent : root.themeRim
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.dockTranslucent ? "Translucent" : "Solid"
-                                    color: root.themeTextPrimary
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.SemiBold
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.dockTranslucent = !root.dockTranslucent
-                                }
-                            }
+                                border.color: isAct ? root.themeAccent : root.themeRim
 
-                            Rectangle {
-                                width: (parent.width - 8) / 2
-                                height: 34
-                                radius: 11
-                                color: root.dockFloating ? root.themeAccentSoft : root.themePillBg
-                                border.width: 1
-                                border.color: root.dockFloating ? root.themeAccent : root.themeRim
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.dockFloating ? "Floating" : "Docked"
-                                    color: root.themeTextPrimary
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.SemiBold
-                                }
-                                MouseArea {
+                                Column {
                                     anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.dockFloating = !root.dockFloating
-                                }
-                            }
-                        }
+                                    anchors.margins: 10
+                                    spacing: 6
 
-                        // Window Count Badges toggle
-                        Rectangle {
-                            width: parent.width
-                            height: 34
-                            radius: 11
-                            color: root.dockShowBadge ? root.themeAccentSoft : root.themePillBg
-                            border.width: 1
-                            border.color: root.dockShowBadge ? root.themeAccent : root.themeRim
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.dockShowBadge ? "Window Count Badges: On" : "Window Count Badges: Off"
-                                color: root.themeTextPrimary
-                                font.family: root.uiFont
-                                font.pixelSize: 12
-                                font.weight: Font.SemiBold
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.dockShowBadge = !root.dockShowBadge
+                                    Row {
+                                        width: parent.width
+                                        spacing: 8
+
+                                        Image {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 22
+                                            height: 22
+                                            source: (root.dockPreviewItem && root.dockPreviewItem.iconPath) ? ("file://" + root.themedIconPath(root.dockPreviewItem.iconPath)) : ""
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            visible: status === Image.Ready
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 48
+                                            elide: Text.ElideRight
+                                            text: root.dockPreviewItem ? root.dockPreviewItem.title : ""
+                                            color: root.themeTextMuted
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.SemiBold
+                                        }
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 18; height: 18; radius: 9
+                                            color: prevCloseM.containsMouse ? "#44FB7185" : "transparent"
+                                            VectorIcon {
+                                                anchors.centerIn: parent
+                                                iconSize: 10
+                                                strokeColor: prevCloseM.containsMouse ? "#FB7185" : root.themeTextMuted
+                                                svgPath: "M18 6 L6 18 M6 6 L18 18"
+                                            }
+                                            MouseArea {
+                                                id: prevCloseM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData) modelData.close();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 2
+                                        wrapMode: Text.WordWrap
+                                        text: modelData ? (modelData.title || "Window") : ""
+                                        color: root.themeTextPrimary
+                                        font.family: root.uiFont
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: prevCardM
+                                    anchors.fill: parent
+                                    z: -1
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: dockPreviewCloseTimer.stop()
+                                    onClicked: {
+                                        if (modelData) {
+                                            modelData.minimized = false;
+                                            modelData.activate();
+                                        }
+                                        root.dockPreviewOpen = false;
+                                    }
+                                }
                             }
                         }
                     }
