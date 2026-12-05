@@ -4559,7 +4559,7 @@ ShellRoot {
                                     { title: "Visibility", val: root.dockVisibility === "always" ? "Always Visible" : "Dodge Apps", key: "vis", active: root.dockVisibility === "dodge" },
                                     { title: "Opacity", val: root.dockTranslucent ? "Translucent" : "Solid", key: "opacity", active: root.dockTranslucent },
                                     { title: "Floating", val: root.dockFloating ? "Floating" : "Docked", key: "float", active: root.dockFloating },
-                                    { title: "Magnify", val: root.dockMagnify ? "macOS Zoom" : "Standard", key: "magnify", active: root.dockMagnify }
+                                    { title: "Magnify", val: root.dockMagnify ? "Dynamic" : "Standard", key: "magnify", active: root.dockMagnify }
                                 ]
 
                                 delegate: Column {
