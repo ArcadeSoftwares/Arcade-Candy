@@ -49,4 +49,7 @@ package() {
     for ic in "${startdir}/usr/share/icons/ArcadeCandy/shared/"*; do
         [ -f "$ic" ] && install -Dm644 "$ic" "${pkgdir}/usr/share/icons/ArcadeCandy/shared/$(basename "$ic")"
     done
+    for ic in "${startdir}/usr/share/icons/ArcadeCandy/folders/"*; do
+        [ -f "$ic" ] && install -Dm644 "$ic" "${pkgdir}/usr/share/icons/ArcadeCandy/folders/$(basename "$ic")"
+    done
 }
