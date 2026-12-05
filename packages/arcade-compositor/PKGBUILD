@@ -39,4 +39,13 @@ package() {
     for wp in "${startdir}/usr/share/wallpapers/ArcadeCandy/"*; do
         [ -f "$wp" ] && install -Dm644 "$wp" "${pkgdir}/usr/share/wallpapers/ArcadeCandy/$(basename "$wp")"
     done
+    for ic in "${startdir}/usr/share/icons/ArcadeCandy/dark/"*; do
+        [ -f "$ic" ] && install -Dm644 "$ic" "${pkgdir}/usr/share/icons/ArcadeCandy/dark/$(basename "$ic")"
+    done
+    for ic in "${startdir}/usr/share/icons/ArcadeCandy/light/"*; do
+        [ -f "$ic" ] && install -Dm644 "$ic" "${pkgdir}/usr/share/icons/ArcadeCandy/light/$(basename "$ic")"
+    done
+    for ic in "${startdir}/usr/share/icons/ArcadeCandy/shared/"*; do
+        [ -f "$ic" ] && install -Dm644 "$ic" "${pkgdir}/usr/share/icons/ArcadeCandy/shared/$(basename "$ic")"
+    done
 }

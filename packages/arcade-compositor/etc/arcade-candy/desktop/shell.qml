@@ -39,8 +39,16 @@ ShellRoot {
     readonly property color themeTextMuted: isDarkTheme ? "#CBD5E1" : "#57534E"
     readonly property color themeAccentSoft: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.22)
 
-    // Resizable dock icon size (scroll wheel over dock adjusts between 30 and 56 px)
-    property int dockIconSize: 38
+    // Resizable dock icon size (scroll wheel over dock adjusts between 36 and 68 px)
+    property int dockIconSize: 48
+    property bool dockMenuOpen: false
+    property var dockMenuItem: null
+    property int dockMenuIndex: -1
+
+    // Error modal popup state
+    property bool errorModalOpen: false
+    property string errorModalTitle: ""
+    property string errorModalMessage: ""
 
     // Desktop icons state (~/Desktop)
     property var desktopEntries: []
@@ -114,9 +122,28 @@ ShellRoot {
         root.saveThemePrefs();
     }
 
+    function syncSystemTheme(dark) {
+        const scheme = dark ? "prefer-dark" : "prefer-light";
+        const gtkTheme = dark ? "Adwaita-dark" : "Adwaita";
+        const pref = dark ? "1" : "0";
+        Quickshell.execDetached(["sh", "-c",
+            "gsettings set org.gnome.desktop.interface color-scheme '" + scheme + "' >/dev/null 2>&1; " +
+            "gsettings set org.gnome.desktop.interface gtk-theme '" + gtkTheme + "' >/dev/null 2>&1; " +
+            "for d in \"$HOME/.config/gtk-3.0\" \"$HOME/.config/gtk-4.0\"; do " +
+            "  mkdir -p \"$d\"; " +
+            "  if [ -f \"$d/settings.ini\" ]; then " +
+            "    grep -v '^gtk-application-prefer-dark-theme=' \"$d/settings.ini\" > \"$d/settings.ini.tmp\" && mv \"$d/settings.ini.tmp\" \"$d/settings.ini\"; " +
+            "  else " +
+            "    printf '[Settings]\\n' > \"$d/settings.ini\"; " +
+            "  fi; " +
+            "  printf 'gtk-application-prefer-dark-theme=%s\\n' '" + pref + "' >> \"$d/settings.ini\"; " +
+            "done"
+        ]);
+    }
+
     function setLightDarkMode(dark) {
         root.isDarkTheme = dark;
-        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", dark ? "prefer-dark" : "prefer-light"]);
+        root.syncSystemTheme(dark);
         if (root.dynamicTheme)
             root.updateAdaptiveTheme(root.activeWallpaper);
         else
@@ -345,9 +372,9 @@ ShellRoot {
     }
 
     property var pinnedApps: [
-        { appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "" },
-        { appClass: "firefox", execCmd: "firefox", title: "Browser", iconPath: "" },
-        { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "" }
+        { appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
+        { appClass: "firefox", execCmd: "firefox", title: "Browser", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
+        { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" }
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
     readonly property var dockItems: buildDockItems(pinnedApps, liveToplevels)
@@ -381,12 +408,15 @@ ShellRoot {
                     root.isDarkTheme = (p[0] === "1");
                     root.isLiveBoot = (p[1] === "1");
                 }
-                if (p.length >= 6 && p[2] === "custom") {
-                    root.dynamicTheme = false;
+                if (p.length >= 4 && (p[2] === "dynamic" || p[2] === "custom")) {
+                    root.dynamicTheme = (p[2] === "dynamic");
                     root.isDarkTheme = (p[3] === "1");
+                }
+                if (p.length >= 6 && p[2] === "custom") {
                     root.themeSurfaceSolid = p[4];
                     root.themeAccent = p[5];
                 }
+                root.syncSystemTheme(root.isDarkTheme);
             }
         }
         Component.onCompleted: running = true
@@ -473,24 +503,45 @@ ShellRoot {
         }
     }
 
-    // Discover ~/Desktop entries
+    // Discover ~/Desktop entries (avoid duplicating Calamares if a .desktop installer already exists)
     Process {
         id: desktopEntriesProc
         command: [
             "sh", "-c",
-            "d=\"$HOME/Desktop\"; [ -d \"$d\" ] || exit 0; " +
-            "for f in \"$d\"/*; do " +
-            "  [ -e \"$f\" ] || continue; " +
-            "  b=$(basename \"$f\"); " +
-            "  kind='file'; label=\"$b\"; " +
-            "  if [ -d \"$f\" ]; then kind='dir'; " +
-            "  elif [ \"${b##*.}\" = 'desktop' ]; then " +
-            "    kind='app'; " +
-            "    dname=$(awk -F= '/^Name=/{print $2; exit}' \"$f\" 2>/dev/null); " +
-            "    [ -n \"$dname\" ] && label=\"$dname\"; " +
-            "  fi; " +
-            "  printf '%s\\t%s\\t%s\\n' \"$kind\" \"$label\" \"$f\"; " +
-            "done"
+            "find_icon() { " +
+            "  n=\"$1\"; [ -z \"$n\" ] && return; " +
+            "  if [ -f \"$n\" ]; then echo \"$n\"; return; fi; " +
+            "  for dir in /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
+            "    for ext in png svg; do " +
+            "      if [ -f \"$dir/$n.$ext\" ]; then echo \"$dir/$n.$ext\"; return; fi; " +
+            "    done; " +
+            "  done; " +
+            "}; " +
+            "d=\"$HOME/Desktop\"; has_inst=0; " +
+            "if [ -d \"$d\" ]; then " +
+            "  for f in \"$d\"/*; do " +
+            "    [ -e \"$f\" ] || continue; " +
+            "    b=$(basename \"$f\"); " +
+            "    kind='file'; label=\"$b\"; iconPath=''; " +
+            "    if [ -d \"$f\" ]; then kind='dir'; " +
+            "    elif [ \"${b##*.}\" = 'desktop' ]; then " +
+            "      kind='app'; " +
+            "      dname=$(awk -F= '/^Name=/{print $2; exit}' \"$f\" 2>/dev/null); " +
+            "      [ -n \"$dname\" ] && label=\"$dname\"; " +
+            "      dicon=$(awk -F= '/^Icon=/{print $2; exit}' \"$f\" 2>/dev/null); " +
+            "      iconPath=$(find_icon \"$dicon\"); " +
+            "    fi; " +
+            "    low=$(printf '%s %s' \"$b\" \"$label\" | tr 'A-Z' 'a-z'); " +
+            "    case \"$low\" in *calamares*|*installer*|*install\\ arcade*) has_inst=1; kind='installer'; [ -z \"$iconPath\" ] && iconPath=$(find_icon calamares) ;; esac; " +
+            "    printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$label\" \"$f\" \"$iconPath\"; " +
+            "  done; " +
+            "fi; " +
+            "if [ \"$has_inst\" -eq 0 ] && [ -x /usr/bin/calamares ]; then " +
+            "  cicon=$(find_icon calamares); " +
+            "  [ -z \"$cicon\" ] && [ -f /usr/share/calamares/branding/arcade/logo.png ] && cicon=/usr/share/calamares/branding/arcade/logo.png; " +
+            "  [ -z \"$cicon\" ] && [ -f /usr/share/calamares/branding/arcade/arcade-logo.png ] && cicon=/usr/share/calamares/branding/arcade/arcade-logo.png; " +
+            "  printf 'installer\\tInstall Arcade OS\\tarcade://installer\\t%s\\n' \"$cicon\"; " +
+            "fi"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -501,7 +552,12 @@ ShellRoot {
                     if (!line) continue;
                     const p = line.split("\t");
                     if (p.length < 3) continue;
-                    list.push({ kind: p[0], label: p[1], path: p[2] });
+                    list.push({
+                        kind: p[0],
+                        label: p[1],
+                        path: p[2],
+                        iconPath: p.length >= 4 ? p[3] : ""
+                    });
                 }
                 root.desktopEntries = list;
             }
@@ -530,30 +586,40 @@ ShellRoot {
         }
     }
 
-    // Discover pinned dock apps: Terminal (cmd), Browser (Firefox/Chromium), GNOME File Manager (Nautilus)
+    // Discover pinned dock apps (custom saved list or default Terminal, Browser, Files, Settings)
     Process {
         id: pinnedAppsProc
         command: [
             "sh", "-c",
-            "for entry in 'org.gnome.Console|kgx|Terminal|org.gnome.Console|utilities-terminal' 'firefox|firefox|Browser|firefox' 'chromium|chromium|Browser|chromium' 'org.gnome.Nautilus|nautilus|Files|org.gnome.Nautilus|system-file-manager' 'thunar|thunar|Files|thunar|system-file-manager'; do " +
-            "  IFS='|' read -r cls bin name icon1 icon2 <<EOF\n$entry\nEOF\n" +
+            "cfg=\"$HOME/.config/arcade-candy/dock-pinned.json\"; " +
+            "if [ -f \"$cfg\" ]; then echo \"JSON:$(cat \"$cfg\")\"; exit 0; fi; " +
+            "for entry in " +
+            "'org.gnome.Console|kgx|Terminal|/usr/share/icons/ArcadeCandy/dark/terminal.png' " +
+            "'firefox|firefox|Browser|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
+            "'chromium|chromium|Browser|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
+            "'brave-browser|brave|Browser|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
+            "'org.gnome.Nautilus|nautilus|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
+            "'thunar|thunar|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
+            "'org.gnome.Settings|gnome-control-center|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
+            "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
             "  if command -v \"$bin\" >/dev/null 2>&1; then " +
-            "    iconPath=''; " +
-            "    for iconName in \"$icon1\" \"$icon2\"; do " +
-            "      [ -z \"$iconName\" ] && continue; " +
-            "      for dir in /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
-            "        for ext in png svg; do " +
-            "          if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 3; fi; " +
-            "        done; " +
-            "      done; " +
-            "    done; " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
             "  fi; " +
             "done"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                const lines = text.trim().split("\n");
+                const raw = text.trim();
+                if (raw.indexOf("JSON:") === 0) {
+                    try {
+                        const parsed = JSON.parse(raw.slice(5));
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            root.pinnedApps = parsed;
+                            return;
+                        }
+                    } catch (e) {}
+                }
+                const lines = raw.split("\n");
                 const list = [];
                 const seenNames = {};
                 for (let i = 0; i < lines.length; i++) {
@@ -632,12 +698,49 @@ ShellRoot {
         return "M 4 5 L 20 5 L 20 19 L 4 19 Z M 4 9 L 20 9";
     }
 
+    Process {
+        id: desktopLaunchProc
+        property string pendingLabel: ""
+        property string errBuf: ""
+        stderr: StdioCollector {
+            onStreamFinished: desktopLaunchProc.errBuf = text.trim()
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0) {
+                root.errorModalTitle = "Failed to open " + (desktopLaunchProc.pendingLabel || "application");
+                root.errorModalMessage = desktopLaunchProc.errBuf || ("Process exited with code " + exitCode + ". Check permissions or installer logs.");
+                root.errorModalOpen = true;
+            }
+        }
+    }
+
     function openDesktopEntry(entry) {
         if (!entry || !entry.path) return;
-        if (entry.kind === "app")
-            Quickshell.execDetached(["sh", "-c", "gtk-launch \"$(basename \"" + entry.path + "\")\" >/dev/null 2>&1 || xdg-open \"" + entry.path + "\" >/dev/null 2>&1 &"]);
-        else
-            Quickshell.execDetached(["sh", "-c", "xdg-open \"" + entry.path + "\" >/dev/null 2>&1 &"]);
+        const p = entry.path;
+        desktopLaunchProc.pendingLabel = entry.label || "Installer";
+        desktopLaunchProc.errBuf = "";
+        if (p === "arcade://installer") {
+            desktopLaunchProc.command = [
+                "sh", "-c",
+                "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; then exit 0; " +
+                "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares; " +
+                "else sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi"
+            ];
+            desktopLaunchProc.running = true;
+        } else if (p.endsWith(".desktop")) {
+            const esc = p.replace(/'/g, "'\\''");
+            desktopLaunchProc.command = [
+                "sh", "-c",
+                "f='" + esc + "'; " +
+                "execLine=$(awk -F= '/^Exec=/{sub(/^Exec=/, \"\"); print; exit}' \"$f\" 2>/dev/null | sed 's/ %[a-zA-Z]//g'); " +
+                "if [ -n \"$execLine\" ]; then eval \"$execLine\"; " +
+                "elif command -v gtk-launch >/dev/null 2>&1; then gtk-launch \"$(basename \"$f\")\"; " +
+                "else xdg-open \"$f\"; fi"
+            ];
+            desktopLaunchProc.running = true;
+        } else {
+            Quickshell.execDetached(["sh", "-c", "xdg-open \"" + p + "\" >/dev/null 2>&1 &"]);
+        }
     }
 
     function closeAllPopups() {
@@ -645,11 +748,81 @@ ShellRoot {
         root.controlMenuOpen = false;
         root.statsHudOpen = false;
         root.appMenuOpen = false;
+        root.dockMenuOpen = false;
     }
 
     function triggerLock() {
         closeAllPopups();
         Quickshell.execDetached(["sh", "-c", "qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock activate >/dev/null 2>&1 || ARCADE_LOCK_NOW=1 quickshell -p /etc/arcade-candy/lock/shell.qml >/dev/null 2>&1 &"]);
+    }
+
+    function resolveArcadeIcon(appId, title) {
+        const themeDir = root.isDarkTheme ? "dark" : "light";
+        const key = ((appId || "") + " " + (title || "")).toLowerCase();
+        if (key.indexOf("calamares") !== -1) return "";
+        if (key.indexOf("trash") !== -1) return "/usr/share/icons/ArcadeCandy/shared/trash-empty.png";
+        if (key.indexOf("nautilus") !== -1 || key.indexOf("thunar") !== -1 || key.indexOf("files") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/files.png";
+        if (key.indexOf("kgx") !== -1 || key.indexOf("console") !== -1 || key.indexOf("terminal") !== -1 || key.indexOf("kitty") !== -1 || key.indexOf("alacritty") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/terminal.png";
+        if (key.indexOf("firefox") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/firefox.png";
+        if (key.indexOf("chromium") !== -1 || key.indexOf("chrome") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/chromium.png";
+        if (key.indexOf("brave") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/brave.png";
+        if (key.indexOf("browser") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/browser.png";
+        if (key.indexOf("code") !== -1 || key.indexOf("vscode") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/vscode.png";
+        if (key.indexOf("spotify") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/spotify.png";
+        if (key.indexOf("calc") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/calculator.png";
+        if (key.indexOf("settings") !== -1 || key.indexOf("control-center") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/settings.png";
+        if (key.indexOf("monitor") !== -1 || key.indexOf("btop") !== -1 || key.indexOf("htop") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/monitor.png";
+        if (key.indexOf("software") !== -1 || key.indexOf("store") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/store.png";
+        if (key.indexOf("screenshot") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/screenshot.png";
+        if (key.indexOf("camera") !== -1 || key.indexOf("snapshot") !== -1 || key.indexOf("cheese") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/camera.png";
+        if (key.indexOf("vlc") !== -1 || key.indexOf("mpv") !== -1 || key.indexOf("totem") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/media.png";
+        if (key.indexOf("loupe") !== -1 || key.indexOf("eog") !== -1 || key.indexOf("photos") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/photos.png";
+        if (key.indexOf("password") !== -1 || key.indexOf("keyring") !== -1 || key.indexOf("seahorse") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/passwords.png";
+        if (key.indexOf("task") !== -1 || key.indexOf("todo") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/tasks.png";
+        return "";
+    }
+
+    function themedIconPath(p) {
+        if (!p) return "";
+        if (p.indexOf("/ArcadeCandy/shared/") !== -1) return p;
+        const themeDir = root.isDarkTheme ? "dark" : "light";
+        return p.replace(/\/ArcadeCandy\/(dark|light)\//, "/ArcadeCandy/" + themeDir + "/").replace(/\.svg$/, ".png");
+    }
+
+    function savePinnedApps() {
+        const jsonStr = JSON.stringify(root.pinnedApps || []);
+        const escaped = jsonStr.replace(/'/g, "'\\''");
+        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' '" + escaped + "' > \"$HOME/.config/arcade-candy/dock-pinned.json\""]);
+    }
+
+    function movePinnedApp(idx, delta) {
+        const arr = (root.pinnedApps || []).slice();
+        const target = idx + delta;
+        if (idx < 0 || idx >= arr.length || target < 0 || target >= arr.length) return;
+        const tmp = arr[idx];
+        arr[idx] = arr[target];
+        arr[target] = tmp;
+        root.pinnedApps = arr;
+        root.savePinnedApps();
+    }
+
+    function togglePinDockItem(item) {
+        if (!item) return;
+        const arr = (root.pinnedApps || []).slice();
+        if (item.isPinned && item.pinnedIndex >= 0 && item.pinnedIndex < arr.length) {
+            arr.splice(item.pinnedIndex, 1);
+        } else {
+            const cls = item.appClass || "app";
+            const cmd = item.execCmd || cls.toLowerCase();
+            arr.push({
+                appClass: cls,
+                execCmd: cmd,
+                title: item.title || cls,
+                iconPath: item.iconPath || root.resolveArcadeIcon(cls, item.title)
+            });
+        }
+        root.pinnedApps = arr;
+        root.savePinnedApps();
     }
 
     function buildDockItems(pinned, toplevels) {
@@ -679,19 +852,25 @@ ShellRoot {
                 appClass: found ? (found.appId || p.appClass) : p.appClass,
                 title: found ? (found.title || p.title) : p.title,
                 execCmd: p.execCmd,
-                iconPath: p.iconPath
+                iconPath: p.iconPath || root.resolveArcadeIcon(p.appClass, p.title),
+                isPinned: true,
+                pinnedIndex: i
             });
         }
 
         for (let j = 0; j < tls.length; j++) {
             const tl = tls[j];
             if (!tl || matched.indexOf(tl) !== -1) continue;
+            const cls = tl.appId || "Window";
+            const t = tl.title || cls;
             items.push({
                 toplevel: tl,
-                appClass: tl.appId || "Window",
-                title: tl.title || tl.appId || "Window",
+                appClass: cls,
+                title: t,
                 execCmd: "",
-                iconPath: ""
+                iconPath: root.resolveArcadeIcon(cls, t),
+                isPinned: false,
+                pinnedIndex: -1
             });
         }
         return items;
@@ -1278,10 +1457,10 @@ ShellRoot {
 
             // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
             PanelWindow {
-                visible: screenScope.isPrimary && (root.systemMenuOpen || root.statsHudOpen || root.controlMenuOpen || root.appMenuOpen)
+                visible: screenScope.isPrimary && (root.systemMenuOpen || root.statsHudOpen || root.controlMenuOpen || root.appMenuOpen || root.dockMenuOpen)
                 screen: screenScope.modelData
                 color: "transparent"
-                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.layer: WlrLayer.Top
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
                 anchors { top: true; bottom: true; left: true; right: true }
@@ -2022,8 +2201,20 @@ ShellRoot {
                                     border.width: 1
                                     border.color: root.themeRim
 
+                                    Image {
+                                        id: deskImg
+                                        anchors.centerIn: parent
+                                        width: 34
+                                        height: 34
+                                        source: modelData.iconPath ? ("file://" + root.themedIconPath(modelData.iconPath)) : ""
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true
+                                        visible: status === Image.Ready
+                                    }
+
                                     VectorIcon {
                                         anchors.centerIn: parent
+                                        visible: deskImg.status !== Image.Ready
                                         iconSize: 22
                                         strokeColor: modelData.kind === "dir" ? "#FBBF24" : (modelData.kind === "app" ? "#F59E0B" : root.themeTextPrimary)
                                         svgPath: modelData.kind === "dir"
@@ -2132,6 +2323,12 @@ ShellRoot {
                             anchors.right: parent.right
                             height: 22
                             color: root.themeSurfaceSolid
+                        }
+
+                        // Swallow background clicks inside launcher/theme drawer so they never bubble through
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: mouse => mouse.accepted = true
                         }
 
                         // Theme & Custom Color Picker Drawer ('>theme')
@@ -2452,10 +2649,16 @@ ShellRoot {
                                         color: modelData.isCommand ? root.themeAccentSoft : "#18FFFFFF"
 
                                         Image {
+                                            id: launcherImg
                                             anchors.centerIn: parent
-                                            width: 22
-                                            height: 22
-                                            source: (!modelData.isCommand && modelData.iconPath) ? ("file://" + modelData.iconPath) : ""
+                                            width: 24
+                                            height: 24
+                                            source: {
+                                                if (modelData.isCommand) return "";
+                                                const arcade = root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || "");
+                                                const chosen = arcade || modelData.iconPath || "";
+                                                return chosen ? ("file://" + root.themedIconPath(chosen)) : "";
+                                            }
                                             fillMode: Image.PreserveAspectFit
                                             smooth: true
                                             visible: status === Image.Ready
@@ -2466,7 +2669,7 @@ ShellRoot {
                                             iconSize: 17
                                             strokeColor: modelData.isCommand ? root.themeAccent : root.themeTextPrimary
                                             svgPath: modelData.isCommand ? modelData.svg : root.fallbackSvgForApp(modelData.desktopFile || "", modelData.name)
-                                            visible: modelData.isCommand || !modelData.iconPath
+                                            visible: modelData.isCommand || launcherImg.status !== Image.Ready
                                         }
                                     }
 
@@ -2655,15 +2858,15 @@ ShellRoot {
                 exclusionMode: ExclusionMode.Ignore
                 margins.bottom: 14
                 anchors { bottom: true }
-                implicitWidth: Math.max(bottomActionDock.width + 64, 320)
-                implicitHeight: root.dockIconSize + 72
+                implicitWidth: Math.max(bottomActionDock.width + 64, 360)
+                implicitHeight: root.dockIconSize + 76
 
                 Item {
                     id: bottomActionDock
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: dockContentRow.implicitWidth + 24
-                    height: root.dockIconSize + 20
+                    width: dockContentRow.implicitWidth + 28
+                    height: root.dockIconSize + 24
                     opacity: root.appMenuOpen ? 0 : root.uiEnter
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     transform: Translate { y: (1.0 - root.uiEnter) * 48 }
@@ -2674,13 +2877,13 @@ ShellRoot {
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                         onWheel: event => {
                             const step = event.angleDelta.y > 0 ? 3 : -3;
-                            root.dockIconSize = Math.max(30, Math.min(56, root.dockIconSize + step));
+                            root.dockIconSize = Math.max(36, Math.min(68, root.dockIconSize + step));
                         }
                     }
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 20
+                        radius: 22
                         color: root.themeSurface
                         border.width: 1
                         border.color: root.themeRim
@@ -2689,7 +2892,7 @@ ShellRoot {
                         Row {
                             id: dockContentRow
                             anchors.centerIn: parent
-                            spacing: 12
+                            spacing: 14
 
                             Repeater {
                                 model: root.dockItems
@@ -2822,10 +3025,11 @@ ShellRoot {
                                             border.color: appDelegate.isActive ? root.themeAccent : root.themeRim
 
                                             Image {
+                                                id: dockImg
                                                 anchors.centerIn: parent
                                                 width: root.dockIconSize * 0.88
                                                 height: root.dockIconSize * 0.88
-                                                source: appDelegate.modelData.iconPath ? ("file://" + appDelegate.modelData.iconPath) : ""
+                                                source: appDelegate.modelData.iconPath ? ("file://" + root.themedIconPath(appDelegate.modelData.iconPath)) : ""
                                                 fillMode: Image.PreserveAspectFit
                                                 smooth: true
                                                 visible: status === Image.Ready
@@ -2836,7 +3040,7 @@ ShellRoot {
                                                 iconSize: root.dockIconSize * 0.56
                                                 strokeColor: root.themeTextPrimary
                                                 svgPath: root.fallbackSvgForApp(appDelegate.modelData.appClass, appDelegate.modelData.title)
-                                                visible: !appDelegate.modelData.iconPath
+                                                visible: dockImg.status !== Image.Ready
                                             }
                                         }
                                     }
@@ -2857,8 +3061,38 @@ ShellRoot {
                                         id: appMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                        property real pressX: 0
+                                        property bool dragging: false
+                                        onPressed: mouse => {
+                                            pressX = mouse.x;
+                                            dragging = false;
+                                        }
+                                        onPositionChanged: mouse => {
+                                            if (!(mouse.buttons & Qt.LeftButton) || !appDelegate.modelData.isPinned) return;
+                                            if (!dragging && Math.abs(mouse.x - pressX) > 10)
+                                                dragging = true;
+                                            if (!dragging) return;
+                                            const posInRow = appMouse.mapToItem(dockContentRow, mouse.x, 0).x;
+                                            const slotW = root.dockIconSize + 10 + dockContentRow.spacing;
+                                            const targetIdx = Math.max(0, Math.min(root.pinnedApps.length - 1, Math.floor(posInRow / slotW)));
+                                            if (targetIdx !== appDelegate.modelData.pinnedIndex) {
+                                                root.movePinnedApp(appDelegate.modelData.pinnedIndex, targetIdx - appDelegate.modelData.pinnedIndex);
+                                            }
+                                        }
+                                        onClicked: mouse => {
+                                            if (dragging) {
+                                                dragging = false;
+                                                return;
+                                            }
+                                            if (mouse.button === Qt.RightButton) {
+                                                root.dockMenuItem = appDelegate.modelData;
+                                                root.dockMenuIndex = appDelegate.modelData.pinnedIndex;
+                                                root.dockMenuOpen = true;
+                                                return;
+                                            }
+                                            root.dockMenuOpen = false;
                                             if (!appDelegate.isRunning && appDelegate.modelData.execCmd) {
                                                 appDelegate.isLaunching = true;
                                                 launchStopTimer.restart();
@@ -2935,6 +3169,203 @@ ShellRoot {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.toggleLauncher()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 9. Dock Context Menu (Pin/Unpin, Move Left/Right, Quit)
+            PanelWindow {
+                visible: screenScope.isPrimary && root.dockMenuOpen && Boolean(root.dockMenuItem)
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                margins.bottom: root.dockIconSize + 48
+                anchors { bottom: true }
+                implicitWidth: 220
+                implicitHeight: dockCtxCol.implicitHeight + 16
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 14
+                    color: root.themeSurface
+                    border.width: 1
+                    border.color: root.themeRim
+                    antialiasing: true
+
+                    Column {
+                        id: dockCtxCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+
+                        Text {
+                            width: parent.width
+                            leftPadding: 8
+                            rightPadding: 8
+                            topPadding: 4
+                            bottomPadding: 4
+                            elide: Text.ElideRight
+                            text: root.dockMenuItem ? root.dockMenuItem.title : ""
+                            color: root.themeTextSecondary
+                            font.family: root.uiFont
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: root.themeRim
+                        }
+
+                        Repeater {
+                            model: {
+                                const it = root.dockMenuItem;
+                                if (!it) return [];
+                                const list = [];
+                                if (it.isPinned) {
+                                    if (it.pinnedIndex > 0)
+                                        list.push({ label: "Move Left", action: "left" });
+                                    if (it.pinnedIndex >= 0 && it.pinnedIndex < root.pinnedApps.length - 1)
+                                        list.push({ label: "Move Right", action: "right" });
+                                    list.push({ label: "Unpin from Dock", action: "pin" });
+                                } else {
+                                    list.push({ label: "Pin to Dock", action: "pin" });
+                                }
+                                if (it.toplevel)
+                                    list.push({ label: "Quit", action: "quit", danger: true });
+                                return list;
+                            }
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: dockCtxCol.width
+                                height: 30
+                                radius: 8
+                                color: ctxRowMouse.containsMouse ? root.themePillHover : "transparent"
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+                                    text: modelData.label
+                                    color: modelData.danger ? "#FB7185" : root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+
+                                MouseArea {
+                                    id: ctxRowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const act = modelData.action;
+                                        const item = root.dockMenuItem;
+                                        root.dockMenuOpen = false;
+                                        if (act === "left") root.movePinnedApp(item.pinnedIndex, -1);
+                                        else if (act === "right") root.movePinnedApp(item.pinnedIndex, 1);
+                                        else if (act === "pin") root.togglePinDockItem(item);
+                                        else if (act === "quit" && item && item.toplevel) item.toplevel.close();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 10. Centered Error Modal Popup
+            PanelWindow {
+                visible: screenScope.isPrimary && root.errorModalOpen
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+                exclusionMode: ExclusionMode.Ignore
+                anchors { top: true; bottom: true; left: true; right: true }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#77000000"
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.errorModalOpen = false
+                    }
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 400
+                        height: errCol.implicitHeight + 36
+                        radius: 18
+                        color: root.themeSurfaceSolid
+                        border.width: 1
+                        border.color: "#FB7185"
+                        antialiasing: true
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: mouse => mouse.accepted = true
+                        }
+
+                        Column {
+                            id: errCol
+                            anchors.fill: parent
+                            anchors.margins: 18
+                            spacing: 12
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: root.errorModalTitle
+                                color: "#FB7185"
+                                font.family: root.uiFont
+                                font.pixelSize: 14
+                                font.weight: Font.Bold
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 8
+                                elide: Text.ElideRight
+                                text: root.errorModalMessage
+                                color: root.themeTextPrimary
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                            }
+
+                            Rectangle {
+                                anchors.right: parent.right
+                                width: 76
+                                height: 32
+                                radius: 10
+                                color: errOkMouse.containsMouse ? root.themeAccent : root.themeAccentSoft
+                                border.width: 1
+                                border.color: root.themeAccent
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "OK"
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+                                }
+
+                                MouseArea {
+                                    id: errOkMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.errorModalOpen = false
                                 }
                             }
                         }
