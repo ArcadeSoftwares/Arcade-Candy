@@ -44,6 +44,10 @@ ShellRoot {
     property bool dockMenuOpen: false
     property var dockMenuItem: null
     property int dockMenuIndex: -1
+    property bool dockSettingsOpen: false
+    property bool dockFloating: true
+    property bool dockTranslucent: true
+    property bool dockShowBadge: true
     property var launchingApps: ({})
 
     function markAppLaunching(key) {
@@ -320,6 +324,7 @@ ShellRoot {
         Quickshell.execDetached(["sh", "-c",
             "gsettings set org.gnome.desktop.interface color-scheme '" + scheme + "' >/dev/null 2>&1; " +
             "gsettings set org.gnome.desktop.interface gtk-theme '" + gtkTheme + "' >/dev/null 2>&1; " +
+            "gsettings set org.gnome.desktop.interface icon-theme 'ArcadeCandy' >/dev/null 2>&1; " +
             "for d in \"$HOME/.config/gtk-3.0\" \"$HOME/.config/gtk-4.0\"; do " +
             "  mkdir -p \"$d\"; " +
             "  if [ -f \"$d/settings.ini\" ]; then " +
@@ -567,7 +572,7 @@ ShellRoot {
 
     property var pinnedApps: [
         { appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
-        { appClass: "firefox", execCmd: "firefox", title: "Browser", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
+        { appClass: "firefox", execCmd: "firefox", title: "Firefox", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
         { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" }
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
@@ -813,9 +818,9 @@ ShellRoot {
             "if [ -f \"$cfg\" ]; then echo \"JSON:$(cat \"$cfg\")\"; exit 0; fi; " +
             "for entry in " +
             "'org.gnome.Console|kgx|Terminal|/usr/share/icons/ArcadeCandy/dark/terminal.png' " +
-            "'firefox|firefox|Browser|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
-            "'chromium|chromium|Browser|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
-            "'brave-browser|brave|Browser|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
+            "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
+            "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
+            "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
             "'org.gnome.Nautilus|nautilus|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
             "'thunar|thunar|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
             "'org.gnome.Settings|gnome-control-center|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
@@ -1003,8 +1008,9 @@ ShellRoot {
             "    [ -z \"$icon\" ] && icon='/usr/share/icons/ArcadeCandy/folders/blue.png'; " +
             "  fi; " +
             "  printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$b\" \"$f\" \"$icon\"; " +
-            "done | head -n 24"
+            "done | head -n 200"
         ];
+        root.desktopMenuOpen = false;
         folderPreviewProc.running = true;
     }
 
@@ -1014,6 +1020,7 @@ ShellRoot {
         root.statsHudOpen = false;
         root.appMenuOpen = false;
         root.dockMenuOpen = false;
+        root.dockSettingsOpen = false;
         root.desktopMenuOpen = false;
         root.folderPreviewOpen = false;
     }
@@ -1097,6 +1104,8 @@ ShellRoot {
         if (arcade) return arcade;
         const idLow = (appId || "").toLowerCase();
         const tLow = (title || "").toLowerCase();
+        if (idLow.indexOf("calamares") !== -1 || tLow.indexOf("arcade installer") !== -1 || tLow.indexOf("install arcade") !== -1)
+            return "/usr/share/calamares/branding/arcade/installerLogo.png";
         const apps = installed || [];
         for (let i = 0; i < apps.length; i++) {
             const a = apps[i];
@@ -1112,15 +1121,12 @@ ShellRoot {
         const desks = desktopList || [];
         for (let i = 0; i < desks.length; i++) {
             const d = desks[i];
-            if (!d || !d.iconPath) continue;
+            if (!d || !d.iconPath || d.iconPath.endsWith(".svg")) continue;
             const lbl = (d.label || "").toLowerCase();
-            if ((tLow && (lbl === tLow || tLow.indexOf(lbl) !== -1)) ||
-                (idLow.indexOf("calamares") !== -1 && d.kind === "installer")) {
+            if (tLow && (lbl === tLow || tLow.indexOf(lbl) !== -1)) {
                 return d.iconPath;
             }
         }
-        if (idLow.indexOf("calamares") !== -1 || tLow.indexOf("installer") !== -1)
-            return "/usr/share/calamares/branding/arcade/arcade-logo.png";
         return "";
     }
 
@@ -1131,7 +1137,8 @@ ShellRoot {
 
         for (let i = 0; i < pinned.length; i++) {
             const p = pinned[i];
-            let found = null;
+            const group = [];
+            let activeWin = null;
             for (let j = 0; j < tls.length; j++) {
                 const tl = tls[j];
                 if (!tl || matched.indexOf(tl) !== -1) continue;
@@ -1141,15 +1148,17 @@ ShellRoot {
                 const pBin = p.execCmd.toLowerCase();
                 const pTitle = p.title.toLowerCase();
                 if (appId === pClass || appId.indexOf(pBin) !== -1 || (appId.length > 2 && pClass.indexOf(appId) !== -1) || (pTitle.length > 2 && tlTitle.indexOf(pTitle) !== -1)) {
-                    found = tl;
+                    group.push(tl);
                     matched.push(tl);
-                    break;
+                    if (tl.activated) activeWin = tl;
                 }
             }
+            const rep = activeWin || (group.length > 0 ? group[0] : null);
             items.push({
-                toplevel: found,
-                appClass: found ? (found.appId || p.appClass) : p.appClass,
-                title: found ? (found.title || p.title) : p.title,
+                toplevel: rep,
+                toplevels: group,
+                appClass: rep ? (rep.appId || p.appClass) : p.appClass,
+                title: p.title,
                 execCmd: p.execCmd,
                 iconPath: p.iconPath || root.resolveDockIcon(p.appClass, p.title, installed, desktopList),
                 isPinned: true,
@@ -1157,17 +1166,35 @@ ShellRoot {
             });
         }
 
+        // Group remaining unpinned running windows by appId
+        const unpinnedGroups = {};
+        const unpinnedOrder = [];
         for (let j = 0; j < tls.length; j++) {
             const tl = tls[j];
             if (!tl || matched.indexOf(tl) !== -1) continue;
             const cls = tl.appId || "Window";
-            const t = tl.title || cls;
+            const key = cls.toLowerCase();
+            if (!unpinnedGroups[key]) {
+                unpinnedGroups[key] = { cls: cls, wins: [] };
+                unpinnedOrder.push(key);
+            }
+            unpinnedGroups[key].wins.push(tl);
+        }
+        for (let k = 0; k < unpinnedOrder.length; k++) {
+            const g = unpinnedGroups[unpinnedOrder[k]];
+            let activeWin = null;
+            for (let w = 0; w < g.wins.length; w++) {
+                if (g.wins[w].activated) { activeWin = g.wins[w]; break; }
+            }
+            const rep = activeWin || g.wins[0];
+            const t = rep.title || g.cls;
             items.push({
-                toplevel: tl,
-                appClass: cls,
+                toplevel: rep,
+                toplevels: g.wins,
+                appClass: g.cls,
                 title: t,
                 execCmd: "",
-                iconPath: root.resolveDockIcon(cls, t, installed, desktopList),
+                iconPath: root.resolveDockIcon(g.cls, t, installed, desktopList),
                 isPinned: false,
                 pinnedIndex: -1
             });
@@ -1177,12 +1204,23 @@ ShellRoot {
 
     function handleDockClick(item) {
         if (!item) return;
-        const tl = item.toplevel;
-        if (!tl) {
+        const wins = item.toplevels || (item.toplevel ? [item.toplevel] : []);
+        if (wins.length === 0) {
             if (item.execCmd)
                 Quickshell.execDetached(["sh", "-c", "nohup " + item.execCmd + " >/dev/null 2>&1 &"]);
             return;
         }
+        if (wins.length > 1) {
+            let activeIdx = -1;
+            for (let i = 0; i < wins.length; i++) {
+                if (wins[i].activated) { activeIdx = i; break; }
+            }
+            const nextWin = wins[(activeIdx + 1) % wins.length];
+            nextWin.minimized = false;
+            nextWin.activate();
+            return;
+        }
+        const tl = wins[0];
         if (tl.minimized) {
             tl.minimized = false;
             tl.activate();
@@ -1756,7 +1794,7 @@ ShellRoot {
 
             // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
             PanelWindow {
-                visible: screenScope.isPrimary && (root.systemMenuOpen || root.statsHudOpen || root.controlMenuOpen || root.appMenuOpen || root.dockMenuOpen)
+                visible: screenScope.isPrimary && (root.systemMenuOpen || root.statsHudOpen || root.controlMenuOpen || root.appMenuOpen || root.dockMenuOpen || root.dockSettingsOpen)
                 screen: screenScope.modelData
                 color: "transparent"
                 WlrLayershell.layer: WlrLayer.Top
@@ -2716,6 +2754,7 @@ ShellRoot {
                                         root.desktopMenuEntry = modelData;
                                         root.desktopMenuX = pt.x;
                                         root.desktopMenuY = pt.y;
+                                        root.folderPreviewOpen = false;
                                         root.desktopMenuOpen = true;
                                     } else {
                                         root.desktopMenuOpen = false;
@@ -3126,11 +3165,11 @@ ShellRoot {
                             spacing: 10
 
                             Row {
-                                width: parent.width
+                                width: folderPreviewPopup.width - 24
                                 spacing: 8
 
                                 Text {
-                                    width: parent.width - 56
+                                    width: folderPreviewPopup.width - 80
                                     elide: Text.ElideRight
                                     text: root.folderPreviewTitle
                                     color: root.themeTextPrimary
@@ -3159,7 +3198,7 @@ ShellRoot {
 
                             Text {
                                 visible: root.folderPreviewItems.length === 0
-                                width: parent.width
+                                width: folderPreviewPopup.width - 24
                                 horizontalAlignment: Text.AlignHCenter
                                 topPadding: 14
                                 bottomPadding: 14
@@ -3169,69 +3208,78 @@ ShellRoot {
                                 font.pixelSize: 12
                             }
 
-                            Grid {
+                            Flickable {
                                 visible: root.folderPreviewItems.length > 0
-                                width: parent.width
-                                columns: 3
-                                spacing: 8
+                                width: folderPreviewPopup.width - 24
+                                height: Math.min(230, fpGrid.implicitHeight)
+                                contentWidth: width
+                                contentHeight: fpGrid.implicitHeight
+                                clip: true
 
-                                Repeater {
-                                    model: root.folderPreviewItems.slice(0, 9)
+                                Grid {
+                                    id: fpGrid
+                                    width: parent.width
+                                    columns: 3
+                                    spacing: 8
 
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: (fpCol.width - 16) / 3
-                                        height: 68
-                                        radius: 10
-                                        color: fpItemM.containsMouse ? root.themePillHover : "transparent"
+                                    Repeater {
+                                        model: root.folderPreviewItems
 
-                                        Column {
-                                            anchors.centerIn: parent
-                                            spacing: 4
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            width: (fpGrid.width - 16) / 3
+                                            height: 68
+                                            radius: 10
+                                            color: fpItemM.containsMouse ? root.themePillHover : "transparent"
 
-                                            Image {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                width: 34
-                                                height: 34
-                                                source: modelData.iconPath ? ("file://" + root.themedIconPath(modelData.iconPath)) : ""
-                                                fillMode: Image.PreserveAspectFit
-                                                smooth: true
-                                                visible: status === Image.Ready
+                                            Column {
+                                                anchors.centerIn: parent
+                                                spacing: 4
+
+                                                Image {
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    width: 34
+                                                    height: 34
+                                                    source: modelData.iconPath ? ("file://" + root.themedIconPath(modelData.iconPath)) : ""
+                                                    fillMode: Image.PreserveAspectFit
+                                                    smooth: true
+                                                    visible: status === Image.Ready
+                                                }
+
+                                                VectorIcon {
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    visible: !modelData.iconPath
+                                                    iconSize: 24
+                                                    strokeColor: modelData.kind === "dir" ? "#60A5FA" : root.themeTextPrimary
+                                                    svgPath: modelData.kind === "dir"
+                                                        ? "M 3 7 L 3 19 L 21 19 L 21 9 L 12 9 L 10 7 Z"
+                                                        : "M 6 3 L 14 3 L 19 8 L 19 21 L 6 21 Z M 14 3 L 14 8 L 19 8"
+                                                }
+
+                                                Text {
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    width: 82
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    elide: Text.ElideRight
+                                                    text: modelData.label
+                                                    color: root.themeTextPrimary
+                                                    font.family: root.uiFont
+                                                    font.pixelSize: 10
+                                                }
                                             }
 
-                                            VectorIcon {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                visible: !modelData.iconPath
-                                                iconSize: 24
-                                                strokeColor: modelData.kind === "dir" ? "#60A5FA" : root.themeTextPrimary
-                                                svgPath: modelData.kind === "dir"
-                                                    ? "M 3 7 L 3 19 L 21 19 L 21 9 L 12 9 L 10 7 Z"
-                                                    : "M 6 3 L 14 3 L 19 8 L 19 21 L 6 21 Z M 14 3 L 14 8 L 19 8"
-                                            }
-
-                                            Text {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                width: 82
-                                                horizontalAlignment: Text.AlignHCenter
-                                                elide: Text.ElideRight
-                                                text: modelData.label
-                                                color: root.themeTextPrimary
-                                                font.family: root.uiFont
-                                                font.pixelSize: 10
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: fpItemM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData.kind === "dir") {
-                                                    root.openFolderPreview(modelData.path, modelData.label, folderPreviewPopup.x + 24, folderPreviewPopup.y + 24);
-                                                } else {
-                                                    root.folderPreviewOpen = false;
-                                                    Quickshell.execDetached(["sh", "-c", "xdg-open \"" + modelData.path + "\" >/dev/null 2>&1 &"]);
+                                            MouseArea {
+                                                id: fpItemM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData.kind === "dir") {
+                                                        root.openFolderPreview(modelData.path, modelData.label, folderPreviewPopup.x + 24, folderPreviewPopup.y + 24);
+                                                    } else {
+                                                        root.folderPreviewOpen = false;
+                                                        Quickshell.execDetached(["sh", "-c", "xdg-open \"" + modelData.path + "\" >/dev/null 2>&1 &"]);
+                                                    }
                                                 }
                                             }
                                         }
@@ -3857,7 +3905,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore
-                margins.bottom: 14
+                margins.bottom: root.dockFloating ? 14 : 0
                 anchors { bottom: true }
                 implicitWidth: Math.max(bottomActionDock.width + 64, 360)
                 implicitHeight: root.dockIconSize + 84
@@ -3884,11 +3932,22 @@ ShellRoot {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 22
-                        color: root.themeSurface
+                        radius: root.dockFloating ? 22 : 14
+                        color: root.dockTranslucent ? root.themeSurface : root.themeSurfaceSolid
                         border.width: 1
                         border.color: root.themeRim
                         antialiasing: true
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    root.closeAllPopups();
+                                    root.dockSettingsOpen = !root.dockSettingsOpen;
+                                }
+                            }
+                        }
 
                         Row {
                             id: dockContentRow
@@ -4048,6 +4107,31 @@ ShellRoot {
                                                 svgPath: root.fallbackSvgForApp(appDelegate.modelData.appClass, appDelegate.modelData.title)
                                                 visible: dockImg.status !== Image.Ready
                                             }
+                                        }
+                                    }
+
+                                    // Window count badge when multiple windows of the same app are open
+                                    Rectangle {
+                                        visible: root.dockShowBadge && appDelegate.modelData.toplevels && appDelegate.modelData.toplevels.length > 1
+                                        anchors.top: iconTile.top
+                                        anchors.right: iconTile.right
+                                        anchors.topMargin: -3
+                                        anchors.rightMargin: -4
+                                        width: 17
+                                        height: 17
+                                        radius: 9
+                                        color: root.themeAccent
+                                        border.width: 1
+                                        border.color: root.themeSurfaceSolid
+                                        z: 45
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: appDelegate.modelData.toplevels ? appDelegate.modelData.toplevels.length : ""
+                                            color: "#FFFFFF"
+                                            font.family: root.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
                                         }
                                     }
 
@@ -4305,6 +4389,186 @@ ShellRoot {
                                         else if (act === "quit" && item && item.toplevel) item.toplevel.close();
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 9b. Dock Settings Card (right-click on Dock background)
+            PanelWindow {
+                visible: screenScope.isPrimary && root.dockSettingsOpen
+                screen: screenScope.modelData
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                margins.bottom: root.dockIconSize + 48
+                anchors { bottom: true }
+                implicitWidth: 340
+                implicitHeight: dockSetCol.implicitHeight + 32
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 22
+                    color: root.themeSurface
+                    border.width: 1
+                    border.color: root.themeRim
+                    antialiasing: true
+                    scale: root.dockSettingsOpen ? 1.0 : 0.92
+                    opacity: root.dockSettingsOpen ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: mouse => mouse.accepted = true
+                    }
+
+                    Column {
+                        id: dockSetCol
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 12
+
+                        Row {
+                            width: parent.width
+
+                            Text {
+                                width: parent.width - 24
+                                text: "Dock Settings"
+                                color: root.themeTextPrimary
+                                font.family: root.uiFont
+                                font.pixelSize: 14
+                                font.weight: Font.Bold
+                            }
+
+                            VectorIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 14
+                                strokeColor: root.themeTextMuted
+                                svgPath: "M18 6 L6 18 M6 6 L18 18"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.dockSettingsOpen = false
+                                }
+                            }
+                        }
+
+                        Rectangle { width: parent.width; height: 1; color: root.themeRim }
+
+                        // Icon Size (- 48 +)
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 124
+                                text: "Icon Size"
+                                color: root.themeTextPrimary
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+
+                            Rectangle {
+                                width: 32; height: 28; radius: 9
+                                color: decM.containsMouse ? root.themePillHover : root.themePillBg
+                                Text { anchors.centerIn: parent; text: "−"; color: root.themeTextPrimary; font.pixelSize: 14; font.weight: Font.Bold }
+                                MouseArea { id: decM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.dockIconSize = Math.max(36, root.dockIconSize - 4) }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 32
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.dockIconSize
+                                color: root.themeTextPrimary
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.SemiBold
+                            }
+
+                            Rectangle {
+                                width: 32; height: 28; radius: 9
+                                color: incM.containsMouse ? root.themePillHover : root.themePillBg
+                                Text { anchors.centerIn: parent; text: "+"; color: root.themeTextPrimary; font.pixelSize: 14; font.weight: Font.Bold }
+                                MouseArea { id: incM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.dockIconSize = Math.min(68, root.dockIconSize + 4) }
+                            }
+                        }
+
+                        // Style: Translucent vs Solid & Floating vs Docked
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Rectangle {
+                                width: (parent.width - 8) / 2
+                                height: 34
+                                radius: 11
+                                color: root.dockTranslucent ? root.themeAccentSoft : root.themePillBg
+                                border.width: 1
+                                border.color: root.dockTranslucent ? root.themeAccent : root.themeRim
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.dockTranslucent ? "Translucent" : "Solid"
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.dockTranslucent = !root.dockTranslucent
+                                }
+                            }
+
+                            Rectangle {
+                                width: (parent.width - 8) / 2
+                                height: 34
+                                radius: 11
+                                color: root.dockFloating ? root.themeAccentSoft : root.themePillBg
+                                border.width: 1
+                                border.color: root.dockFloating ? root.themeAccent : root.themeRim
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.dockFloating ? "Floating" : "Docked"
+                                    color: root.themeTextPrimary
+                                    font.family: root.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.SemiBold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.dockFloating = !root.dockFloating
+                                }
+                            }
+                        }
+
+                        // Window Count Badges toggle
+                        Rectangle {
+                            width: parent.width
+                            height: 34
+                            radius: 11
+                            color: root.dockShowBadge ? root.themeAccentSoft : root.themePillBg
+                            border.width: 1
+                            border.color: root.dockShowBadge ? root.themeAccent : root.themeRim
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.dockShowBadge ? "Window Count Badges: On" : "Window Count Badges: Off"
+                                color: root.themeTextPrimary
+                                font.family: root.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.SemiBold
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.dockShowBadge = !root.dockShowBadge
                             }
                         }
                     }

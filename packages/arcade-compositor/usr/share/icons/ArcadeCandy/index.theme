@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=ArcadeCandy
+Comment=Arcade Candy Liquid Glass Icon Theme
+Inherits=Adwaita,hicolor
+Directories=places/128
+
+[places/128]
+Size=128
+Context=Places
+Type=Scalable
+MinSize=16
+MaxSize=256
