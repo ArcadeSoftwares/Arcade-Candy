@@ -348,7 +348,7 @@ PanelWindow {
 
                         Keys.onLeftPressed: event => {
                             if (shellRoot.isWallpaperMode) {
-                                const total = shellRoot.wallpapers.length + 1;
+                                const total = wallpaperCarousel.carouselItems.length;
                                 shellRoot.wallpaperSelectedIndex = Math.max(0, Math.min(total - 1, shellRoot.wallpaperSelectedIndex - 1));
                                 wallpaperCarousel.positionViewAtIndex(shellRoot.wallpaperSelectedIndex, ListView.Contain);
                                 event.accepted = true;
@@ -356,7 +356,7 @@ PanelWindow {
                         }
                         Keys.onRightPressed: event => {
                             if (shellRoot.isWallpaperMode) {
-                                const total = shellRoot.wallpapers.length + 1;
+                                const total = wallpaperCarousel.carouselItems.length;
                                 shellRoot.wallpaperSelectedIndex = Math.max(0, Math.min(total - 1, shellRoot.wallpaperSelectedIndex + 1));
                                 wallpaperCarousel.positionViewAtIndex(shellRoot.wallpaperSelectedIndex, ListView.Contain);
                                 event.accepted = true;
@@ -384,12 +384,7 @@ PanelWindow {
                         }
                         Keys.onReturnPressed: {
                             if (shellRoot.isWallpaperMode) {
-                                if (shellRoot.wallpaperSelectedIndex === shellRoot.wallpapers.length) {
-                                    if (!addWallpaperProc.running)
-                                        addWallpaperProc.running = true;
-                                } else if (shellRoot.wallpaperSelectedIndex >= 0 && shellRoot.wallpaperSelectedIndex < shellRoot.wallpapers.length) {
-                                    shellRoot.setWallpaper(shellRoot.wallpapers[shellRoot.wallpaperSelectedIndex].path);
-                                }
+                                wallpaperCarousel.activateSelected();
                             } else if (shellRoot.spotlightResults.length > 0) {
                                 const idx = Math.max(0, Math.min(shellRoot.spotlightResults.length - 1, shellRoot.spotlightSelectedIndex));
                                 shellRoot.executeLauncherItem(shellRoot.spotlightResults[idx]);

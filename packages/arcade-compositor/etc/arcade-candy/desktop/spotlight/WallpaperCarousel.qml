@@ -19,7 +19,26 @@ Item {
         carouselList.positionViewAtIndex(idx, mode);
     }
 
-    // Target Switcher Row (Desktop | Lockscreen)
+    function activateSelected() {
+        const items = wpRoot.carouselItems;
+        if (shellRoot.wallpaperSelectedIndex < 0 || shellRoot.wallpaperSelectedIndex >= items.length)
+            return;
+        const item = items[shellRoot.wallpaperSelectedIndex];
+        if (item.isAddButton) {
+            if (!addWallpaperProc.running)
+                addWallpaperProc.running = true;
+        } else if (item.isUnsplashDefault) {
+            shellRoot.setLockWallpaper("unsplash");
+        } else if (item.isThemeDefault) {
+            shellRoot.resetDesktopWallpaper();
+        } else if (wpRoot.isLockTarget) {
+            shellRoot.setLockWallpaper(item.path);
+        } else {
+            shellRoot.setWallpaper(item.path);
+        }
+    }
+
+    // Target Switcher Row (Desktop | Lockscreen | + Add Custom)
     Row {
         id: targetTabs
         anchors.top: parent.top
@@ -57,6 +76,49 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: shellRoot.wallpaperTarget = modelData.id
+                }
+            }
+        }
+
+        // Always-visible '+ Add Wallpaper' button
+        Rectangle {
+            height: 28
+            width: addBtnRow.implicitWidth + 20
+            radius: 14
+            color: addTopM.containsMouse ? shellRoot.themeAccentSoft : shellRoot.themePillBg
+            border.width: 1
+            border.color: addTopM.containsMouse ? shellRoot.themeAccent : shellRoot.themeRim
+
+            Row {
+                id: addBtnRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                VectorIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconSize: 12
+                    strokeColor: shellRoot.themeAccent
+                    svgPath: "M12 5 L12 19 M5 12 L19 12"
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Add Wallpaper"
+                    color: shellRoot.themeTextPrimary
+                    font.family: shellRoot.uiFont
+                    font.pixelSize: 11
+                    font.weight: Font.SemiBold
+                }
+            }
+
+            MouseArea {
+                id: addTopM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (!addWallpaperProc.running)
+                        addWallpaperProc.running = true;
                 }
             }
         }
