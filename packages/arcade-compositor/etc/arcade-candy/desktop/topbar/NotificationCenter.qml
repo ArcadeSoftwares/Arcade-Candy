@@ -79,18 +79,52 @@ PanelWindow {
                 anchors.margins: 10
                 spacing: 8
 
+                Item {
+                    visible: shellRoot.notifications.length > 1
+                    width: parent.width
+                    height: 22
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "NOTIFICATIONS (" + shellRoot.notifications.length + ")"
+                        color: shellRoot.themeTextMuted
+                        font.family: shellRoot.uiFont
+                        font.pixelSize: 10
+                        font.weight: Font.SemiBold
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Clear All"
+                        color: shellRoot.themeAccent
+                        font.family: shellRoot.uiFont
+                        font.pixelSize: 10
+                        font.weight: Font.SemiBold
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.clearAllNotifications()
+                        }
+                    }
+                }
+
                 Repeater {
                     model: shellRoot.notifications
                     delegate: Rectangle {
                         id: nItem
                         required property var modelData
                         property bool expanded: false
+                        readonly property bool isCritical: modelData.urgency === 2
                         width: notifCol.width
                         height: nRow.implicitHeight + 18
                         radius: 14
                         color: nMa.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
                         border.width: 1
-                        border.color: shellRoot.themeRim
+                        border.color: isCritical ? "#88EF4444" : shellRoot.themeRim
                         Behavior on color { ColorAnimation { duration: 120 } }
 
                         Row {
@@ -107,23 +141,24 @@ PanelWindow {
                                 width: 32
                                 height: 32
                                 radius: 16
-                                color: shellRoot.themeAccentSoft
+                                color: nItem.isCritical ? "#28EF4444" : shellRoot.themeAccentSoft
                                 border.width: 1
-                                border.color: shellRoot.themeAccent
+                                border.color: nItem.isCritical ? "#EF4444" : shellRoot.themeAccent
 
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 15
-                                    strokeColor: shellRoot.themeAccent
+                                    strokeColor: nItem.isCritical ? "#FCA5A5" : shellRoot.themeAccent
                                     svgPath: nItem.modelData.iconSvg || "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 16 L12 12 M12 8 L12.01 8"
                                 }
                             }
 
                             Column {
-                                width: nRow.width - 68
+                                width: nRow.width - 94
                                 spacing: 2
 
                                 Row {
+                                    width: parent.width
                                     spacing: 6
                                     Text {
                                         text: nItem.modelData.title || "Notification"
@@ -131,10 +166,11 @@ PanelWindow {
                                         font.family: shellRoot.uiFont
                                         font.pixelSize: 12
                                         font.weight: Font.Bold
+                                        elide: Text.ElideRight
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "• now"
+                                        text: (nItem.modelData.appName ? (nItem.modelData.appName + " • ") : "• ") + "now"
                                         color: shellRoot.themeTextMuted
                                         font.family: shellRoot.uiFont
                                         font.pixelSize: 10
@@ -153,27 +189,53 @@ PanelWindow {
                                 }
                             }
 
-                            // Expand / Dismiss button
-                            Rectangle {
+                            // Expand + Dismiss buttons
+                            Row {
                                 anchors.top: parent.top
-                                width: 22
-                                height: 22
-                                radius: 11
-                                color: expMa.containsMouse ? shellRoot.themeSurfaceSolid : "transparent"
+                                spacing: 2
 
-                                VectorIcon {
-                                    anchors.centerIn: parent
-                                    iconSize: 11
-                                    strokeColor: shellRoot.themeTextMuted
-                                    svgPath: nItem.expanded ? "M18 15 L12 9 L6 15" : "M6 9 L12 15 L18 9"
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: expMa.containsMouse ? shellRoot.themeSurfaceSolid : "transparent"
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 11
+                                        strokeColor: shellRoot.themeTextMuted
+                                        svgPath: nItem.expanded ? "M18 15 L12 9 L6 15" : "M6 9 L12 15 L18 9"
+                                    }
+
+                                    MouseArea {
+                                        id: expMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: nItem.expanded = !nItem.expanded
+                                    }
                                 }
 
-                                MouseArea {
-                                    id: expMa
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: nItem.expanded = !nItem.expanded
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: clsMa.containsMouse ? "#44EF4444" : "transparent"
+
+                                    VectorIcon {
+                                        anchors.centerIn: parent
+                                        iconSize: 10
+                                        strokeColor: clsMa.containsMouse ? "#FCA5A5" : shellRoot.themeTextMuted
+                                        svgPath: "M18 6 L6 18 M6 6 L18 18"
+                                    }
+
+                                    MouseArea {
+                                        id: clsMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: shellRoot.dismissNotification(nItem.modelData.id)
+                                    }
                                 }
                             }
                         }
@@ -184,7 +246,7 @@ PanelWindow {
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             anchors.right: parent.right
-                            anchors.rightMargin: 30
+                            anchors.rightMargin: 54
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {

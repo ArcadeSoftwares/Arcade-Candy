@@ -296,6 +296,7 @@ ShellRoot {
     property int nextNotifId: 1
     property bool capturePickerOpen: false
     property bool isRecording: false
+    property int recSeconds: 0
     property bool captureResultOpen: false
     property bool captureIsVideo: false
     property string captureTempPath: ""
@@ -552,7 +553,7 @@ ShellRoot {
         if (item.isCommand) {
             if (item.action === "lock") root.triggerLock();
             else if (item.action === "session" || item.action === "reboot" || item.action === "poweroff") root.requestPowerAction(item.action);
-            else if (item.action === "install") Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
+            else if (item.action === "install") root.launchCalamaresInstaller("Install Arcade OS");
             else if (item.action === "light") root.setLightDarkMode(false);
             else if (item.action === "dark") root.setLightDarkMode(true);
             return;
@@ -1019,7 +1020,7 @@ ShellRoot {
             "else " +
             "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/dark/trash-empty.png\\n'; " +
             "fi; " +
-            "if [ \"$has_inst\" -eq 0 ] && [ -x /usr/bin/calamares ]; then " +
+            "if [ \"$has_inst\" -eq 0 ] && [ -d /run/archiso ] && [ -x /usr/bin/calamares ]; then " +
             "  cicon=$(find_icon calamares); " +
             "  [ -z \"$cicon\" ] && [ -f /usr/share/calamares/branding/arcade/logo.png ] && cicon=/usr/share/calamares/branding/arcade/logo.png; " +
             "  [ -z \"$cicon\" ] && [ -f /usr/share/calamares/branding/arcade/arcade-logo.png ] && cicon=/usr/share/calamares/branding/arcade/arcade-logo.png; " +
@@ -1210,6 +1211,18 @@ ShellRoot {
         }
     }
 
+    function launchCalamaresInstaller(label) {
+        desktopLaunchProc.pendingLabel = label || "Install Arcade OS";
+        desktopLaunchProc.errBuf = "";
+        desktopLaunchProc.command = [
+            "sh", "-c",
+            "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares 2>/dev/null; then exit 0; " +
+            "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares || pkexec /usr/bin/calamares; " +
+            "else sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi"
+        ];
+        desktopLaunchProc.running = true;
+    }
+
     function openDesktopEntry(entry) {
         if (!entry || !entry.path) return;
         const p = entry.path;
@@ -1220,13 +1233,7 @@ ShellRoot {
             return;
         }
         if (entry.kind === "installer" || p === "arcade://installer") {
-            desktopLaunchProc.command = [
-                "sh", "-c",
-                "if sudo -n --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares 2>/dev/null; then exit 0; " +
-                "elif command -v pkexec >/dev/null 2>&1; then pkexec env WAYLAND_DISPLAY=\"$WAYLAND_DISPLAY\" XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" QT_QPA_PLATFORM=\"$QT_QPA_PLATFORM\" /usr/bin/calamares || pkexec /usr/bin/calamares; " +
-                "else sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares; fi"
-            ];
-            desktopLaunchProc.running = true;
+            root.launchCalamaresInstaller(entry.label || "Install Arcade OS");
         } else if (p.endsWith(".desktop")) {
             const esc = p.replace(/'/g, "'\\''");
             desktopLaunchProc.command = [
@@ -1355,28 +1362,93 @@ ShellRoot {
 
     // --- Liquid Top-Right Notifications ---
     NotificationServer {
+        keepOnReload: true
+        bodySupported: true
+        actionsSupported: true
+        persistenceSupported: true
         onNotification: notif => {
             notif.tracked = true;
-            root.pushNotification(notif.summary || "Notification", notif.body || "", "", "");
+            const urg = notif.urgency !== undefined ? Number(notif.urgency) : 1;
+            const ms = (notif.expireTimeout > 0) ? Math.min(30000, notif.expireTimeout) : (urg === 2 ? 12000 : 6000);
+            root.pushNotification(
+                notif.summary || notif.appName || "Notification",
+                notif.body || "",
+                "",
+                "",
+                notif.appName || "",
+                urg,
+                ms
+            );
         }
     }
 
-    function pushNotification(title, body, iconSvg, openPath) {
+    // Watch ~/Downloads for newly completed downloads (Firefox creates .part while downloading)
+    property var knownDownloads: null
+    Process {
+        id: dlWatchProc
+        command: ["sh", "-c", "ls -1A \"$HOME/Downloads\" 2>/dev/null || true"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.split("\n").map(s => s.trim()).filter(s => s.length > 0);
+                const cur = {};
+                for (let i = 0; i < lines.length; i++) cur[lines[i]] = true;
+                if (root.knownDownloads === null) {
+                    root.knownDownloads = cur;
+                    return;
+                }
+                const home = Quickshell.env("HOME") || "/tmp";
+                for (let i = 0; i < lines.length; i++) {
+                    const name = lines[i];
+                    if (root.knownDownloads[name]) continue;
+                    const low = name.toLowerCase();
+                    if (low.endsWith(".part") || low.endsWith(".crdownload") || low.endsWith(".tmp") || low.endsWith(".partial"))
+                        continue;
+                    root.pushNotification(
+                        "Download Complete",
+                        name,
+                        "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19",
+                        home + "/Downloads/" + name,
+                        "Downloads",
+                        1,
+                        7000
+                    );
+                }
+                root.knownDownloads = cur;
+            }
+        }
+    }
+    Timer {
+        interval: 2500
+        repeat: true
+        running: true
+        triggeredOnStart: true
+        onTriggered: if (!dlWatchProc.running) dlWatchProc.running = true
+    }
+
+    function pushNotification(title, body, iconSvg, openPath, appName, urgency, timeoutMs) {
         const id = root.nextNotifId++;
+        const urg = urgency !== undefined ? urgency : 1;
+        const ttl = timeoutMs && timeoutMs > 0 ? timeoutMs : 6000;
         const item = {
             id: id,
             title: title,
             body: body,
             iconSvg: iconSvg || "",
             openPath: openPath || "",
-            expiresAt: Date.now() + 5000
+            appName: appName || "",
+            urgency: urg,
+            expiresAt: Date.now() + ttl
         };
-        const list = [item].concat(root.notifications).slice(0, 4);
+        const list = [item].concat(root.notifications).slice(0, 5);
         root.notifications = list;
     }
 
     function dismissNotification(id) {
         root.notifications = root.notifications.filter(n => n.id !== id);
+    }
+
+    function clearAllNotifications() {
+        root.notifications = [];
     }
 
     // --- 30-Second Power Confirmation ---
@@ -1430,8 +1502,9 @@ ShellRoot {
         id: captureProc
         property bool pendingVideo: false
         property string pendingOut: ""
-        stdout: StdioCollector {
-            onStreamFinished: {}
+        property string errMsg: ""
+        stderr: StdioCollector {
+            onStreamFinished: captureProc.errMsg = text.trim()
         }
         onExited: (code, status) => {
             if (code === 0) {
@@ -1439,20 +1512,44 @@ ShellRoot {
                 root.captureTempPath = pendingOut;
                 root.captureStamp += 1;
                 root.captureResultOpen = true;
+            } else if (code !== 1) {
+                root.pushNotification(
+                    "Screenshot Failed",
+                    captureProc.errMsg || "Install 'grim' and 'slurp' to take screenshots.",
+                    "", "", "Capture", 2, 6000
+                );
             }
         }
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.isRecording
+        onRunningChanged: if (running) root.recSeconds = 0
+        onTriggered: root.recSeconds += 1
     }
 
     Process {
         id: recordProc
         property string pendingOut: ""
+        property string errMsg: ""
+        stderr: StdioCollector {
+            onStreamFinished: recordProc.errMsg = text.trim()
+        }
         onExited: (code, status) => {
             root.isRecording = false;
-            if (code === 0) {
+            if (code === 0 || code === 130 || code === 2) {
                 root.captureIsVideo = true;
                 root.captureTempPath = pendingOut;
                 root.captureStamp += 1;
                 root.captureResultOpen = true;
+            } else if (code !== 1) {
+                root.pushNotification(
+                    "Recording Failed",
+                    recordProc.errMsg || "Install 'wf-recorder' and 'slurp' to record screen.",
+                    "", "", "Capture", 2, 6000
+                );
             }
         }
     }
@@ -1475,36 +1572,48 @@ ShellRoot {
 
     function startCapture(mode) {
         root.capturePickerOpen = false;
+        const stamp = Date.now();
         if (mode === "ss-region") {
+            const out = "/tmp/arcade-ss-" + stamp + ".png";
             captureProc.pendingVideo = false;
-            captureProc.pendingOut = "/tmp/arcade-ss-preview.png";
-            captureProc.command = ["sh", "-c", "sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; grim -g \"$geom\" /tmp/arcade-ss-preview.png"];
+            captureProc.pendingOut = out;
+            captureProc.errMsg = "";
+            captureProc.command = ["sh", "-c", "command -v grim >/dev/null 2>&1 || { echo 'grim is not installed' >&2; exit 127; }; command -v slurp >/dev/null 2>&1 || { echo 'slurp is not installed' >&2; exit 127; }; sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; grim -g \"$geom\" '" + out + "'"];
             captureProc.running = true;
         } else if (mode === "ss-full") {
+            const out = "/tmp/arcade-ss-" + stamp + ".png";
             captureProc.pendingVideo = false;
-            captureProc.pendingOut = "/tmp/arcade-ss-preview.png";
-            captureProc.command = ["sh", "-c", "sleep 0.25; grim /tmp/arcade-ss-preview.png"];
+            captureProc.pendingOut = out;
+            captureProc.errMsg = "";
+            captureProc.command = ["sh", "-c", "command -v grim >/dev/null 2>&1 || { echo 'grim is not installed' >&2; exit 127; }; sleep 0.25; grim '" + out + "'"];
             captureProc.running = true;
         } else if (mode === "rec-region") {
-            recordProc.pendingOut = "/tmp/arcade-rec-preview.mp4";
-            recordProc.command = ["sh", "-c", "sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; rm -f /tmp/arcade-rec-preview.mp4; exec wf-recorder -g \"$geom\" -f /tmp/arcade-rec-preview.mp4"];
+            const out = "/tmp/arcade-rec-" + stamp + ".mp4";
+            recordProc.pendingOut = out;
+            recordProc.errMsg = "";
+            recordProc.command = ["sh", "-c", "command -v wf-recorder >/dev/null 2>&1 || { echo 'wf-recorder is not installed' >&2; exit 127; }; command -v slurp >/dev/null 2>&1 || { echo 'slurp is not installed' >&2; exit 127; }; sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; exec wf-recorder -g \"$geom\" -f '" + out + "'"];
             root.isRecording = true;
             recordProc.running = true;
         } else if (mode === "rec-full") {
-            recordProc.pendingOut = "/tmp/arcade-rec-preview.mp4";
-            recordProc.command = ["sh", "-c", "sleep 0.20; rm -f /tmp/arcade-rec-preview.mp4; exec wf-recorder -f /tmp/arcade-rec-preview.mp4"];
+            const out = "/tmp/arcade-rec-" + stamp + ".mp4";
+            recordProc.pendingOut = out;
+            recordProc.errMsg = "";
+            recordProc.command = ["sh", "-c", "command -v wf-recorder >/dev/null 2>&1 || { echo 'wf-recorder is not installed' >&2; exit 127; }; sleep 0.20; exec wf-recorder -f '" + out + "'"];
             root.isRecording = true;
             recordProc.running = true;
         }
     }
 
     function stopRecording() {
-        Quickshell.execDetached(["pkill", "-INT", "wf-recorder"]);
+        if (recordProc.running) {
+            recordProc.signal(2);
+        }
+        Quickshell.execDetached(["sh", "-c", "pkill -INT -x wf-recorder 2>/dev/null; sleep 3; pkill -TERM -x wf-recorder 2>/dev/null || true"]);
     }
 
     function copyCapture() {
         if (!root.captureTempPath || root.captureIsVideo) return;
-        Quickshell.execDetached(["sh", "-c", "wl-copy < '" + root.captureTempPath + "'"]);
+        Quickshell.execDetached(["sh", "-c", "wl-copy --type image/png < '" + root.captureTempPath + "'"]);
         root.captureResultOpen = false;
         root.pushNotification("Screenshot Copied", "Copied image to clipboard", "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17", "");
     }
@@ -1520,7 +1629,7 @@ ShellRoot {
         saveCapProc.destPath = dest;
         saveCapProc.isVideo = root.captureIsVideo;
         saveCapProc.alsoCopy = alsoCopy;
-        const cpCmd = alsoCopy && !root.captureIsVideo ? ("wl-copy < '" + dest + "' && ") : "";
+        const cpCmd = alsoCopy && !root.captureIsVideo ? ("wl-copy --type image/png < '" + dest + "' && ") : "";
         saveCapProc.command = ["sh", "-c", "mkdir -p '" + dir + "' && cp -f '" + root.captureTempPath + "' '" + dest + "' && " + cpCmd + "rm -f '" + root.captureTempPath + "'"];
         root.captureResultOpen = false;
         saveCapProc.running = true;

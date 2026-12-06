@@ -9,23 +9,13 @@ PanelWindow {
     required property var shellRoot
     required property var targetScreen
     required property bool isPrimary
-    visible: isPrimary && (shellRoot.capturePickerOpen || shellRoot.isRecording || shellRoot.captureResultOpen)
+    visible: isPrimary && (shellRoot.capturePickerOpen || shellRoot.captureResultOpen)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: (shellRoot.capturePickerOpen || shellRoot.captureResultOpen) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; bottom: true; left: true; right: true }
-
-    property int recSeconds: 0
-
-    Timer {
-        interval: 1000
-        repeat: true
-        running: shellRoot.isRecording
-        onRunningChanged: if (running) recSeconds = 0
-        onTriggered: recSeconds += 1
-    }
 
     // 1. Capture Picker Bar (Top Center)
     Rectangle {
@@ -114,75 +104,7 @@ PanelWindow {
         }
     }
 
-    // 2. Active Recording Floating Pill (Top Center)
-    Rectangle {
-        visible: shellRoot.isRecording
-        anchors.top: parent.top
-        anchors.topMargin: 44
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: recRow.implicitWidth + 24
-        height: 40
-        radius: 20
-        color: shellRoot.themeSurfaceSolid
-        border.width: 1
-        border.color: "#88EF4444"
-
-        Row {
-            id: recRow
-            anchors.centerIn: parent
-            spacing: 10
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 10; height: 10; radius: 5
-                color: "#EF4444"
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    running: shellRoot.isRecording
-                    NumberAnimation { to: 0.25; duration: 600 }
-                    NumberAnimation { to: 1.0; duration: 600 }
-                }
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: {
-                    const m = Math.floor(recSeconds / 60);
-                    const s = recSeconds % 60;
-                    return "Recording " + (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
-                }
-                color: shellRoot.themeTextPrimary
-                font.family: shellRoot.uiFont
-                font.pixelSize: 12
-                font.weight: Font.SemiBold
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: 26; width: 64; radius: 13
-                color: stopM.containsMouse ? "#DC2626" : "#EF4444"
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "Stop"
-                    color: "#FFFFFF"
-                    font.family: shellRoot.uiFont
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                }
-
-                MouseArea {
-                    id: stopM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: shellRoot.stopRecording()
-                }
-            }
-        }
-    }
-
-    // 3. Post-Capture Preview & Actions Card
+    // 2. Post-Capture Preview & Actions Card
     Rectangle {
         visible: shellRoot.captureResultOpen
         anchors.fill: parent
@@ -234,7 +156,7 @@ PanelWindow {
                         anchors.fill: parent
                         anchors.margins: 4
                         source: (!shellRoot.captureIsVideo && shellRoot.captureTempPath !== "")
-                            ? ("file://" + shellRoot.captureTempPath + "?t=" + shellRoot.captureStamp)
+                            ? ("file://" + shellRoot.captureTempPath)
                             : ""
                         fillMode: Image.PreserveAspectFit
                         cache: false
