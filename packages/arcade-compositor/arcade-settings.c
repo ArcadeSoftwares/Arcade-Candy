@@ -133,6 +133,9 @@ typedef struct {
     char *wifi_sig;
     gboolean syncing;
     gboolean poll_in_flight;
+    gint64 suppress_ipc_until;
+    char *min_anim;
+    char *open_anim;
 
     /* Quick Settings widgets */
     GtkToggleButton *q_btn_light;
@@ -452,8 +455,10 @@ static void push_behavior(AppCtx *ctx) {
     };
     qs_call(args, 9);
 
-    int wf_dur = (int)llround(500.0 * ctx->anim_scale);
-    if (wf_dur < 50) wf_dur = 50;
+    int wf_dur = (ctx->anim_scale <= 1.0)
+        ? (int)llround(150.0 + ((ctx->anim_scale - 0.25) / 0.75) * 550.0)
+        : (int)llround(700.0 + (ctx->anim_scale - 1.0) * 1300.0);
+    if (wf_dur < 80) wf_dur = 80;
     char dur_buf[16];
     g_snprintf(dur_buf, sizeof(dur_buf), "%d", wf_dur);
     set_wayfire_plugin("animate", TRUE);
@@ -462,6 +467,53 @@ static void push_behavior(AppCtx *ctx) {
     update_wayfire_ini("input", "natural_scroll", ctx->natural_scroll ? "true" : "false");
     update_wayfire_ini("input", "tap_to_click", ctx->tap_to_click ? "true" : "false");
     update_wayfire_ini("input", "xkb_layout", ctx->kb_layout);
+    ctx->suppress_ipc_until = g_get_monotonic_time() + 2000000;
+}
+
+static void probe_wayfire_ini(AppCtx *ctx) {
+    g_autofree char *cfg_path = g_build_filename(g_get_user_config_dir(), "wayfire.ini", NULL);
+    g_autofree char *contents = NULL;
+    if (!g_file_get_contents(cfg_path, &contents, NULL, NULL)) {
+        if (!g_file_get_contents("/etc/xdg/wayfire/wayfire.ini", &contents, NULL, NULL))
+            return;
+    }
+    g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+    char sec[64] = "";
+    for (int i = 0; lines[i] != NULL; i++) {
+        g_autofree char *t = g_strdup(lines[i]);
+        g_strstrip(t);
+        if (!t[0] || t[0] == '#') continue;
+        if (t[0] == '[') {
+            char *end = strchr(t, ']');
+            if (end) {
+                *end = '\0';
+                g_strlcpy(sec, t + 1, sizeof(sec));
+            }
+            continue;
+        }
+        char *eq = strchr(t, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char *k = t;
+        char *v = eq + 1;
+        g_strstrip(k);
+        g_strstrip(v);
+        if (g_strcmp0(sec, "core") == 0 && g_strcmp0(k, "plugins") == 0) {
+            ctx->wobbly_windows = (strstr(v, "wobbly") != NULL);
+        } else if (g_strcmp0(sec, "wobbly") == 0 && g_strcmp0(k, "spring_k") == 0) {
+            ctx->wobbly_spring = g_ascii_strtod(v, NULL);
+        } else if (g_strcmp0(sec, "wobbly") == 0 && g_strcmp0(k, "friction") == 0) {
+            ctx->wobbly_friction = g_ascii_strtod(v, NULL);
+        } else if (g_strcmp0(sec, "animate") == 0 && g_strcmp0(k, "minimize_animation") == 0) {
+            set_str(&ctx->min_anim, v);
+        } else if (g_strcmp0(sec, "animate") == 0 && g_strcmp0(k, "open_animation") == 0) {
+            set_str(&ctx->open_anim, v);
+        } else if (g_strcmp0(sec, "input") == 0 && g_strcmp0(k, "mouse_cursor_speed") == 0) {
+            ctx->cursor_speed = g_ascii_strtod(v, NULL);
+        } else if (g_strcmp0(sec, "input") == 0 && g_strcmp0(k, "cursor_size") == 0) {
+            ctx->cursor_size = atoi(v);
+        }
+    }
 }
 
 /* --- Sidebar Header Func (no ugly grey rows) --- */
@@ -1029,6 +1081,36 @@ static void apply_state(AppCtx *ctx) {
     gtk_label_set_text(ctx->anim_val_lbl, anim_buf);
     adw_switch_row_set_active(ctx->wobbly_sw, ctx->wobbly_windows);
 
+    char spr_buf[16], fric_buf[16], spd_buf[16];
+    g_snprintf(spr_buf, sizeof(spr_buf), "%.1f", ctx->wobbly_spring);
+    g_snprintf(fric_buf, sizeof(fric_buf), "%.1f", ctx->wobbly_friction);
+    g_snprintf(spd_buf, sizeof(spd_buf), "%+.1f", ctx->cursor_speed);
+    gtk_range_set_value(GTK_RANGE(ctx->wobbly_spring_slider), ctx->wobbly_spring);
+    gtk_label_set_text(ctx->wobbly_spring_lbl, spr_buf);
+    gtk_range_set_value(GTK_RANGE(ctx->wobbly_fric_slider), ctx->wobbly_friction);
+    gtk_label_set_text(ctx->wobbly_fric_lbl, fric_buf);
+    gtk_range_set_value(GTK_RANGE(ctx->cursor_speed_slider), ctx->cursor_speed);
+    gtk_label_set_text(ctx->cursor_speed_lbl, spd_buf);
+
+    for (guint i = 0; i < G_N_ELEMENTS(MIN_ANIMS); i++) {
+        if (g_strcmp0(ctx->min_anim, MIN_ANIMS[i]) == 0) {
+            adw_combo_row_set_selected(ctx->min_anim_row, i);
+            break;
+        }
+    }
+    for (guint i = 0; i < G_N_ELEMENTS(OPEN_ANIMS); i++) {
+        if (g_strcmp0(ctx->open_anim, OPEN_ANIMS[i]) == 0) {
+            adw_combo_row_set_selected(ctx->open_anim_row, i);
+            break;
+        }
+    }
+    for (guint i = 0; i < G_N_ELEMENTS(CURSOR_SIZES); i++) {
+        if (ctx->cursor_size == CURSOR_SIZES[i]) {
+            adw_combo_row_set_selected(ctx->cursor_size_row, i);
+            break;
+        }
+    }
+
     adw_switch_row_set_active(ctx->wifi_sw, ctx->wifi_enabled);
     adw_switch_row_set_active(ctx->bt_sw, ctx->bt_powered);
 
@@ -1144,14 +1226,16 @@ static void on_ipc_finished(GObject *src, GAsyncResult *res, gpointer user_data)
     ctx->dock_floating = json_bool(o, "dockFloating", FALSE);
     ctx->dock_magnify = json_bool(o, "dockMagnify", TRUE);
     ctx->dock_icon_size = json_int(o, "dockIconSize", 48);
-    ctx->anim_scale = json_dbl(o, "animScale", 1.0);
-    ctx->use_24h = json_bool(o, "use24HourClock", FALSE);
-    set_str(&ctx->desktop_icon_size, json_str(o, "desktopIconSizeMode", "medium"));
-    set_str(&ctx->desktop_sort, json_str(o, "desktopSortMode", "name"));
-    ctx->natural_scroll = json_bool(o, "naturalScroll", TRUE);
-    ctx->tap_to_click = json_bool(o, "tapToClick", TRUE);
-    set_str(&ctx->kb_layout, json_str(o, "kbLayout", "us"));
-    ctx->wobbly_windows = json_bool(o, "wobblyWindows", TRUE);
+    if (g_get_monotonic_time() >= ctx->suppress_ipc_until) {
+        ctx->anim_scale = json_dbl(o, "animScale", 1.0);
+        ctx->use_24h = json_bool(o, "use24HourClock", FALSE);
+        set_str(&ctx->desktop_icon_size, json_str(o, "desktopIconSizeMode", "medium"));
+        set_str(&ctx->desktop_sort, json_str(o, "desktopSortMode", "name"));
+        ctx->natural_scroll = json_bool(o, "naturalScroll", TRUE);
+        ctx->tap_to_click = json_bool(o, "tapToClick", TRUE);
+        set_str(&ctx->kb_layout, json_str(o, "kbLayout", "us"));
+        ctx->wobbly_windows = json_bool(o, "wobblyWindows", ctx->wobbly_windows);
+    }
     set_str(&ctx->current_user, json_str(o, "currentUser", ctx->current_user));
     set_str(&ctx->cpu_text, json_str(o, "cpuText", "0%"));
     set_str(&ctx->ram_text, json_str(o, "ramText", "0%"));
@@ -1262,7 +1346,7 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(q_anim_row), "Animation Speed");
     adw_action_row_set_subtitle(q_anim_row, "Instant (0.25x) to Slow (2.00x)");
     GtkWidget *q_anim_box = NULL;
-    ctx->q_anim_scale = make_slider(0.25, 2.0, 0.05, 1.0, &ctx->q_anim_lbl, "1.00x", &q_anim_box);
+    ctx->q_anim_scale = make_slider(0.25, 3.0, 0.05, 1.0, &ctx->q_anim_lbl, "1.00x", &q_anim_box);
     g_signal_connect(ctx->q_anim_scale, "value-changed", G_CALLBACK(on_anim_slider_changed), ctx);
     adw_action_row_add_suffix(q_anim_row, q_anim_box);
     adw_preferences_group_add(q_theme_grp, GTK_WIDGET(q_anim_row));
@@ -1534,9 +1618,9 @@ static void build_pages(AppCtx *ctx) {
 
     AdwActionRow *anim_row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(anim_row), "Animation Speed");
-    adw_action_row_set_subtitle(anim_row, "0.25x (Instant) to 2.00x (Slow)");
+    adw_action_row_set_subtitle(anim_row, "0.25x (Instant) to 3.00x (Very Slow)");
     GtkWidget *anim_box = NULL;
-    ctx->anim_slider = make_slider(0.25, 2.0, 0.05, 1.0, &ctx->anim_val_lbl, "1.00x", &anim_box);
+    ctx->anim_slider = make_slider(0.25, 3.0, 0.05, 1.0, &ctx->anim_val_lbl, "1.00x", &anim_box);
     g_signal_connect(ctx->anim_slider, "value-changed", G_CALLBACK(on_anim_slider_changed), ctx);
     adw_action_row_add_suffix(anim_row, anim_box);
     adw_preferences_group_add(anim_grp, GTK_WIDGET(anim_row));
@@ -1854,6 +1938,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
 
     navigate_to(ctx, "quick");
     probe_local_hardware(ctx);
+    probe_wayfire_ini(ctx);
     probe_displays(ctx);
     apply_state(ctx);
     gtk_window_present(GTK_WINDOW(ctx->win));
@@ -1885,6 +1970,8 @@ int main(int argc, char **argv) {
     ctx.tap_to_click = TRUE;
     ctx.kb_layout = g_strdup("us");
     ctx.wobbly_windows = TRUE;
+    ctx.min_anim = g_strdup("squeezimize");
+    ctx.open_anim = g_strdup("zoom");
     ctx.cursor_size = 24;
     ctx.current_user = g_strdup(g_get_user_name());
     ctx.cpu_text = g_strdup("0%");

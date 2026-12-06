@@ -110,8 +110,7 @@ Scope {
                     height: 24
                     width: 30
                     radius: 12
-                    color: shellRoot.systemMenuOpen ? shellRoot.themePillHover : (brandMouse.containsMouse ? shellRoot.themePillBg : "transparent")
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    color: "transparent"
 
                     Image {
                         anchors.centerIn: parent
@@ -131,18 +130,6 @@ Scope {
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         visible: status === Image.Ready && parent.children[0].status !== Image.Ready
-                    }
-
-                    MouseArea {
-                        id: brandMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const next = !shellRoot.systemMenuOpen;
-                            shellRoot.closeAllPopups();
-                            shellRoot.systemMenuOpen = next;
-                        }
                     }
                 }
 
