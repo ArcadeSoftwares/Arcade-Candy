@@ -293,14 +293,11 @@ ShellRoot {
     property string pendingPowerAction: ""
     property int powerCountdown: 30
     property var notifications: []
+    property var notificationHistory: []
+    property bool notifHovered: false
+    property var activeDownloads: []
     property int nextNotifId: 1
-    property bool capturePickerOpen: false
-    property bool isRecording: false
-    property int recSeconds: 0
-    property bool captureResultOpen: false
-    property bool captureIsVideo: false
-    property string captureTempPath: ""
-    property int captureStamp: 0
+    property string activeHudTab: "performance"
     property bool statsHudOpen: false
     property bool appMenuOpen: false
     property bool spotlightOpen: false
@@ -1369,7 +1366,7 @@ ShellRoot {
         onNotification: notif => {
             notif.tracked = true;
             const urg = notif.urgency !== undefined ? Number(notif.urgency) : 1;
-            const ms = (notif.expireTimeout > 0) ? Math.min(30000, notif.expireTimeout) : (urg === 2 ? 12000 : 6000);
+            const ms = 1500;
             root.pushNotification(
                 notif.summary || notif.appName || "Notification",
                 notif.body || "",
@@ -1382,27 +1379,62 @@ ShellRoot {
         }
     }
 
-    // Watch ~/Downloads for newly completed downloads (Firefox creates .part while downloading)
+    // Watch ~/Downloads for active downloads (.part/.crdownload/.tmp) and completed files
     property var knownDownloads: null
+    property var prevDownloadBytes: ({})
+    function formatBytes(b) {
+        if (b >= 1073741824) return (b / 1073741824).toFixed(2) + " GB";
+        if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB";
+        if (b >= 1024) return Math.round(b / 1024) + " KB";
+        return b + " B";
+    }
     Process {
         id: dlWatchProc
-        command: ["sh", "-c", "ls -1A \"$HOME/Downloads\" 2>/dev/null || true"]
+        command: ["sh", "-c", "for f in \"$HOME/Downloads\"/*; do [ -e \"$f\" ] || continue; b=$(basename \"$f\"); s=$(stat -c%s \"$f\" 2>/dev/null || echo 0); printf '%s\\t%s\\n' \"$b\" \"$s\"; done"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const lines = text.split("\n").map(s => s.trim()).filter(s => s.length > 0);
                 const cur = {};
-                for (let i = 0; i < lines.length; i++) cur[lines[i]] = true;
+                const nextBytes = {};
+                const active = [];
+                const completedNames = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const parts = lines[i].split("\t");
+                    const name = parts[0] || "";
+                    if (!name) continue;
+                    const bytes = parseInt(parts[1] || "0", 10) || 0;
+                    cur[name] = true;
+                    const low = name.toLowerCase();
+                    let clean = "";
+                    if (low.endsWith(".part")) clean = name.slice(0, -5);
+                    else if (low.endsWith(".crdownload")) clean = name.slice(0, -11);
+                    else if (low.endsWith(".partial")) clean = name.slice(0, -8);
+                    else if (low.endsWith(".tmp")) clean = name.slice(0, -4);
+                    if (clean !== "") {
+                        const prevB = root.prevDownloadBytes[name] || 0;
+                        const diff = Math.max(0, bytes - prevB);
+                        const spd = diff > 0 ? (" · " + root.formatBytes(Math.round(diff / 1.5)) + "/s") : "";
+                        nextBytes[name] = bytes;
+                        active.push({
+                            name: name,
+                            cleanName: clean,
+                            bytes: bytes,
+                            sizeText: root.formatBytes(bytes) + spd
+                        });
+                    } else {
+                        completedNames.push(name);
+                    }
+                }
+                root.prevDownloadBytes = nextBytes;
+                root.activeDownloads = active;
                 if (root.knownDownloads === null) {
                     root.knownDownloads = cur;
                     return;
                 }
                 const home = Quickshell.env("HOME") || "/tmp";
-                for (let i = 0; i < lines.length; i++) {
-                    const name = lines[i];
+                for (let i = 0; i < completedNames.length; i++) {
+                    const name = completedNames[i];
                     if (root.knownDownloads[name]) continue;
-                    const low = name.toLowerCase();
-                    if (low.endsWith(".part") || low.endsWith(".crdownload") || low.endsWith(".tmp") || low.endsWith(".partial"))
-                        continue;
                     root.pushNotification(
                         "Download Complete",
                         name,
@@ -1410,7 +1442,7 @@ ShellRoot {
                         home + "/Downloads/" + name,
                         "Downloads",
                         1,
-                        7000
+                        1500
                     );
                 }
                 root.knownDownloads = cur;
@@ -1418,7 +1450,7 @@ ShellRoot {
         }
     }
     Timer {
-        interval: 2500
+        interval: root.activeDownloads.length > 0 ? 1500 : 2500
         repeat: true
         running: true
         triggeredOnStart: true
@@ -1428,7 +1460,7 @@ ShellRoot {
     function pushNotification(title, body, iconSvg, openPath, appName, urgency, timeoutMs) {
         const id = root.nextNotifId++;
         const urg = urgency !== undefined ? urgency : 1;
-        const ttl = timeoutMs && timeoutMs > 0 ? timeoutMs : 6000;
+        const ttl = (timeoutMs && timeoutMs > 0) ? timeoutMs : 1500;
         const item = {
             id: id,
             title: title,
@@ -1437,18 +1469,20 @@ ShellRoot {
             openPath: openPath || "",
             appName: appName || "",
             urgency: urg,
-            expiresAt: Date.now() + ttl
+            remainingMs: ttl
         };
-        const list = [item].concat(root.notifications).slice(0, 5);
-        root.notifications = list;
+        root.notifications = [item].concat(root.notifications).slice(0, 4);
+        root.notificationHistory = [item].concat(root.notificationHistory).slice(0, 15);
     }
 
     function dismissNotification(id) {
         root.notifications = root.notifications.filter(n => n.id !== id);
+        root.notificationHistory = root.notificationHistory.filter(n => n.id !== id);
     }
 
     function clearAllNotifications() {
         root.notifications = [];
+        root.notificationHistory = [];
     }
 
     // --- 30-Second Power Confirmation ---
@@ -1488,158 +1522,28 @@ ShellRoot {
     }
 
     Timer {
-        interval: 1000
+        interval: 100
         repeat: true
-        running: root.notifications.length > 0
+        running: root.notifications.length > 0 && !root.notifHovered
         onTriggered: {
-            const now = Date.now();
-            root.notifications = root.notifications.filter(n => n.expiresAt > now);
-        }
-    }
-
-    // --- Screenshot & Screen Recorder ---
-    Process {
-        id: captureProc
-        property bool pendingVideo: false
-        property string pendingOut: ""
-        property string errMsg: ""
-        stderr: StdioCollector {
-            onStreamFinished: captureProc.errMsg = text.trim()
-        }
-        onExited: (code, status) => {
-            if (code === 0) {
-                root.captureIsVideo = pendingVideo;
-                root.captureTempPath = pendingOut;
-                root.captureStamp += 1;
-                root.captureResultOpen = true;
-            } else if (code !== 1) {
-                root.pushNotification(
-                    "Screenshot Failed",
-                    captureProc.errMsg || "Install 'grim' and 'slurp' to take screenshots.",
-                    "", "", "Capture", 2, 6000
-                );
+            const next = [];
+            for (let i = 0; i < root.notifications.length; i++) {
+                const n = root.notifications[i];
+                const rem = (n.remainingMs !== undefined ? n.remainingMs : 1500) - 100;
+                if (rem > 0) {
+                    next.push({
+                        id: n.id,
+                        title: n.title,
+                        body: n.body,
+                        iconSvg: n.iconSvg,
+                        openPath: n.openPath,
+                        appName: n.appName,
+                        urgency: n.urgency,
+                        remainingMs: rem
+                    });
+                }
             }
-        }
-    }
-
-    Timer {
-        interval: 1000
-        repeat: true
-        running: root.isRecording
-        onRunningChanged: if (running) root.recSeconds = 0
-        onTriggered: root.recSeconds += 1
-    }
-
-    Process {
-        id: recordProc
-        property string pendingOut: ""
-        property string errMsg: ""
-        stderr: StdioCollector {
-            onStreamFinished: recordProc.errMsg = text.trim()
-        }
-        onExited: (code, status) => {
-            root.isRecording = false;
-            if (code === 0 || code === 130 || code === 2) {
-                root.captureIsVideo = true;
-                root.captureTempPath = pendingOut;
-                root.captureStamp += 1;
-                root.captureResultOpen = true;
-            } else if (code !== 1) {
-                root.pushNotification(
-                    "Recording Failed",
-                    recordProc.errMsg || "Install 'wf-recorder' and 'slurp' to record screen.",
-                    "", "", "Capture", 2, 6000
-                );
-            }
-        }
-    }
-
-    Process {
-        id: saveCapProc
-        property string destPath: ""
-        property bool isVideo: false
-        property bool alsoCopy: false
-        onExited: (code, status) => {
-            if (code === 0) {
-                const title = isVideo ? "Recording Saved" : (alsoCopy ? "Screenshot Saved & Copied" : "Screenshot Saved");
-                const icon = isVideo
-                    ? "M23 7 L16 12 L23 17 Z M1 5 L15 5 L15 19 L1 19 Z"
-                    : "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17";
-                root.pushNotification(title, destPath, icon, destPath);
-            }
-        }
-    }
-
-    function startCapture(mode) {
-        root.capturePickerOpen = false;
-        const stamp = Date.now();
-        if (mode === "ss-region") {
-            const out = "/tmp/arcade-ss-" + stamp + ".png";
-            captureProc.pendingVideo = false;
-            captureProc.pendingOut = out;
-            captureProc.errMsg = "";
-            captureProc.command = ["sh", "-c", "command -v grim >/dev/null 2>&1 || { echo 'grim is not installed' >&2; exit 127; }; command -v slurp >/dev/null 2>&1 || { echo 'slurp is not installed' >&2; exit 127; }; sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; grim -g \"$geom\" '" + out + "'"];
-            captureProc.running = true;
-        } else if (mode === "ss-full") {
-            const out = "/tmp/arcade-ss-" + stamp + ".png";
-            captureProc.pendingVideo = false;
-            captureProc.pendingOut = out;
-            captureProc.errMsg = "";
-            captureProc.command = ["sh", "-c", "command -v grim >/dev/null 2>&1 || { echo 'grim is not installed' >&2; exit 127; }; sleep 0.25; grim '" + out + "'"];
-            captureProc.running = true;
-        } else if (mode === "rec-region") {
-            const out = "/tmp/arcade-rec-" + stamp + ".mp4";
-            recordProc.pendingOut = out;
-            recordProc.errMsg = "";
-            recordProc.command = ["sh", "-c", "command -v wf-recorder >/dev/null 2>&1 || { echo 'wf-recorder is not installed' >&2; exit 127; }; command -v slurp >/dev/null 2>&1 || { echo 'slurp is not installed' >&2; exit 127; }; sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; exec wf-recorder -g \"$geom\" -f '" + out + "'"];
-            root.isRecording = true;
-            recordProc.running = true;
-        } else if (mode === "rec-full") {
-            const out = "/tmp/arcade-rec-" + stamp + ".mp4";
-            recordProc.pendingOut = out;
-            recordProc.errMsg = "";
-            recordProc.command = ["sh", "-c", "command -v wf-recorder >/dev/null 2>&1 || { echo 'wf-recorder is not installed' >&2; exit 127; }; sleep 0.20; exec wf-recorder -f '" + out + "'"];
-            root.isRecording = true;
-            recordProc.running = true;
-        }
-    }
-
-    function stopRecording() {
-        if (recordProc.running) {
-            recordProc.signal(2);
-        }
-        Quickshell.execDetached(["sh", "-c", "pkill -INT -x wf-recorder 2>/dev/null; sleep 3; pkill -TERM -x wf-recorder 2>/dev/null || true"]);
-    }
-
-    function copyCapture() {
-        if (!root.captureTempPath || root.captureIsVideo) return;
-        Quickshell.execDetached(["sh", "-c", "wl-copy --type image/png < '" + root.captureTempPath + "'"]);
-        root.captureResultOpen = false;
-        root.pushNotification("Screenshot Copied", "Copied image to clipboard", "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17", "");
-    }
-
-    function saveCapture(alsoCopy) {
-        if (!root.captureTempPath) return;
-        const d = new Date();
-        const pad = n => (n < 10 ? "0" : "") + n;
-        const ts = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
-        const home = Quickshell.env("HOME") || "/tmp";
-        const dir = root.captureIsVideo ? (home + "/Videos") : (home + "/Pictures");
-        const dest = dir + "/" + (root.captureIsVideo ? ("Recording-" + ts + ".mp4") : ("Screenshot-" + ts + ".png"));
-        saveCapProc.destPath = dest;
-        saveCapProc.isVideo = root.captureIsVideo;
-        saveCapProc.alsoCopy = alsoCopy;
-        const cpCmd = alsoCopy && !root.captureIsVideo ? ("wl-copy --type image/png < '" + dest + "' && ") : "";
-        saveCapProc.command = ["sh", "-c", "mkdir -p '" + dir + "' && cp -f '" + root.captureTempPath + "' '" + dest + "' && " + cpCmd + "rm -f '" + root.captureTempPath + "'"];
-        root.captureResultOpen = false;
-        saveCapProc.running = true;
-    }
-
-    function discardCapture() {
-        root.captureResultOpen = false;
-        if (root.captureTempPath) {
-            Quickshell.execDetached(["rm", "-f", root.captureTempPath]);
-            root.captureTempPath = "";
+            root.notifications = next;
         }
     }
 
@@ -1972,12 +1876,6 @@ ShellRoot {
             }
 
             // 5d. Screenshot & Screen Recorder Overlay
-            Modals.CaptureOverlay {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
-            }
-
             Modals.PowerConfirmModal {
                 shellRoot: root
                 targetScreen: screenScope.modelData

@@ -87,6 +87,7 @@ PanelWindow {
                     height: 32
 
                     Rectangle {
+                        visible: shellRoot.hasBattery
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         height: 30
@@ -126,7 +127,6 @@ PanelWindow {
 
                         Repeater {
                             model: [
-                                { id: "shot", svg: "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17" },
                                 { id: "settings", svg: "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M19.4 15 A1.65 1.65 0 0 0 19.73 16.82 L19.79 16.88 A2 2 0 1 1 16.96 19.71 L16.9 19.65 A1.65 1.65 0 0 0 15.08 19.32 A1.65 1.65 0 0 0 14 20.83 L14 21 A2 2 0 1 1 10 21 L10 20.91 A1.65 1.65 0 0 0 8.92 19.4 A1.65 1.65 0 0 0 7.1 19.73 L7.04 19.79 A2 2 0 1 1 4.21 16.96 L4.27 16.9 A1.65 1.65 0 0 0 4.6 15.08 A1.65 1.65 0 0 0 3.09 14 L3 14 A2 2 0 1 1 3 10 L3.09 10 A1.65 1.65 0 0 0 4.6 8.92 A1.65 1.65 0 0 0 4.27 7.1 L4.21 7.04 A2 2 0 1 1 7.04 4.21 L7.1 4.27 A1.65 1.65 0 0 0 8.92 4.6 L9 4.6 A1.65 1.65 0 0 0 10 3.09 L10 3 A2 2 0 1 1 14 3 L14 3.09 A1.65 1.65 0 0 0 15.08 4.6 A1.65 1.65 0 0 0 16.9 4.27 L16.96 4.21 A2 2 0 1 1 19.79 7.04 L19.73 7.1 A1.65 1.65 0 0 0 19.4 8.92 L19.4 9 A1.65 1.65 0 0 0 20.91 10 L21 10 A2 2 0 1 1 21 14 L20.91 14 A1.65 1.65 0 0 0 19.4 15 Z" },
                                 { id: "lock", svg: "M6 11 L18 11 L18 20 L6 20 Z M8 11 L8 7 A4 4 0 0 1 16 7 L16 11" },
                                 { id: "power", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" }
@@ -152,9 +152,7 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         shellRoot.controlMenuOpen = false;
-                                        if (modelData.id === "shot") {
-                                            shellRoot.capturePickerOpen = true;
-                                        } else if (modelData.id === "settings") {
+                                        if (modelData.id === "settings") {
                                             shellRoot.toggleSettings();
                                         } else if (modelData.id === "lock") {
                                             shellRoot.triggerLock();
