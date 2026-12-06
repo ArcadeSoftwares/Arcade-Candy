@@ -29,8 +29,8 @@ ShellRoot {
         return "sans-serif";
     }
 
-    // Dynamic wallpaper-adaptive + custom Liquid Glass palette
-    property bool isDarkTheme: true
+    // Dynamic wallpaper-adaptive + custom Liquid Glass palette (Light theme default)
+    property bool isDarkTheme: false
     property bool dynamicTheme: true
     property real customHue: 38
     property color themeSurfaceSolid: isDarkTheme ? "#1D1114" : "#F4F2EE"
@@ -293,9 +293,14 @@ ShellRoot {
     property int spotlightSelectedIndex: 0
     property string launcherCategory: "All"
     readonly property var launcherCategories: ["All", "Utilities", "Productivity", "Internet", "Creativity", "Games", "Other"]
+    readonly property string defaultLightWallpaper: "/usr/share/wallpapers/ArcadeCandy/arcade-light.jpg"
+    readonly property string defaultDarkWallpaper: "/usr/share/wallpapers/ArcadeCandy/arcade-dark.jpg"
+    property bool hasCustomWallpaper: false
+    property string wallpaperTarget: "desktop" // "desktop" | "lockscreen"
+    property string activeLockWallpaper: "unsplash"
     property int wallpaperSelectedIndex: 0
     property var wallpapers: []
-    property string activeWallpaper: "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    property string activeWallpaper: defaultLightWallpaper
     readonly property bool isWallpaperMode: root.spotlightQuery.trim().toLowerCase() === "wallpaper"
     readonly property bool isThemeMode: root.spotlightQuery.trim().toLowerCase() === "theme"
     property string themeProbeRequest: ""
@@ -364,6 +369,10 @@ ShellRoot {
         root.themeSurfaceSolid = root.hslToHex(root.customHue, dark ? 0.24 : 0.14, dark ? 0.095 : 0.94);
         root.themeAccent = root.hslToHex(root.customHue, 0.80, dark ? 0.60 : 0.48);
         root.syncSystemTheme(dark);
+        if (!root.hasCustomWallpaper) {
+            root.activeWallpaper = dark ? root.defaultDarkWallpaper : root.defaultLightWallpaper;
+            Quickshell.execDetached(["sh", "-c", "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"]);
+        }
         if (root.dynamicTheme)
             root.updateAdaptiveTheme(root.activeWallpaper);
         else
@@ -422,10 +431,30 @@ ShellRoot {
 
     function setWallpaper(path) {
         if (!path) return;
+        root.hasCustomWallpaper = true;
         root.activeWallpaper = path;
         Quickshell.execDetached(["sh", "-c",
             "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + path + "\" > \"$HOME/.config/arcade-candy/wallpaper\"; " +
             "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
+        ]);
+    }
+
+    function resetDesktopWallpaper() {
+        root.hasCustomWallpaper = false;
+        root.activeWallpaper = root.isDarkTheme ? root.defaultDarkWallpaper : root.defaultLightWallpaper;
+        Quickshell.execDetached(["sh", "-c",
+            "rm -f \"$HOME/.config/arcade-candy/wallpaper\"; " +
+            "(pkill -x swaybg || killall -q swaybg || kill $(pidof swaybg)) >/dev/null 2>&1 || true"
+        ]);
+        root.updateAdaptiveTheme(root.activeWallpaper);
+    }
+
+    function setLockWallpaper(path) {
+        const val = path || "unsplash";
+        root.activeLockWallpaper = val;
+        Quickshell.execDetached(["sh", "-c",
+            "mkdir -p \"$HOME/.config/arcade-candy\" && printf '%s' \"" + val + "\" > \"$HOME/.config/arcade-candy/lock-wallpaper\"; " +
+            "qs ipc -p /etc/arcade-candy/lock/shell.qml call arcade-lock syncWallpaper >/dev/null 2>&1 || true"
         ]);
     }
 
@@ -534,10 +563,12 @@ ShellRoot {
             "sh", "-c",
             "mkdir -p \"$HOME/Pictures/Wallpapers\"; " +
             "cur=''; [ -f \"$HOME/.config/arcade-candy/wallpaper\" ] && cur=$(cat \"$HOME/.config/arcade-candy/wallpaper\" 2>/dev/null); " +
+            "lcur='unsplash'; [ -f \"$HOME/.config/arcade-candy/lock-wallpaper\" ] && lcur=$(cat \"$HOME/.config/arcade-candy/lock-wallpaper\" 2>/dev/null); " +
             "echo \"ACTIVE|$cur\"; " +
-            "for f in /usr/share/wallpapers/Arcade/contents/images/3840x2160.png /usr/share/wallpapers/ArcadeCandy/* \"$HOME/Pictures/Wallpapers\"/*; do " +
+            "echo \"LOCK|$lcur\"; " +
+            "for f in /usr/share/wallpapers/ArcadeCandy/* \"$HOME/Pictures/Wallpapers\"/*; do " +
             "  [ -f \"$f\" ] || continue; " +
-            "  case \"${f,,}\" in *.png|*.jpg|*.jpeg|*.webp) name=$(basename \"$f\" | sed 's/\\.[^.]*$//'); [ \"$name\" = \"3840x2160\" ] && name='Arcade Sunset'; printf '%s\\t%s\\n' \"$name\" \"$f\";; esac; " +
+            "  case \"${f,,}\" in *.png|*.jpg|*.jpeg|*.webp) name=$(basename \"$f\" | sed 's/\\.[^.]*$//'); printf '%s\\t%s\\n' \"$name\" \"$f\";; esac; " +
             "done"
         ]
         stdout: StdioCollector {
@@ -549,8 +580,19 @@ ShellRoot {
                     if (!line) continue;
                     if (line.startsWith("ACTIVE|")) {
                         const cur = line.slice(7).trim();
-                        if (cur) root.activeWallpaper = cur;
+                        if (cur) {
+                            root.hasCustomWallpaper = true;
+                            root.activeWallpaper = cur;
+                        } else {
+                            root.hasCustomWallpaper = false;
+                            root.activeWallpaper = root.isDarkTheme ? root.defaultDarkWallpaper : root.defaultLightWallpaper;
+                        }
                         root.updateAdaptiveTheme(root.activeWallpaper);
+                        continue;
+                    }
+                    if (line.startsWith("LOCK|")) {
+                        const lcur = line.slice(5).trim();
+                        root.activeLockWallpaper = lcur || "unsplash";
                         continue;
                     }
                     const p = line.split("\t");
@@ -586,7 +628,10 @@ ShellRoot {
             onStreamFinished: {
                 const dest = text.trim();
                 if (dest) {
-                    root.setWallpaper(dest);
+                    if (root.wallpaperTarget === "lockscreen")
+                        root.setLockWallpaper(dest);
+                    else
+                        root.setWallpaper(dest);
                     if (!wallpapersProc.running)
                         wallpapersProc.running = true;
                 }
@@ -673,7 +718,7 @@ ShellRoot {
     // Check saved theme preference, gsettings dark/light mode, and live-boot flag at startup
     Process {
         id: envCheckProc
-        command: ["sh", "-c", "dark=1; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi 'light'; then dark=0; fi; live=0; [ -d /run/archiso ] && live=1; th=''; [ -f \"$HOME/.config/arcade-candy/theme\" ] && th=$(cat \"$HOME/.config/arcade-candy/theme\" 2>/dev/null); echo \"$dark|$live|$th\""]
+        command: ["sh", "-c", "dark=0; if command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi 'dark'; then dark=1; fi; live=0; [ -d /run/archiso ] && live=1; th=''; [ -f \"$HOME/.config/arcade-candy/theme\" ] && th=$(cat \"$HOME/.config/arcade-candy/theme\" 2>/dev/null); echo \"$dark|$live|$th\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = text.trim().split("|");
@@ -688,6 +733,10 @@ ShellRoot {
                 if (p.length >= 6 && p[2] === "custom") {
                     root.themeSurfaceSolid = p[4];
                     root.themeAccent = p[5];
+                }
+                if (!root.hasCustomWallpaper) {
+                    root.activeWallpaper = root.isDarkTheme ? root.defaultDarkWallpaper : root.defaultLightWallpaper;
+                    root.updateAdaptiveTheme(root.activeWallpaper);
                 }
                 root.syncSystemTheme(root.isDarkTheme);
             }

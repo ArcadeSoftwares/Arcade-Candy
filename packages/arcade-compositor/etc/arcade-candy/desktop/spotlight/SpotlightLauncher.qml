@@ -55,7 +55,7 @@ PanelWindow {
             return h;
         }
         readonly property int targetHeight: shellRoot.isWallpaperMode
-            ? 248
+            ? 276
             : (shellRoot.isThemeMode ? 242 : (68 + (visibleRows > 0 ? (visibleRows * 52 + visibleSectionHeight + 16) : 44)))
         readonly property int bodyWidth: shellRoot.isWallpaperMode ? 916 : (shellRoot.isThemeMode ? 560 : 516)
         width: bodyWidth + 36

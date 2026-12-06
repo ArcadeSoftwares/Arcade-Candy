@@ -16,11 +16,22 @@ ShellRoot {
     id: root
 
     readonly property string username: Quickshell.env("USER") || "arcade"
-    readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    readonly property string fallbackWallpaper: root.isDarkTheme
+        ? "file:///usr/share/wallpapers/ArcadeCandy/arcade-dark.jpg"
+        : "file:///usr/share/wallpapers/ArcadeCandy/arcade-light.jpg"
+    readonly property var unsplashWallpapers: [
+        { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Bailey Zindel on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85", credit: "Photo by v2osk on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Sebastian Unrau on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Casey Horner on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Kalen Emsley on Unsplash" },
+        { url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85", credit: "Photo by Pietro De Grandi on Unsplash" }
+    ]
+    readonly property int pickedWallpaperIdx: Math.floor(Math.random() * unsplashWallpapers.length)
     readonly property string arcadeLogoPrimary: "file:///usr/share/plymouth/themes/arcade/logo.png"
     readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/logo.png"
-    property string activeWallpaper: fallbackWallpaper
-    property string activeCredit: "Arcade Candy"
+    property string activeWallpaper: unsplashWallpapers[pickedWallpaperIdx].url
+    property string activeCredit: unsplashWallpapers[pickedWallpaperIdx].credit
 
     readonly property string uiFont: {
         const installed = Qt.fontFamilies();
@@ -159,25 +170,39 @@ ShellRoot {
 
     Process {
         id: syncWpProc
-        command: ["sh", "-c", "[ -f \"$HOME/.config/arcade-candy/wallpaper\" ] && cat \"$HOME/.config/arcade-candy/wallpaper\" 2>/dev/null || true"]
+        command: ["sh", "-c", "[ -f \"$HOME/.config/arcade-candy/lock-wallpaper\" ] && cat \"$HOME/.config/arcade-candy/lock-wallpaper\" 2>/dev/null || true"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = text.trim();
-                if (p) {
+                if (p && p !== "unsplash") {
                     root.activeWallpaper = "file://" + p;
                     root.activeCredit = p.split("/").pop().replace(/\.[^.]+$/, "");
                 } else {
-                    root.activeWallpaper = root.fallbackWallpaper;
-                    root.activeCredit = "Arcade Candy";
+                    const entry = root.unsplashWallpapers[root.pickedWallpaperIdx];
+                    root.activeWallpaper = entry.url;
+                    root.activeCredit = entry.credit;
                 }
             }
         }
         Component.onCompleted: running = true
     }
 
-    function syncDesktopWallpaper() {
+    Process {
+        id: syncThemeProc
+        command: ["sh", "-c", "dark=0; if [ -f \"$HOME/.config/arcade-candy/theme\" ]; then d=$(cut -d'|' -f2 \"$HOME/.config/arcade-candy/theme\" 2>/dev/null); [ -n \"$d\" ] && dark=\"$d\"; elif command -v gsettings >/dev/null 2>&1 && gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | grep -qi 'dark'; then dark=1; fi; echo \"$dark\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.isDarkTheme = (text.trim() === "1");
+            }
+        }
+        Component.onCompleted: running = true
+    }
+
+    function syncLockState() {
         if (!syncWpProc.running)
             syncWpProc.running = true;
+        if (!syncThemeProc.running)
+            syncThemeProc.running = true;
     }
 
     function formatDuration(seconds) {
@@ -1644,12 +1669,15 @@ ShellRoot {
         function activate(): void {
             if (lock.locked)
                 return;
-            root.syncDesktopWallpaper();
+            root.syncLockState();
             root.unlocking = false;
             root.unlockOpen = false;
             root.powerMenuOpen = false;
             root.statusText = "";
             lock.locked = true;
+        }
+        function syncWallpaper(): void {
+            root.syncLockState();
         }
     }
 

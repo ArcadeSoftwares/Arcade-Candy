@@ -15,7 +15,7 @@ ShellRoot {
     id: root
 
     readonly property string passwordlessUser: "arcade"
-    readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
+    readonly property string fallbackWallpaper: "file:///usr/share/wallpapers/ArcadeCandy/arcade-light.jpg"
     readonly property string arcadeLogoPrimary: "file:///usr/share/calamares/branding/arcade/logo.png"
     readonly property string arcadeLogoSecondary: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
     readonly property var unsplashWallpapers: [
