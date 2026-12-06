@@ -13,6 +13,7 @@ PanelWindow {
     required property bool isPrimary
 
     readonly property var combinedItems: shellRoot.launcherApps.concat(shellRoot.launcherSearchCmds)
+    property bool sessionMenuExpanded: false
     property string hoveredActionLabel: ""
 
     visible: isPrimary && appMenuCard.opacity > 0.01
@@ -25,9 +26,16 @@ PanelWindow {
 
     onVisibleChanged: {
         if (visible) {
+            menuWin.sessionMenuExpanded = false;
             menuWin.hoveredActionLabel = "";
             launcherInput.forceActiveFocus();
         }
+    }
+
+    Timer {
+        id: sessionCloseTimer
+        interval: 180
+        onTriggered: menuWin.sessionMenuExpanded = false
     }
 
     // Click outside the Applications popup to dismiss
@@ -601,46 +609,21 @@ PanelWindow {
 
                     Item { Layout.fillWidth: true }
 
-                    // Hovered utility label
-                    Text {
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: menuWin.hoveredActionLabel.length > 0
-                        text: menuWin.hoveredActionLabel
-                        color: shellRoot.themeTextMuted
-                        font.family: shellRoot.uiFont
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                    }
-
-                    // Combined Session & System Utilities Group (expands smoothly in liquid on hover)
+                    // Session Trigger Pill (expands vertically upward like System Menu on hover/click)
                     Rectangle {
                         id: sessionGroupPill
-                        readonly property bool expanded: sessionHoverArea.containsMouse || menuWin.hoveredActionLabel.length > 0
                         Layout.alignment: Qt.AlignVCenter
-                        height: 36
-                        width: expanded ? (sessionActionsRow.implicitWidth + 16) : 112
-                        radius: 18
-                        color: expanded ? shellRoot.themePillHover : shellRoot.themePillBg
+                        height: 34
+                        width: 112
+                        radius: 17
+                        color: menuWin.sessionMenuExpanded || sessionBtnM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
                         border.width: 1
-                        border.color: expanded ? shellRoot.themeAccent : shellRoot.themeRim
-                        clip: true
-
-                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+                        border.color: menuWin.sessionMenuExpanded ? shellRoot.themeAccent : shellRoot.themeRim
                         Behavior on color { ColorAnimation { duration: 150 } }
 
-                        MouseArea {
-                            id: sessionHoverArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                        }
-
-                        // Compact collapsed label ("Session")
                         Row {
                             anchors.centerIn: parent
                             spacing: 7
-                            opacity: sessionGroupPill.expanded ? 0.0 : 1.0
-                            visible: opacity > 0.01
-                            Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
                             VectorIcon {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -657,57 +640,123 @@ PanelWindow {
                                 font.pixelSize: 12
                                 font.weight: Font.SemiBold
                             }
+
+                            VectorIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 11
+                                strokeColor: shellRoot.themeTextMuted
+                                svgPath: menuWin.sessionMenuExpanded ? "M6 15 L12 9 L18 15" : "M6 9 L12 15 L18 9"
+                            }
                         }
 
-                        // Expanded liquid row of quick utility buttons
-                        Row {
-                            id: sessionActionsRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            opacity: sessionGroupPill.expanded ? 1.0 : 0.0
-                            visible: opacity > 0.01
-                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        MouseArea {
+                            id: sessionBtnM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: {
+                                sessionCloseTimer.stop();
+                                menuWin.sessionMenuExpanded = true;
+                            }
+                            onExited: sessionCloseTimer.restart()
+                            onClicked: menuWin.sessionMenuExpanded = !menuWin.sessionMenuExpanded
+                        }
+                    }
+                }
+            }
 
-                            Repeater {
-                                model: [
-                                    { name: "Theme & Colors", action: "theme", danger: false, svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
-                                    { name: "Wallpaper", action: "wallpaper", danger: false, svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19" },
-                                    { name: "Lock Screen", action: "lock", danger: false, svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
-                                    { name: "Change Session", action: "session", danger: false, svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
-                                    { name: "Restart", action: "reboot", danger: false, svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
-                                    { name: "Shut Down", action: "poweroff", danger: true, svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    color: footBtnM.containsMouse
-                                        ? (modelData.danger ? "#38FB7185" : shellRoot.themeAccentSoft)
-                                        : "transparent"
-                                    scale: footBtnM.containsMouse ? 1.12 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+            // Vertical Expanding Session Drawer (Lock Screen, Change Session, Install, Restart, Shut Down)
+            Rectangle {
+                id: sessionDropdown
+                readonly property var sessionItems: {
+                    const list = [
+                        { label: "Lock Screen", action: "lock", danger: false, svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
+                        { label: "Change Session", action: "session", danger: false, svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
+                        { label: "Restart", action: "reboot", danger: false, svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
+                        { label: "Shut Down", action: "poweroff", danger: true, svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" }
+                    ];
+                    if (shellRoot.isLiveBoot)
+                        list.splice(2, 0, { label: "Install Arcade OS", action: "install", danger: false, svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19" });
+                    return list;
+                }
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.bottom: footerBar.top
+                anchors.bottomMargin: 8
+                width: 212
+                height: menuWin.sessionMenuExpanded ? (sessionDropCol.implicitHeight + 16) : 0
+                opacity: menuWin.sessionMenuExpanded ? 1.0 : 0.0
+                visible: opacity > 0.01
+                radius: 18
+                color: shellRoot.themeSurfaceSolid
+                border.width: 1
+                border.color: shellRoot.themeRim
+                clip: true
+                z: 50
 
-                                    VectorIcon {
-                                        anchors.centerIn: parent
-                                        iconSize: 15
-                                        strokeColor: modelData.danger && footBtnM.containsMouse ? "#FB7185" : shellRoot.themeTextPrimary
-                                        svgPath: modelData.svg
-                                    }
+                Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
-                                    MouseArea {
-                                        id: footBtnM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onEntered: menuWin.hoveredActionLabel = modelData.name
-                                        onExited: {
-                                            if (menuWin.hoveredActionLabel === modelData.name)
-                                                menuWin.hoveredActionLabel = "";
-                                        }
-                                        onClicked: shellRoot.executeLauncherItem({ isCommand: true, action: modelData.action })
-                                    }
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered)
+                            sessionCloseTimer.stop();
+                        else
+                            sessionCloseTimer.restart();
+                    }
+                }
+
+                Column {
+                    id: sessionDropCol
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 8
+                    spacing: 4
+
+                    Repeater {
+                        model: sessionDropdown.sessionItems
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: sessionDropCol.width
+                            height: 36
+                            radius: 11
+                            color: sessItemM.containsMouse
+                                ? (modelData.danger ? "#38FB7185" : shellRoot.themePillHover)
+                                : "transparent"
+                            Behavior on color { ColorAnimation { duration: 110 } }
+
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                spacing: 10
+
+                                VectorIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconSize: 15
+                                    strokeColor: modelData.danger && sessItemM.containsMouse ? "#FCA5A5" : shellRoot.themeTextPrimary
+                                    svgPath: modelData.svg
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.label
+                                    color: modelData.danger && sessItemM.containsMouse ? "#FCA5A5" : shellRoot.themeTextPrimary
+                                    font.family: shellRoot.uiFont
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: sessItemM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    menuWin.sessionMenuExpanded = false;
+                                    shellRoot.executeLauncherItem({ isCommand: true, action: modelData.action });
                                 }
                             }
                         }
