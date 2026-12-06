@@ -292,6 +292,13 @@ ShellRoot {
     property bool spotlightOpen: false
     property bool settingsOpen: false
     property real animScale: 1.0
+    property bool use24HourClock: false
+    property bool naturalScroll: true
+    property bool tapToClick: true
+    property string kbLayout: "us"
+    property bool wobblyWindows: true
+    property string systemKernel: ""
+    property string systemCpuModel: ""
     property int launcherSelectedIndex: 0
     property int spotlightSelectedIndex: 0
     property string launcherCategory: "All"
@@ -895,9 +902,9 @@ ShellRoot {
             "fi; " +
             "tdir=\"$HOME/.local/share/Trash/files\"; " +
             "if [ -d \"$tdir\" ] && [ -n \"$(ls -A \"$tdir\" 2>/dev/null)\" ]; then " +
-            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/shared/trash-full.png\\n'; " +
+            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/dark/trash-full.png\\n'; " +
             "else " +
-            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/shared/trash-empty.png\\n'; " +
+            "  printf 'trash\\tTrash\\tarcade://trash\\t/usr/share/icons/ArcadeCandy/dark/trash-empty.png\\n'; " +
             "fi; " +
             "if [ \"$has_inst\" -eq 0 ] && [ -x /usr/bin/calamares ]; then " +
             "  cicon=$(find_icon calamares); " +
@@ -1191,6 +1198,19 @@ ShellRoot {
         Component.onCompleted: running = true
     }
 
+    Process {
+        id: sysInfoProc
+        command: ["sh", "-c", "uname -r; awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                if (lines.length >= 1) root.systemKernel = lines[0].trim();
+                if (lines.length >= 2) root.systemCpuModel = lines[1].trim();
+            }
+        }
+        Component.onCompleted: running = true
+    }
+
     function refreshDesktopNow() {
         if (!desktopEntriesProc.running)
             desktopEntriesProc.running = true;
@@ -1228,7 +1248,7 @@ ShellRoot {
         const themeDir = root.isDarkTheme ? "dark" : "light";
         const key = ((appId || "") + " " + (title || "")).toLowerCase();
         if (key.indexOf("calamares") !== -1) return "";
-        if (key.indexOf("trash") !== -1) return "/usr/share/icons/ArcadeCandy/shared/trash-empty.png";
+        if (key.indexOf("trash") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/trash-empty.png";
         if (key.indexOf("nautilus") !== -1 || key.indexOf("thunar") !== -1 || key.indexOf("files") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/files.png";
         if (key.indexOf("kgx") !== -1 || key.indexOf("console") !== -1 || key.indexOf("terminal") !== -1 || key.indexOf("kitty") !== -1 || key.indexOf("alacritty") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/terminal.png";
         if (key.indexOf("firefox") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/firefox.png";
@@ -1253,8 +1273,9 @@ ShellRoot {
 
     function themedIconPath(p) {
         if (!p) return "";
-        if (p.indexOf("/ArcadeCandy/shared/") !== -1 || p.indexOf("/ArcadeCandy/folders/") !== -1) return p;
         const themeDir = root.isDarkTheme ? "dark" : "light";
+        if (p.indexOf("/ArcadeCandy/shared/trash-") !== -1) return p.replace("/ArcadeCandy/shared/", "/ArcadeCandy/" + themeDir + "/");
+        if (p.indexOf("/ArcadeCandy/shared/") !== -1 || p.indexOf("/ArcadeCandy/folders/") !== -1) return p;
         return p.replace(/\/ArcadeCandy\/(dark|light)\//, "/ArcadeCandy/" + themeDir + "/").replace(/\.svg$/, ".png");
     }
 

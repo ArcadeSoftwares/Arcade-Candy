@@ -172,7 +172,7 @@ Scope {
                 Text {
                     id: centerClockText
                     anchors.centerIn: parent
-                    text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, "h:mm AP")
+                    text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, shellRoot.use24HourClock ? "HH:mm" : "h:mm AP")
                     color: shellRoot.themeTextPrimary
                     font.family: shellRoot.uiFont
                     font.pixelSize: 12

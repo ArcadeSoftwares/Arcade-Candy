@@ -135,7 +135,7 @@ Scope {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    height: 18
+                    height: 22
                     color: dockBg.color
                 }
                 antialiasing: true
