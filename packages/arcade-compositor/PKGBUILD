@@ -37,7 +37,12 @@ package() {
     install -Dm644 "${startdir}/etc/xdg/gtk-4.0/gtk.css" "${pkgdir}/etc/xdg/gtk-4.0/gtk.css"
     install -Dm644 "${startdir}/etc/xdg/gtk-3.0/gtk.css" "${pkgdir}/etc/xdg/gtk-3.0/gtk.css"
     install -Dm644 "${startdir}/etc/firefox/arcade-candy.js" "${pkgdir}/usr/lib/firefox/defaults/pref/arcade-candy.js"
-    install -Dm644 "${startdir}/etc/arcade-candy/desktop/shell.qml" "${pkgdir}/etc/arcade-candy/desktop/shell.qml"
+    find "${startdir}/etc/arcade-candy/desktop" -type f -exec sh -c '
+        for f do
+            rel="${f#'"${startdir}/etc/arcade-candy/desktop/"'}"
+            install -Dm644 "$f" "'"${pkgdir}/etc/arcade-candy/desktop/"'${rel}"
+        done
+    ' sh {} +
     install -Dm644 "${startdir}/etc/arcade-candy/lock/shell.qml" "${pkgdir}/etc/arcade-candy/lock/shell.qml"
     install -Dm644 "${startdir}/etc/pam.d/arcade-lock" "${pkgdir}/etc/pam.d/arcade-lock"
     install -Dm644 "${startdir}/etc/xdg/xdg-desktop-portal/portals.conf" "${pkgdir}/etc/xdg/xdg-desktop-portal/portals.conf"

@@ -4,7 +4,8 @@
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl + Space` / `Super + Space` | Toggle centered Spotlight App & System Options Launcher |
+| `Super + Space` | Toggle centered macOS-style Applications Menu Popup |
+| `Ctrl + Space` | Toggle bottom-edge Spotlight (Applications + System Options) |
 | `Super + Enter` | Launch Terminal (`kgx`) |
 | `Super + Q` | Close focused window |
 | `Super + F` | Toggle maximize on focused window |
@@ -22,9 +23,9 @@
 - **Top-Center Clock:** Hover to expand full date (`ddd, MMM d · h:mm AP`); click to toggle liquid-edge CPU/RAM & MPRIS Media HUD.
 - **Top-Right Status Cluster:** Click to open liquid-edge Control Center (Wi-Fi networks & toggle, Bluetooth toggle, vertical Sound & Brightness pill sliders).
 
-## Launcher Search & System Options
+## Spotlight Search & System Options (`Ctrl + Space`)
 
-Press `Ctrl + Space` or `Super + Space` (or click the `2×2` SVG Menu icon on the dock) to search **Applications** and **System Options** directly:
+Press `Ctrl + Space` to open the bottom-edge Spotlight drawer and search **Applications** and **System Options** directly:
 
 | Query / Option | Action |
 |---|---|
