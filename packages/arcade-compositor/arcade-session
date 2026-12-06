@@ -11,4 +11,10 @@ export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=24
 export WLR_NO_HARDWARE_CURSORS=1
 
-exec /usr/bin/wayfire -c /etc/xdg/wayfire/wayfire.ini >/tmp/arcade-wayfire.log 2>&1
+WF_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
+if [ ! -f "$WF_CFG" ]; then
+    mkdir -p "$(dirname "$WF_CFG")"
+    cp -f /etc/xdg/wayfire/wayfire.ini "$WF_CFG"
+fi
+
+exec /usr/bin/wayfire -c "$WF_CFG" >/tmp/arcade-wayfire.log 2>&1

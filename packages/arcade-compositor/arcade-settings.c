@@ -2,6 +2,7 @@
 #include <gtk/gtk.h>
 #include <json-glib/json-glib.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,17 +16,19 @@ typedef struct {
 } PageDef;
 
 static const PageDef PAGES[] = {
-    {"wifi", "Wi-Fi", "network-wireless-symbolic", "Connectivity"},
-    {"bluetooth", "Bluetooth", "bluetooth-active-symbolic", "Connectivity"},
-    {"appearance", "Appearance", "preferences-desktop-appearance-symbolic", "Personalization"},
-    {"wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", "Personalization"},
-    {"dock", "Desktop & Dock", "view-grid-symbolic", "Personalization"},
-    {"sound", "Sound", "audio-volume-high-symbolic", "Hardware"},
-    {"displays", "Displays", "video-display-symbolic", "Hardware"},
-    {"input", "Keyboard & Mouse", "input-mouse-symbolic", "Hardware"},
-    {"lockscreen", "Lock Screen", "system-lock-screen-symbolic", "System"},
-    {"datetime", "Date & Time", "preferences-system-time-symbolic", "System"},
-    {"about", "General & About", "help-about-symbolic", "System"},
+    {"quick", "Quick Settings", "preferences-other-symbolic", NULL},
+    {"input", "Mouse & Touchpad", "input-mouse-symbolic", "Input & Output"},
+    {"sound", "Sound", "audio-volume-high-symbolic", "Input & Output"},
+    {"displays", "Display & Monitor", "video-display-symbolic", "Input & Output"},
+    {"bluetooth", "Bluetooth", "bluetooth-active-symbolic", "Connected Devices"},
+    {"wifi", "Wi-Fi & Internet", "network-wireless-symbolic", "Networking"},
+    {"appearance", "Appearance & Style", "preferences-desktop-appearance-symbolic", "Appearance & Style"},
+    {"wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", "Appearance & Style"},
+    {"animations", "Animations", "media-playback-start-symbolic", "Appearance & Style"},
+    {"dock", "Desktop & Dock", "view-grid-symbolic", "Workspace"},
+    {"lockscreen", "Screen Locking", "system-lock-screen-symbolic", "Security & Privacy"},
+    {"datetime", "Date & Time", "preferences-system-time-symbolic", "Language & Time"},
+    {"about", "About this System", "help-about-symbolic", "System"},
     {"power", "Session & Power", "system-shutdown-symbolic", "System"},
 };
 
@@ -44,7 +47,15 @@ static const AccentDef ACCENTS[] = {
     {215, "#8E8E93", "Slate"},
 };
 
-static const int BRIGHTNESS_LEVELS[] = {25, 50, 75, 100};
+static const int CURSOR_SIZES[] = {16, 24, 32, 48, 64};
+static const char *const KB_LAYOUTS[] = {"us", "gb", "de", "fr", "es", "in", "jp"};
+static const char *const KB_LABELS[] = {"English (US)", "English (UK)", "German", "French", "Spanish", "English (India)", "Japanese"};
+static const double SCALE_VALS[] = {1.0, 1.25, 1.5, 1.75, 2.0};
+static const char *const SCALE_LABELS[] = {"100%", "125%", "150%", "175%", "200%"};
+static const char *const MIN_ANIMS[] = {"squeezimize", "zoom", "fade", "none"};
+static const char *const MIN_ANIM_LABELS[] = {"Squeezimize (Magic Lamp)", "Zoom", "Fade", "None"};
+static const char *const OPEN_ANIMS[] = {"zoom", "fade", "fire", "none"};
+static const char *const OPEN_ANIM_LABELS[] = {"Zoom", "Fade", "Fire", "None"};
 
 typedef struct {
     const char *id;
@@ -64,11 +75,13 @@ typedef struct {
     AdwNavigationPage *content_page;
     GtkStack *stack;
     GtkListBox *sidebar_list;
+    GtkListBoxRow *page_rows[G_N_ELEMENTS(PAGES)];
 
-    /* Live state */
+    /* Theme state */
     gboolean is_dark;
     gboolean dynamic_theme;
     int custom_hue;
+
     char *active_wallpaper;
     gboolean has_custom_wallpaper;
     char *active_lock_wallpaper;
@@ -88,6 +101,11 @@ typedef struct {
     gboolean tap_to_click;
     char *kb_layout;
     gboolean wobbly_windows;
+    double wobbly_spring;
+    double wobbly_friction;
+    double cursor_speed;
+    int cursor_size;
+
     char *current_user;
     char *cpu_text;
     char *ram_text;
@@ -96,58 +114,108 @@ typedef struct {
     gboolean bt_powered;
     char *system_kernel;
     char *system_cpu;
+    char *mem_total_str;
+    char *dmi_vendor;
+    char *dmi_product;
+    char *gpu_name;
 
-    GPtrArray *wallpapers;   /* array of char* */
-    GPtrArray *wifi_ssids;   /* array of char* */
-    GArray *wifi_active;     /* array of gboolean */
+    GPtrArray *wallpapers;
+    GPtrArray *wifi_ssids;
+    GArray *wifi_active;
+
+    /* Display modes */
+    char *display_output;
+    GPtrArray *display_modes; /* strings like "1920x1080@60.00Hz" */
+    int current_mode_idx;
+    int current_scale_idx;
 
     char *wallpapers_sig;
     char *wifi_sig;
     gboolean syncing;
     gboolean poll_in_flight;
 
-    /* Widgets */
-    AdwSwitchRow *wifi_sw;
-    AdwPreferencesGroup *wifi_net_group;
-    GPtrArray *wifi_net_rows;
+    /* Quick Settings widgets */
+    GtkToggleButton *q_btn_light;
+    GtkToggleButton *q_btn_dark;
+    GtkToggleButton *q_btn_custom;
+    GtkScale *q_anim_scale;
+    GtkLabel *q_anim_lbl;
 
-    AdwSwitchRow *bt_sw;
-
+    /* Appearance widgets */
     GtkToggleButton *btn_light;
     GtkToggleButton *btn_dark;
     GtkToggleButton *btn_custom;
     GtkButton *accent_btns[G_N_ELEMENTS(ACCENTS)];
 
+    /* Animations widgets */
+    GtkScale *anim_slider;
+    GtkLabel *anim_val_lbl;
+    AdwSwitchRow *wobbly_sw;
+    GtkScale *wobbly_spring_slider;
+    GtkLabel *wobbly_spring_lbl;
+    GtkScale *wobbly_fric_slider;
+    GtkLabel *wobbly_fric_lbl;
+    AdwComboRow *min_anim_row;
+    AdwComboRow *open_anim_row;
+
+    /* Wi-Fi & BT */
+    AdwSwitchRow *wifi_sw;
+    AdwPreferencesGroup *wifi_net_group;
+    GPtrArray *wifi_net_rows;
+    AdwSwitchRow *bt_sw;
+
+    /* Wallpaper */
     GtkToggleButton *wp_btn_desktop;
     GtkToggleButton *wp_btn_lock;
     GtkFlowBox *wp_flow;
 
+    /* Dock */
     GtkToggleButton *vis_btns[G_N_ELEMENTS(VIS_OPTIONS)];
+    GtkToggleButton *align_btns[3];
     AdwSwitchRow *dock_merged_sw;
     AdwSwitchRow *dock_glass_sw;
     AdwSwitchRow *dock_mag_sw;
+    GtkScale *dock_size_slider;
     AdwActionRow *dock_size_row;
 
-    AdwActionRow *bright_row;
-    GtkToggleButton *bright_btns[G_N_ELEMENTS(BRIGHTNESS_LEVELS)];
+    /* Sound */
+    GtkScale *vol_slider;
+    GtkLabel *vol_lbl;
+    GtkToggleButton *mute_btn;
 
+    /* Displays */
+    AdwComboRow *disp_res_row;
+    AdwComboRow *disp_scale_row;
+    AdwActionRow *disp_out_row;
+    GtkScale *bright_slider;
+    GtkLabel *bright_lbl;
+
+    /* Input */
     AdwSwitchRow *nat_scroll_sw;
     AdwSwitchRow *tap_click_sw;
+    GtkScale *cursor_speed_slider;
+    GtkLabel *cursor_speed_lbl;
+    AdwComboRow *cursor_size_row;
+    AdwComboRow *kb_layout_row;
+
+    /* Lock / Date */
     AdwSwitchRow *clock_24_sw;
     AdwActionRow *lock_row;
 
+    /* About */
     AdwActionRow *about_user_row;
     AdwActionRow *about_kernel_row;
     AdwActionRow *about_cpu_row;
+    AdwActionRow *about_mem_row;
+    AdwActionRow *about_gpu_row;
+    AdwActionRow *about_hw_row;
     AdwActionRow *about_load_row;
 } AppCtx;
 
 static void spawn_argv(const char *const *argv) {
     GError *err = NULL;
     g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_NONE, &err);
-    if (!proc && err) {
-        g_clear_error(&err);
-    }
+    if (!proc && err) g_clear_error(&err);
 }
 
 static void qs_call(const char *const *args, int nargs) {
@@ -159,9 +227,7 @@ static void qs_call(const char *const *args, int nargs) {
     argv[i++] = IPC_TARGET;
     argv[i++] = "call";
     argv[i++] = "arcade-settings";
-    for (int j = 0; j < nargs && i < 15; j++) {
-        argv[i++] = args[j];
-    }
+    for (int j = 0; j < nargs && i < 15; j++) argv[i++] = args[j];
     argv[i] = NULL;
     spawn_argv(argv);
 }
@@ -171,9 +237,158 @@ static void set_str(char **dst, const char *val) {
     *dst = g_strdup(val ? val : "");
 }
 
+/* Read one-line sysfs/proc file helper */
+static char *read_trimmed_file(const char *path) {
+    g_autofree char *raw = NULL;
+    if (!g_file_get_contents(path, &raw, NULL, NULL) || !raw) return NULL;
+    g_strstrip(raw);
+    return raw[0] ? g_steal_pointer(&raw) : NULL;
+}
+
+static void probe_local_hardware(AppCtx *ctx) {
+    /* Memory from /proc/meminfo */
+    g_autofree char *meminfo = NULL;
+    if (g_file_get_contents("/proc/meminfo", &meminfo, NULL, NULL) && meminfo) {
+        char *line = strstr(meminfo, "MemTotal:");
+        if (line) {
+            unsigned long kb = 0;
+            if (sscanf(line, "MemTotal: %lu kB", &kb) == 1) {
+                double gib = (double)kb / (1024.0 * 1024.0);
+                g_free(ctx->mem_total_str);
+                ctx->mem_total_str = g_strdup_printf("%.1f GiB", gib);
+            }
+        }
+    }
+    char *v = read_trimmed_file("/sys/class/dmi/id/sys_vendor");
+    if (v) { g_free(ctx->dmi_vendor); ctx->dmi_vendor = v; }
+    char *p = read_trimmed_file("/sys/class/dmi/id/product_name");
+    if (p) { g_free(ctx->dmi_product); ctx->dmi_product = p; }
+}
+
+/* Update key=value inside a [section] of ~/.config/wayfire.ini */
+static void update_wayfire_ini(const char *section, const char *key, const char *value) {
+    g_autofree char *cfg_path = g_build_filename(g_get_user_config_dir(), "wayfire.ini", NULL);
+    g_autofree char *contents = NULL;
+    if (!g_file_get_contents(cfg_path, &contents, NULL, NULL)) {
+        if (!g_file_get_contents("/etc/xdg/wayfire/wayfire.ini", &contents, NULL, NULL))
+            return;
+        g_mkdir_with_parents(g_get_user_config_dir(), 0755);
+    }
+
+    g_autofree char *sec_hdr = g_strdup_printf("[%s]", section);
+    g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+    GString *out = g_string_new("");
+    gboolean in_sec = FALSE;
+    gboolean found_sec = FALSE;
+    gboolean replaced = FALSE;
+    gsize key_len = strlen(key);
+
+    for (int i = 0; lines[i] != NULL; i++) {
+        char *line = lines[i];
+        g_autofree char *trimmed = g_strdup(line);
+        g_strstrip(trimmed);
+
+        if (trimmed[0] == '[') {
+            if (in_sec && !replaced) {
+                g_string_append_printf(out, "%s = %s\n", key, value);
+                replaced = TRUE;
+            }
+            in_sec = (g_strcmp0(trimmed, sec_hdr) == 0);
+            if (in_sec) found_sec = TRUE;
+            g_string_append_printf(out, "%s\n", line);
+            continue;
+        }
+
+        if (in_sec && g_str_has_prefix(trimmed, key)) {
+            const char *rest = trimmed + key_len;
+            while (*rest == ' ' || *rest == '\t') rest++;
+            if (*rest == '=') {
+                g_string_append_printf(out, "%s = %s\n", key, value);
+                replaced = TRUE;
+                continue;
+            }
+        }
+        if (lines[i + 1] != NULL || trimmed[0] != '\0') {
+            g_string_append_printf(out, "%s\n", line);
+        }
+    }
+
+    if (in_sec && !replaced) {
+        g_string_append_printf(out, "%s = %s\n", key, value);
+    } else if (!found_sec) {
+        g_string_append_printf(out, "\n%s\n%s = %s\n", sec_hdr, key, value);
+    }
+
+    g_file_set_contents(cfg_path, out->str, -1, NULL);
+    g_string_free(out, TRUE);
+}
+
+/* Enable or disable a plugin in [core] plugins = ... of ~/.config/wayfire.ini */
+static void set_wayfire_plugin(const char *plugin, gboolean enabled) {
+    g_autofree char *cfg_path = g_build_filename(g_get_user_config_dir(), "wayfire.ini", NULL);
+    g_autofree char *contents = NULL;
+    if (!g_file_get_contents(cfg_path, &contents, NULL, NULL)) {
+        if (!g_file_get_contents("/etc/xdg/wayfire/wayfire.ini", &contents, NULL, NULL))
+            return;
+    }
+
+    g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+    g_autofree char *cur_plugins = NULL;
+    gboolean in_core = FALSE;
+    for (int i = 0; lines[i] != NULL; i++) {
+        g_autofree char *t = g_strdup(lines[i]);
+        g_strstrip(t);
+        if (t[0] == '[') {
+            in_core = (g_strcmp0(t, "[core]") == 0);
+            continue;
+        }
+        if (in_core && g_str_has_prefix(t, "plugins")) {
+            char *eq = strchr(t, '=');
+            if (eq) {
+                cur_plugins = g_strdup(eq + 1);
+                g_strstrip(cur_plugins);
+                break;
+            }
+        }
+    }
+    if (!cur_plugins) {
+        cur_plugins = g_strdup(
+            "animate autostart command decoration foreign-toplevel grid move place resize "
+            "session-lock switcher vswitch window-rules wm-actions wobbly");
+    }
+
+    g_auto(GStrv) tokens = g_strsplit_set(cur_plugins, " \t", -1);
+    GString *next = g_string_new("");
+    gboolean found = FALSE;
+    for (int i = 0; tokens[i] != NULL; i++) {
+        if (!tokens[i][0]) continue;
+        if (g_strcmp0(tokens[i], plugin) == 0) {
+            found = TRUE;
+            if (!enabled) continue;
+        }
+        if (next->len > 0) g_string_append_c(next, ' ');
+        g_string_append(next, tokens[i]);
+    }
+    if (enabled && !found) {
+        if (next->len > 0) g_string_append_c(next, ' ');
+        g_string_append(next, plugin);
+    }
+    update_wayfire_ini("core", "plugins", next->str);
+    g_string_free(next, TRUE);
+}
+
 static void apply_state(AppCtx *ctx);
 static void refresh_wallpapers(AppCtx *ctx);
 static void refresh_wifi_networks(AppCtx *ctx);
+
+static void navigate_to(AppCtx *ctx, const char *page_id) {
+    for (guint i = 0; i < G_N_ELEMENTS(PAGES); i++) {
+        if (g_strcmp0(PAGES[i].id, page_id) == 0 && ctx->page_rows[i]) {
+            gtk_list_box_select_row(ctx->sidebar_list, ctx->page_rows[i]);
+            break;
+        }
+    }
+}
 
 static void push_theme(AppCtx *ctx, gboolean dark, gboolean dynamic, int hue) {
     ctx->is_dark = dark;
@@ -183,7 +398,12 @@ static void push_theme(AppCtx *ctx, gboolean dark, gboolean dynamic, int hue) {
 
     char hue_buf[16];
     g_snprintf(hue_buf, sizeof(hue_buf), "%d", hue);
-    const char *args[] = {"setTheme", dark ? "true" : "false", dynamic ? "true" : "false", hue_buf};
+    const char *args[] = {
+        "setTheme",
+        ctx->is_dark ? "true" : "false",
+        ctx->dynamic_theme ? "true" : "false",
+        hue_buf,
+    };
     qs_call(args, 4);
 }
 
@@ -193,9 +413,7 @@ static void push_wallpaper(AppCtx *ctx, const char *target, const char *path) {
         set_str(&ctx->active_lock_wallpaper, path);
     } else {
         ctx->has_custom_wallpaper = g_strcmp0(path, "auto") != 0;
-        if (ctx->has_custom_wallpaper) {
-            set_str(&ctx->active_wallpaper, path);
-        }
+        if (ctx->has_custom_wallpaper) set_str(&ctx->active_wallpaper, path);
     }
     refresh_wallpapers(ctx);
     const char *args[] = {"setWallpaperTarget", target, path};
@@ -233,6 +451,49 @@ static void push_behavior(AppCtx *ctx) {
         ctx->wobbly_windows ? "true" : "false",
     };
     qs_call(args, 9);
+
+    int wf_dur = (int)llround(500.0 * ctx->anim_scale);
+    if (wf_dur < 50) wf_dur = 50;
+    char dur_buf[16];
+    g_snprintf(dur_buf, sizeof(dur_buf), "%d", wf_dur);
+    set_wayfire_plugin("animate", TRUE);
+    set_wayfire_plugin("wobbly", ctx->wobbly_windows);
+    update_wayfire_ini("animate", "duration", dur_buf);
+    update_wayfire_ini("input", "natural_scroll", ctx->natural_scroll ? "true" : "false");
+    update_wayfire_ini("input", "tap_to_click", ctx->tap_to_click ? "true" : "false");
+    update_wayfire_ini("input", "xkb_layout", ctx->kb_layout);
+}
+
+/* --- Sidebar Header Func (no ugly grey rows) --- */
+static void sidebar_header_func(GtkListBoxRow *row, GtkListBoxRow *before, gpointer user_data) {
+    (void)user_data;
+    const char *sec = g_object_get_data(G_OBJECT(row), "page-sec");
+    if (!sec) {
+        gtk_list_box_row_set_header(row, NULL);
+        return;
+    }
+    const char *prev_sec = before ? g_object_get_data(G_OBJECT(before), "page-sec") : NULL;
+    if (before && g_strcmp0(sec, prev_sec) == 0) {
+        gtk_list_box_row_set_header(row, NULL);
+        return;
+    }
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    if (before) {
+        GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+        gtk_widget_set_margin_top(sep, 6);
+        gtk_widget_set_margin_bottom(sep, 4);
+        gtk_box_append(GTK_BOX(box), sep);
+    }
+    GtkWidget *lbl = gtk_label_new(sec);
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+    gtk_widget_add_css_class(lbl, "caption-heading");
+    gtk_widget_add_css_class(lbl, "dim-label");
+    gtk_widget_set_margin_start(lbl, 12);
+    gtk_widget_set_margin_top(lbl, 2);
+    gtk_widget_set_margin_bottom(lbl, 2);
+    gtk_box_append(GTK_BOX(box), lbl);
+    gtk_list_box_row_set_header(row, box);
 }
 
 /* --- Callbacks --- */
@@ -255,14 +516,8 @@ static void on_search_changed(GtkSearchEntry *entry, gpointer user_data) {
     g_strstrip(q);
     gboolean has_q = q[0] != '\0';
 
-    for (GtkWidget *w = gtk_widget_get_first_child(GTK_WIDGET(ctx->sidebar_list));
-         w != NULL;
-         w = gtk_widget_get_next_sibling(w)) {
-        const char *pid = g_object_get_data(G_OBJECT(w), "page-id");
-        if (!pid) {
-            gtk_widget_set_visible(w, !has_q);
-            continue;
-        }
+    for (guint i = 0; i < G_N_ELEMENTS(PAGES); i++) {
+        GtkWidget *w = GTK_WIDGET(ctx->page_rows[i]);
         if (!has_q) {
             gtk_widget_set_visible(w, TRUE);
             continue;
@@ -274,22 +529,10 @@ static void on_search_changed(GtkSearchEntry *entry, gpointer user_data) {
     }
 }
 
-static void on_wifi_toggled(GObject *obj, GParamSpec *pspec, gpointer user_data) {
-    (void)pspec;
+static void on_quick_row_activated(AdwActionRow *row, gpointer user_data) {
     AppCtx *ctx = user_data;
-    if (ctx->syncing) return;
-    gboolean active = adw_switch_row_get_active(ADW_SWITCH_ROW(obj));
-    const char *argv[] = {"nmcli", "radio", "wifi", active ? "on" : "off", NULL};
-    spawn_argv(argv);
-}
-
-static void on_bt_toggled(GObject *obj, GParamSpec *pspec, gpointer user_data) {
-    (void)pspec;
-    AppCtx *ctx = user_data;
-    if (ctx->syncing) return;
-    gboolean active = adw_switch_row_get_active(ADW_SWITCH_ROW(obj));
-    const char *argv[] = {"bluetoothctl", "power", active ? "on" : "off", NULL};
-    spawn_argv(argv);
+    const char *target = g_object_get_data(G_OBJECT(row), "target-page");
+    if (target) navigate_to(ctx, target);
 }
 
 static void on_theme_light(GtkToggleButton *b, gpointer user_data) {
@@ -314,6 +557,99 @@ static void on_accent_clicked(GtkButton *b, gpointer user_data) {
     AppCtx *ctx = user_data;
     int hue = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "hue"));
     push_theme(ctx, ctx->is_dark, FALSE, hue);
+}
+
+static void on_wobbly_spring_changed(GtkRange *range, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    double v = gtk_range_get_value(range);
+    ctx->wobbly_spring = v;
+    char buf[16];
+    g_snprintf(buf, sizeof(buf), "%.1f", v);
+    gtk_label_set_text(ctx->wobbly_spring_lbl, buf);
+    update_wayfire_ini("wobbly", "spring_k", buf);
+}
+
+static void on_wobbly_fric_changed(GtkRange *range, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    double v = gtk_range_get_value(range);
+    ctx->wobbly_friction = v;
+    char buf[16];
+    g_snprintf(buf, sizeof(buf), "%.1f", v);
+    gtk_label_set_text(ctx->wobbly_fric_lbl, buf);
+    update_wayfire_ini("wobbly", "friction", buf);
+}
+
+static void on_min_anim_selected(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    guint idx = adw_combo_row_get_selected(ADW_COMBO_ROW(obj));
+    if (idx >= G_N_ELEMENTS(MIN_ANIMS)) return;
+    set_wayfire_plugin("animate", TRUE);
+    update_wayfire_ini("animate", "minimize_animation", MIN_ANIMS[idx]);
+}
+
+static void on_open_anim_selected(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    guint idx = adw_combo_row_get_selected(ADW_COMBO_ROW(obj));
+    if (idx >= G_N_ELEMENTS(OPEN_ANIMS)) return;
+    set_wayfire_plugin("animate", TRUE);
+    update_wayfire_ini("animate", "open_animation", OPEN_ANIMS[idx]);
+    update_wayfire_ini("animate", "close_animation", OPEN_ANIMS[idx]);
+}
+
+static void on_anim_slider_changed(GtkRange *range, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    double v = gtk_range_get_value(range);
+    ctx->anim_scale = v;
+    char buf[24];
+    g_snprintf(buf, sizeof(buf), "%.2fx", v);
+    gtk_label_set_text(ctx->anim_val_lbl, buf);
+    gtk_label_set_text(ctx->q_anim_lbl, buf);
+    ctx->syncing = TRUE;
+    if (GTK_RANGE(ctx->q_anim_scale) != range) gtk_range_set_value(GTK_RANGE(ctx->q_anim_scale), v);
+    if (GTK_RANGE(ctx->anim_slider) != range) gtk_range_set_value(GTK_RANGE(ctx->anim_slider), v);
+    ctx->syncing = FALSE;
+    push_behavior(ctx);
+}
+
+static void on_wifi_toggled(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    gboolean active = adw_switch_row_get_active(ADW_SWITCH_ROW(obj));
+    const char *argv[] = {"nmcli", "radio", "wifi", active ? "on" : "off", NULL};
+    spawn_argv(argv);
+}
+
+static void on_wifi_scan_clicked(GtkButton *b, gpointer user_data) {
+    (void)b;
+    (void)user_data;
+    const char *args[] = {"action", "scanWifi"};
+    qs_call(args, 2);
+}
+
+static void on_wifi_row_activated(AdwActionRow *row, gpointer user_data) {
+    (void)user_data;
+    const char *ssid = g_object_get_data(G_OBJECT(row), "ssid");
+    if (ssid && ssid[0]) {
+        const char *argv[] = {"nmcli", "device", "wifi", "connect", ssid, NULL};
+        spawn_argv(argv);
+    }
+}
+
+static void on_bt_toggled(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    gboolean active = adw_switch_row_get_active(ADW_SWITCH_ROW(obj));
+    const char *argv[] = {"bluetoothctl", "power", active ? "on" : "off", NULL};
+    spawn_argv(argv);
 }
 
 static void on_wp_target(GtkToggleButton *b, gpointer user_data) {
@@ -345,6 +681,14 @@ static void on_dock_vis(GtkToggleButton *b, gpointer user_data) {
     push_dock(ctx);
 }
 
+static void on_dock_align(GtkToggleButton *b, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing || !gtk_toggle_button_get_active(b)) return;
+    const char *al = g_object_get_data(G_OBJECT(b), "align-id");
+    set_str(&ctx->dock_align, al);
+    push_dock(ctx);
+}
+
 static void on_dock_sw(GObject *obj, GParamSpec *pspec, gpointer user_data) {
     (void)obj;
     (void)pspec;
@@ -356,43 +700,106 @@ static void on_dock_sw(GObject *obj, GParamSpec *pspec, gpointer user_data) {
     push_dock(ctx);
 }
 
-static void on_dock_size_step(GtkButton *b, gpointer user_data) {
+static void on_dock_size_changed(GtkRange *range, gpointer user_data) {
     AppCtx *ctx = user_data;
-    int delta = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "delta"));
-    int nxt = ctx->dock_icon_size + delta;
-    if (nxt < 36) nxt = 36;
-    if (nxt > 68) nxt = 68;
-    ctx->dock_icon_size = nxt;
-    char title[48];
-    g_snprintf(title, sizeof(title), "Icon Size (%d px)", nxt);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->dock_size_row), title);
+    if (ctx->syncing) return;
+    int sz = (int)llround(gtk_range_get_value(range));
+    ctx->dock_icon_size = sz;
+    char sub[24];
+    g_snprintf(sub, sizeof(sub), "%d px", sz);
+    adw_action_row_set_subtitle(ctx->dock_size_row, sub);
     push_dock(ctx);
 }
 
-static void on_vol_down(GtkButton *b, gpointer user_data) {
-    (void)b;
-    (void)user_data;
-    const char *argv[] = {"wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-", NULL};
-    spawn_argv(argv);
-}
-
-static void on_vol_up(GtkButton *b, gpointer user_data) {
-    (void)b;
-    (void)user_data;
-    const char *argv[] = {"wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+", NULL};
-    spawn_argv(argv);
-}
-
-static void on_brightness(GtkToggleButton *b, gpointer user_data) {
+static void on_vol_slider_changed(GtkRange *range, gpointer user_data) {
     AppCtx *ctx = user_data;
-    if (ctx->syncing || !gtk_toggle_button_get_active(b)) return;
-    int pct = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "pct"));
-    ctx->brightness_pct = pct;
-    char sub[16];
-    g_snprintf(sub, sizeof(sub), "%d%%", pct);
-    adw_action_row_set_subtitle(ctx->bright_row, sub);
-    const char *argv[] = {"brightnessctl", "set", sub, NULL};
+    if (ctx->syncing) return;
+    int pct = (int)llround(gtk_range_get_value(range));
+    char lbl[16];
+    g_snprintf(lbl, sizeof(lbl), "%d%%", pct);
+    gtk_label_set_text(ctx->vol_lbl, lbl);
+    char arg[16];
+    g_snprintf(arg, sizeof(arg), "%.2f", (double)pct / 100.0);
+    const char *argv[] = {"wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", arg, NULL};
     spawn_argv(argv);
+}
+
+static void on_mute_toggled(GtkToggleButton *b, gpointer user_data) {
+    (void)user_data;
+    const char *argv[] = {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", gtk_toggle_button_get_active(b) ? "1" : "0", NULL};
+    spawn_argv(argv);
+}
+
+static void on_bright_slider_changed(GtkRange *range, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    int pct = (int)llround(gtk_range_get_value(range));
+    ctx->brightness_pct = pct;
+    char buf[16];
+    g_snprintf(buf, sizeof(buf), "%d%%", pct);
+    gtk_label_set_text(ctx->bright_lbl, buf);
+    const char *argv[] = {"brightnessctl", "set", buf, NULL};
+    spawn_argv(argv);
+}
+
+static void on_display_apply_clicked(GtkButton *b, gpointer user_data) {
+    (void)b;
+    AppCtx *ctx = user_data;
+    if (!ctx->display_output || !ctx->display_output[0]) return;
+    guint mode_idx = adw_combo_row_get_selected(ctx->disp_res_row);
+    guint scale_idx = adw_combo_row_get_selected(ctx->disp_scale_row);
+    const char *mode = (mode_idx < ctx->display_modes->len)
+                           ? g_ptr_array_index(ctx->display_modes, mode_idx)
+                           : NULL;
+    char scale_buf[16];
+    double sc = (scale_idx < G_N_ELEMENTS(SCALE_VALS)) ? SCALE_VALS[scale_idx] : 1.0;
+    g_snprintf(scale_buf, sizeof(scale_buf), "%.2f", sc);
+
+    if (mode && mode[0]) {
+        const char *argv[] = {"wlr-randr", "--output", ctx->display_output, "--mode", mode, "--scale", scale_buf, NULL};
+        spawn_argv(argv);
+    } else {
+        const char *argv[] = {"wlr-randr", "--output", ctx->display_output, "--scale", scale_buf, NULL};
+        spawn_argv(argv);
+    }
+}
+
+static void on_cursor_speed_changed(GtkRange *range, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    double sp = gtk_range_get_value(range);
+    ctx->cursor_speed = sp;
+    char buf[16];
+    g_snprintf(buf, sizeof(buf), "%+.1f", sp);
+    gtk_label_set_text(ctx->cursor_speed_lbl, buf);
+    char wf_buf[16];
+    g_snprintf(wf_buf, sizeof(wf_buf), "%.2f", sp);
+    update_wayfire_ini("input", "mouse_cursor_speed", wf_buf);
+    update_wayfire_ini("input", "touchpad_cursor_speed", wf_buf);
+}
+
+static void on_cursor_size_selected(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    guint idx = adw_combo_row_get_selected(ADW_COMBO_ROW(obj));
+    if (idx >= G_N_ELEMENTS(CURSOR_SIZES)) return;
+    ctx->cursor_size = CURSOR_SIZES[idx];
+    char buf[16];
+    g_snprintf(buf, sizeof(buf), "%d", ctx->cursor_size);
+    const char *gs_argv[] = {"gsettings", "set", "org.gnome.desktop.interface", "cursor-size", buf, NULL};
+    spawn_argv(gs_argv);
+    update_wayfire_ini("input", "cursor_size", buf);
+}
+
+static void on_kb_layout_selected(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    guint idx = adw_combo_row_get_selected(ADW_COMBO_ROW(obj));
+    if (idx >= G_N_ELEMENTS(KB_LAYOUTS)) return;
+    set_str(&ctx->kb_layout, KB_LAYOUTS[idx]);
+    push_behavior(ctx);
 }
 
 static void on_behavior_sw(GObject *obj, GParamSpec *pspec, gpointer user_data) {
@@ -403,6 +810,7 @@ static void on_behavior_sw(GObject *obj, GParamSpec *pspec, gpointer user_data) 
     ctx->natural_scroll = adw_switch_row_get_active(ctx->nat_scroll_sw);
     ctx->tap_to_click = adw_switch_row_get_active(ctx->tap_click_sw);
     ctx->use_24h = adw_switch_row_get_active(ctx->clock_24_sw);
+    ctx->wobbly_windows = adw_switch_row_get_active(ctx->wobbly_sw);
     push_behavior(ctx);
 }
 
@@ -418,6 +826,90 @@ static void on_power_row_activated(AdwActionRow *row, gpointer user_data) {
     const char *action = g_object_get_data(G_OBJECT(row), "power-action");
     const char *args[] = {"action", action};
     qs_call(args, 2);
+}
+
+static void on_copy_details_clicked(GtkButton *b, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    g_autofree char *txt = g_strdup_printf(
+        "OS: Arcade Linux (Arcade Candy Desktop)\n"
+        "Kernel: %s\n"
+        "Graphics Platform: Wayland (Wayfire)\n"
+        "Processor: %s\n"
+        "Memory: %s\n"
+        "Hardware: %s %s\n",
+        ctx->system_kernel, ctx->system_cpu, ctx->mem_total_str,
+        ctx->dmi_vendor, ctx->dmi_product);
+    GdkClipboard *cb = gtk_widget_get_clipboard(GTK_WIDGET(b));
+    gdk_clipboard_set_text(cb, txt);
+}
+
+/* --- Display Resolution Probing (wlr-randr --json + GDK fallback) --- */
+static void on_wlr_randr_finished(GObject *src, GAsyncResult *res, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    g_autofree char *out = NULL;
+    if (!g_subprocess_communicate_utf8_finish(G_SUBPROCESS(src), res, &out, NULL, NULL) || !out || !out[0])
+        return;
+
+    g_autoptr(JsonParser) parser = json_parser_new();
+    if (!json_parser_load_from_data(parser, out, -1, NULL)) return;
+    JsonNode *root = json_parser_get_root(parser);
+    if (!root || !JSON_NODE_HOLDS_ARRAY(root)) return;
+    JsonArray *outputs = json_node_get_array(root);
+    if (json_array_get_length(outputs) == 0) return;
+
+    JsonObject *first = json_array_get_object_element(outputs, 0);
+    const char *name = json_object_get_string_member(first, "name");
+    set_str(&ctx->display_output, name);
+    adw_action_row_set_subtitle(ctx->disp_out_row, name ? name : "Unknown");
+
+    g_ptr_array_set_size(ctx->display_modes, 0);
+    g_autoptr(GtkStringList) sl = gtk_string_list_new(NULL);
+    guint sel_idx = 0;
+
+    if (json_object_has_member(first, "modes")) {
+        JsonArray *modes = json_object_get_array_member(first, "modes");
+        for (guint i = 0; i < json_array_get_length(modes); i++) {
+            JsonObject *m = json_array_get_object_element(modes, i);
+            int w = (int)json_object_get_int_member(m, "width");
+            int h = (int)json_object_get_int_member(m, "height");
+            double r = json_object_get_double_member(m, "refresh");
+            gboolean cur = json_object_has_member(m, "current") && json_object_get_boolean_member(m, "current");
+            char *mode_str = g_strdup_printf("%dx%d@%.2fHz", w, h, r);
+            g_ptr_array_add(ctx->display_modes, mode_str);
+            gtk_string_list_append(sl, mode_str);
+            if (cur) sel_idx = i;
+        }
+    }
+    ctx->syncing = TRUE;
+    adw_combo_row_set_model(ctx->disp_res_row, G_LIST_MODEL(sl));
+    adw_combo_row_set_selected(ctx->disp_res_row, sel_idx);
+    ctx->syncing = FALSE;
+}
+
+static void probe_displays(AppCtx *ctx) {
+    /* Populate GDK fallback immediately */
+    GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
+    if (monitors && g_list_model_get_n_items(monitors) > 0) {
+        g_autoptr(GdkMonitor) mon = g_list_model_get_item(monitors, 0);
+        GdkRectangle geom;
+        gdk_monitor_get_geometry(mon, &geom);
+        const char *conn = gdk_monitor_get_connector(mon);
+        if (conn) {
+            set_str(&ctx->display_output, conn);
+            adw_action_row_set_subtitle(ctx->disp_out_row, conn);
+        }
+        g_autofree char *fallback_mode = g_strdup_printf("%dx%d", geom.width, geom.height);
+        g_ptr_array_set_size(ctx->display_modes, 0);
+        g_ptr_array_add(ctx->display_modes, g_strdup(fallback_mode));
+        g_autoptr(GtkStringList) sl = gtk_string_list_new((const char *const[]){fallback_mode, NULL});
+        adw_combo_row_set_model(ctx->disp_res_row, G_LIST_MODEL(sl));
+    }
+
+    const char *argv[] = {"wlr-randr", "--json", NULL};
+    g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE, NULL);
+    if (proc) {
+        g_subprocess_communicate_utf8_async(proc, NULL, NULL, on_wlr_randr_finished, ctx);
+    }
 }
 
 /* --- Dynamic Lists --- */
@@ -446,7 +938,10 @@ static void refresh_wifi_networks(AppCtx *ctx) {
         AdwActionRow *row = ADW_ACTION_ROW(adw_action_row_new());
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), ssid);
         if (act) adw_action_row_set_subtitle(row, "Connected");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
         adw_action_row_add_prefix(row, gtk_image_new_from_icon_name("network-wireless-signal-excellent-symbolic"));
+        g_object_set_data_full(G_OBJECT(row), "ssid", g_strdup(ssid), g_free);
+        g_signal_connect(row, "activated", G_CALLBACK(on_wifi_row_activated), ctx);
         adw_preferences_group_add(ctx->wifi_net_group, GTK_WIDGET(row));
         g_ptr_array_add(ctx->wifi_net_rows, row);
     }
@@ -513,8 +1008,10 @@ static void apply_state(AppCtx *ctx) {
 
     if (ctx->dynamic_theme) {
         gtk_toggle_button_set_active(ctx->is_dark ? ctx->btn_dark : ctx->btn_light, TRUE);
+        gtk_toggle_button_set_active(ctx->is_dark ? ctx->q_btn_dark : ctx->q_btn_light, TRUE);
     } else {
         gtk_toggle_button_set_active(ctx->btn_custom, TRUE);
+        gtk_toggle_button_set_active(ctx->q_btn_custom, TRUE);
     }
 
     for (guint i = 0; i < G_N_ELEMENTS(ACCENTS); i++) {
@@ -524,6 +1021,14 @@ static void apply_state(AppCtx *ctx) {
             gtk_widget_remove_css_class(GTK_WIDGET(ctx->accent_btns[i]), "selected");
     }
 
+    char anim_buf[16];
+    g_snprintf(anim_buf, sizeof(anim_buf), "%.2fx", ctx->anim_scale);
+    gtk_range_set_value(GTK_RANGE(ctx->q_anim_scale), ctx->anim_scale);
+    gtk_range_set_value(GTK_RANGE(ctx->anim_slider), ctx->anim_scale);
+    gtk_label_set_text(ctx->q_anim_lbl, anim_buf);
+    gtk_label_set_text(ctx->anim_val_lbl, anim_buf);
+    adw_switch_row_set_active(ctx->wobbly_sw, ctx->wobbly_windows);
+
     adw_switch_row_set_active(ctx->wifi_sw, ctx->wifi_enabled);
     adw_switch_row_set_active(ctx->bt_sw, ctx->bt_powered);
 
@@ -531,24 +1036,32 @@ static void apply_state(AppCtx *ctx) {
         if (g_strcmp0(ctx->dock_visibility, VIS_OPTIONS[i].id) == 0)
             gtk_toggle_button_set_active(ctx->vis_btns[i], TRUE);
     }
+    const char *aligns[] = {"left", "center", "right"};
+    for (guint i = 0; i < 3; i++) {
+        if (g_strcmp0(ctx->dock_align, aligns[i]) == 0)
+            gtk_toggle_button_set_active(ctx->align_btns[i], TRUE);
+    }
     adw_switch_row_set_active(ctx->dock_merged_sw, !ctx->dock_floating);
     adw_switch_row_set_active(ctx->dock_glass_sw, ctx->dock_translucent);
     adw_switch_row_set_active(ctx->dock_mag_sw, ctx->dock_magnify);
+    gtk_range_set_value(GTK_RANGE(ctx->dock_size_slider), ctx->dock_icon_size);
+    char size_sub[24];
+    g_snprintf(size_sub, sizeof(size_sub), "%d px", ctx->dock_icon_size);
+    adw_action_row_set_subtitle(ctx->dock_size_row, size_sub);
 
-    char size_title[48];
-    g_snprintf(size_title, sizeof(size_title), "Icon Size (%d px)", ctx->dock_icon_size);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->dock_size_row), size_title);
-
-    char bsub[16];
-    g_snprintf(bsub, sizeof(bsub), "%d%%", ctx->brightness_pct);
-    adw_action_row_set_subtitle(ctx->bright_row, bsub);
-    for (guint i = 0; i < G_N_ELEMENTS(BRIGHTNESS_LEVELS); i++) {
-        if (abs(ctx->brightness_pct - BRIGHTNESS_LEVELS[i]) < 12)
-            gtk_toggle_button_set_active(ctx->bright_btns[i], TRUE);
-    }
+    gtk_range_set_value(GTK_RANGE(ctx->bright_slider), ctx->brightness_pct);
+    char bbuf[16];
+    g_snprintf(bbuf, sizeof(bbuf), "%d%%", ctx->brightness_pct);
+    gtk_label_set_text(ctx->bright_lbl, bbuf);
 
     adw_switch_row_set_active(ctx->nat_scroll_sw, ctx->natural_scroll);
     adw_switch_row_set_active(ctx->tap_click_sw, ctx->tap_to_click);
+    for (guint i = 0; i < G_N_ELEMENTS(KB_LAYOUTS); i++) {
+        if (g_strcmp0(ctx->kb_layout, KB_LAYOUTS[i]) == 0) {
+            adw_combo_row_set_selected(ctx->kb_layout_row, i);
+            break;
+        }
+    }
     adw_switch_row_set_active(ctx->clock_24_sw, ctx->use_24h);
 
     adw_action_row_set_subtitle(
@@ -558,6 +1071,10 @@ static void apply_state(AppCtx *ctx) {
     adw_action_row_set_subtitle(ctx->about_user_row, ctx->current_user);
     adw_action_row_set_subtitle(ctx->about_kernel_row, ctx->system_kernel);
     adw_action_row_set_subtitle(ctx->about_cpu_row, ctx->system_cpu);
+    adw_action_row_set_subtitle(ctx->about_mem_row, ctx->mem_total_str);
+    adw_action_row_set_subtitle(ctx->about_gpu_row, ctx->gpu_name);
+    g_autofree char *hw_str = g_strdup_printf("%s — %s", ctx->dmi_vendor, ctx->dmi_product);
+    adw_action_row_set_subtitle(ctx->about_hw_row, hw_str);
     g_autofree char *load_str = g_strdup_printf("CPU %s  ·  RAM %s", ctx->cpu_text, ctx->ram_text);
     adw_action_row_set_subtitle(ctx->about_load_row, load_str);
 
@@ -680,8 +1197,7 @@ static void fetch_state_async(AppCtx *ctx) {
     if (ctx->poll_in_flight) return;
     ctx->poll_in_flight = TRUE;
     const char *argv[] = {"qs", "ipc", "-p", IPC_TARGET, "call", "arcade-settings", "getState", NULL};
-    g_autoptr(GError) err = NULL;
-    g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE, &err);
+    g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE, NULL);
     if (!proc) {
         ctx->poll_in_flight = FALSE;
         return;
@@ -691,15 +1207,218 @@ static void fetch_state_async(AppCtx *ctx) {
 
 static gboolean on_poll_timer(gpointer user_data) {
     AppCtx *ctx = user_data;
-    if (gtk_widget_get_visible(GTK_WIDGET(ctx->win))) {
-        fetch_state_async(ctx);
-    }
+    if (gtk_widget_get_visible(GTK_WIDGET(ctx->win))) fetch_state_async(ctx);
     return G_SOURCE_CONTINUE;
 }
 
-/* --- UI Construction --- */
+/* --- Helper for slider + value label --- */
+static GtkScale *make_slider(double min, double max, double step, double val,
+                             GtkLabel **out_lbl, const char *init_txt, GtkWidget **out_box) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    GtkScale *sc = GTK_SCALE(gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, min, max, step));
+    gtk_widget_set_size_request(GTK_WIDGET(sc), 180, -1);
+    gtk_range_set_value(GTK_RANGE(sc), val);
+    gtk_scale_set_draw_value(sc, FALSE);
+    GtkLabel *lbl = GTK_LABEL(gtk_label_new(init_txt));
+    gtk_widget_set_size_request(GTK_WIDGET(lbl), 46, -1);
+    gtk_label_set_xalign(lbl, 1.0f);
+    gtk_widget_add_css_class(GTK_WIDGET(lbl), "dim-label");
+    gtk_box_append(GTK_BOX(box), GTK_WIDGET(sc));
+    gtk_box_append(GTK_BOX(box), GTK_WIDGET(lbl));
+    *out_lbl = lbl;
+    *out_box = box;
+    return sc;
+}
+
+/* --- UI Pages --- */
 static void build_pages(AppCtx *ctx) {
-    /* 1. Wi-Fi */
+    /* 0. Quick Settings (KDE-style landing page) */
+    AdwPreferencesPage *q_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *q_theme_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(q_theme_grp, "Theme");
+
+    AdwActionRow *q_scheme_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(q_scheme_row), "Color Scheme");
+    adw_action_row_set_subtitle(q_scheme_row, "Instantly switch desktop and app theme");
+    GtkWidget *q_scheme_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(q_scheme_box, "linked");
+    gtk_widget_set_valign(q_scheme_box, GTK_ALIGN_CENTER);
+    ctx->q_btn_light = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Light"));
+    ctx->q_btn_dark = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Dark"));
+    ctx->q_btn_custom = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Custom"));
+    gtk_toggle_button_set_group(ctx->q_btn_dark, ctx->q_btn_light);
+    gtk_toggle_button_set_group(ctx->q_btn_custom, ctx->q_btn_light);
+    g_signal_connect(ctx->q_btn_light, "toggled", G_CALLBACK(on_theme_light), ctx);
+    g_signal_connect(ctx->q_btn_dark, "toggled", G_CALLBACK(on_theme_dark), ctx);
+    g_signal_connect(ctx->q_btn_custom, "toggled", G_CALLBACK(on_theme_custom), ctx);
+    gtk_box_append(GTK_BOX(q_scheme_box), GTK_WIDGET(ctx->q_btn_light));
+    gtk_box_append(GTK_BOX(q_scheme_box), GTK_WIDGET(ctx->q_btn_dark));
+    gtk_box_append(GTK_BOX(q_scheme_box), GTK_WIDGET(ctx->q_btn_custom));
+    adw_action_row_add_suffix(q_scheme_row, q_scheme_box);
+    adw_preferences_group_add(q_theme_grp, GTK_WIDGET(q_scheme_row));
+
+    AdwActionRow *q_anim_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(q_anim_row), "Animation Speed");
+    adw_action_row_set_subtitle(q_anim_row, "Instant (0.25x) to Slow (2.00x)");
+    GtkWidget *q_anim_box = NULL;
+    ctx->q_anim_scale = make_slider(0.25, 2.0, 0.05, 1.0, &ctx->q_anim_lbl, "1.00x", &q_anim_box);
+    g_signal_connect(ctx->q_anim_scale, "value-changed", G_CALLBACK(on_anim_slider_changed), ctx);
+    adw_action_row_add_suffix(q_anim_row, q_anim_box);
+    adw_preferences_group_add(q_theme_grp, GTK_WIDGET(q_anim_row));
+    adw_preferences_page_add(q_page, q_theme_grp);
+
+    AdwPreferencesGroup *q_links_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(q_links_grp, "Most Used Pages");
+    const struct {
+        const char *label;
+        const char *sub;
+        const char *icon;
+        const char *target;
+    } quick_links[] = {
+        {"Wallpaper", "Desktop and lock screen backgrounds", "preferences-desktop-wallpaper-symbolic", "wallpaper"},
+        {"Display & Monitor", "Resolution, refresh rate, scale, and brightness", "video-display-symbolic", "displays"},
+        {"Mouse & Touchpad", "Cursor size, pointer speed, and scrolling", "input-mouse-symbolic", "input"},
+        {"Desktop & Dock", "Dock visibility, alignment, and icon size", "view-grid-symbolic", "dock"},
+        {"About this System", "OS, kernel, CPU, memory, and hardware details", "help-about-symbolic", "about"},
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(quick_links); i++) {
+        AdwActionRow *r = ADW_ACTION_ROW(adw_action_row_new());
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(r), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(r), quick_links[i].label);
+        adw_action_row_set_subtitle(r, quick_links[i].sub);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
+        adw_action_row_add_prefix(r, gtk_image_new_from_icon_name(quick_links[i].icon));
+        adw_action_row_add_suffix(r, gtk_image_new_from_icon_name("go-next-symbolic"));
+        g_object_set_data(G_OBJECT(r), "target-page", (gpointer)quick_links[i].target);
+        g_signal_connect(r, "activated", G_CALLBACK(on_quick_row_activated), ctx);
+        adw_preferences_group_add(q_links_grp, GTK_WIDGET(r));
+    }
+    adw_preferences_page_add(q_page, q_links_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(q_page), "quick");
+
+    /* 1. Mouse & Touchpad */
+    AdwPreferencesPage *input_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *ptr_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(ptr_grp, "Pointer & Cursor");
+
+    AdwActionRow *spd_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(spd_row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(spd_row), "Pointer Speed");
+    adw_action_row_set_subtitle(spd_row, "Mouse & touchpad acceleration speed");
+    GtkWidget *spd_box = NULL;
+    ctx->cursor_speed_slider = make_slider(-1.0, 1.0, 0.1, 0.0, &ctx->cursor_speed_lbl, "+0.0", &spd_box);
+    g_signal_connect(ctx->cursor_speed_slider, "value-changed", G_CALLBACK(on_cursor_speed_changed), ctx);
+    adw_action_row_add_suffix(spd_row, spd_box);
+    adw_preferences_group_add(ptr_grp, GTK_WIDGET(spd_row));
+
+    ctx->cursor_size_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->cursor_size_row), "Cursor Size");
+    const char *cs_labels[] = {"16 px (Small)", "24 px (Default)", "32 px (Medium)", "48 px (Large)", "64 px (Extra Large)", NULL};
+    adw_combo_row_set_model(ctx->cursor_size_row, G_LIST_MODEL(gtk_string_list_new(cs_labels)));
+    adw_combo_row_set_selected(ctx->cursor_size_row, 1);
+    g_signal_connect(ctx->cursor_size_row, "notify::selected", G_CALLBACK(on_cursor_size_selected), ctx);
+    adw_preferences_group_add(ptr_grp, GTK_WIDGET(ctx->cursor_size_row));
+    adw_preferences_page_add(input_page, ptr_grp);
+
+    AdwPreferencesGroup *tp_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(tp_grp, "Touchpad & Keyboard");
+    ctx->nat_scroll_sw = ADW_SWITCH_ROW(adw_switch_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->nat_scroll_sw), "Natural Scrolling");
+    g_signal_connect(ctx->nat_scroll_sw, "notify::active", G_CALLBACK(on_behavior_sw), ctx);
+    adw_preferences_group_add(tp_grp, GTK_WIDGET(ctx->nat_scroll_sw));
+
+    ctx->tap_click_sw = ADW_SWITCH_ROW(adw_switch_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->tap_click_sw), "Tap to Click");
+    g_signal_connect(ctx->tap_click_sw, "notify::active", G_CALLBACK(on_behavior_sw), ctx);
+    adw_preferences_group_add(tp_grp, GTK_WIDGET(ctx->tap_click_sw));
+
+    ctx->kb_layout_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->kb_layout_row), "Keyboard Layout");
+    g_autoptr(GtkStringList) kb_sl = gtk_string_list_new(NULL);
+    for (guint i = 0; i < G_N_ELEMENTS(KB_LABELS); i++) gtk_string_list_append(kb_sl, KB_LABELS[i]);
+    adw_combo_row_set_model(ctx->kb_layout_row, G_LIST_MODEL(kb_sl));
+    g_signal_connect(ctx->kb_layout_row, "notify::selected", G_CALLBACK(on_kb_layout_selected), ctx);
+    adw_preferences_group_add(tp_grp, GTK_WIDGET(ctx->kb_layout_row));
+    adw_preferences_page_add(input_page, tp_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(input_page), "input");
+
+    /* 2. Sound */
+    AdwPreferencesPage *sound_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *sound_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(sound_grp, "Output");
+    AdwActionRow *vol_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(vol_row), "Output Volume");
+    GtkWidget *vol_box = NULL;
+    ctx->vol_slider = make_slider(0, 100, 2, 50, &ctx->vol_lbl, "50%", &vol_box);
+    g_signal_connect(ctx->vol_slider, "value-changed", G_CALLBACK(on_vol_slider_changed), ctx);
+    ctx->mute_btn = GTK_TOGGLE_BUTTON(gtk_toggle_button_new());
+    gtk_button_set_icon_name(GTK_BUTTON(ctx->mute_btn), "audio-volume-muted-symbolic");
+    gtk_widget_set_tooltip_text(GTK_WIDGET(ctx->mute_btn), "Mute");
+    gtk_widget_set_valign(GTK_WIDGET(ctx->mute_btn), GTK_ALIGN_CENTER);
+    g_signal_connect(ctx->mute_btn, "toggled", G_CALLBACK(on_mute_toggled), ctx);
+    gtk_box_append(GTK_BOX(vol_box), GTK_WIDGET(ctx->mute_btn));
+    adw_action_row_add_suffix(vol_row, vol_box);
+    adw_preferences_group_add(sound_grp, GTK_WIDGET(vol_row));
+    adw_preferences_page_add(sound_page, sound_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(sound_page), "sound");
+
+    /* 3. Display & Monitor */
+    AdwPreferencesPage *disp_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *disp_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(disp_grp, "Display Configuration");
+
+    ctx->disp_out_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->disp_out_row), "Active Output");
+    adw_action_row_set_subtitle(ctx->disp_out_row, "Detecting...");
+    adw_preferences_group_add(disp_grp, GTK_WIDGET(ctx->disp_out_row));
+
+    ctx->disp_res_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(ctx->disp_res_row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->disp_res_row), "Resolution & Refresh Rate");
+    adw_preferences_group_add(disp_grp, GTK_WIDGET(ctx->disp_res_row));
+
+    ctx->disp_scale_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->disp_scale_row), "Display Scale");
+    g_autoptr(GtkStringList) sc_sl = gtk_string_list_new(NULL);
+    for (guint i = 0; i < G_N_ELEMENTS(SCALE_LABELS); i++) gtk_string_list_append(sc_sl, SCALE_LABELS[i]);
+    adw_combo_row_set_model(ctx->disp_scale_row, G_LIST_MODEL(sc_sl));
+    adw_combo_row_set_selected(ctx->disp_scale_row, 0);
+    adw_preferences_group_add(disp_grp, GTK_WIDGET(ctx->disp_scale_row));
+
+    AdwActionRow *disp_apply_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(disp_apply_row), "Apply Display Settings");
+    GtkWidget *disp_apply_btn = gtk_button_new_with_label("Apply");
+    gtk_widget_set_valign(disp_apply_btn, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(disp_apply_btn, "suggested-action");
+    g_signal_connect(disp_apply_btn, "clicked", G_CALLBACK(on_display_apply_clicked), ctx);
+    adw_action_row_add_suffix(disp_apply_row, disp_apply_btn);
+    adw_preferences_group_add(disp_grp, GTK_WIDGET(disp_apply_row));
+    adw_preferences_page_add(disp_page, disp_grp);
+
+    AdwPreferencesGroup *br_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(br_grp, "Brightness");
+    AdwActionRow *br_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(br_row), "Screen Brightness");
+    GtkWidget *br_box = NULL;
+    ctx->bright_slider = make_slider(5, 100, 5, 100, &ctx->bright_lbl, "100%", &br_box);
+    g_signal_connect(ctx->bright_slider, "value-changed", G_CALLBACK(on_bright_slider_changed), ctx);
+    adw_action_row_add_suffix(br_row, br_box);
+    adw_preferences_group_add(br_grp, GTK_WIDGET(br_row));
+    adw_preferences_page_add(disp_page, br_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(disp_page), "displays");
+
+    /* 4. Bluetooth */
+    AdwPreferencesPage *bt_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *bt_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    ctx->bt_sw = ADW_SWITCH_ROW(adw_switch_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->bt_sw), "Bluetooth");
+    g_signal_connect(ctx->bt_sw, "notify::active", G_CALLBACK(on_bt_toggled), ctx);
+    adw_preferences_group_add(bt_grp, GTK_WIDGET(ctx->bt_sw));
+    adw_preferences_page_add(bt_page, bt_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(bt_page), "bluetooth");
+
+    /* 5. Wi-Fi & Internet */
     AdwPreferencesPage *wifi_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *wifi_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     ctx->wifi_sw = ADW_SWITCH_ROW(adw_switch_row_new());
@@ -710,30 +1429,23 @@ static void build_pages(AppCtx *ctx) {
 
     ctx->wifi_net_group = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     adw_preferences_group_set_title(ctx->wifi_net_group, "Available Networks");
+    GtkWidget *scan_btn = gtk_button_new_with_label("Scan");
+    gtk_widget_add_css_class(scan_btn, "flat");
+    g_signal_connect(scan_btn, "clicked", G_CALLBACK(on_wifi_scan_clicked), ctx);
+    adw_preferences_group_set_header_suffix(ctx->wifi_net_group, scan_btn);
     adw_preferences_page_add(wifi_page, ctx->wifi_net_group);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(wifi_page), "wifi");
 
-    /* 2. Bluetooth */
-    AdwPreferencesPage *bt_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
-    AdwPreferencesGroup *bt_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    ctx->bt_sw = ADW_SWITCH_ROW(adw_switch_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->bt_sw), "Bluetooth");
-    g_signal_connect(ctx->bt_sw, "notify::active", G_CALLBACK(on_bt_toggled), ctx);
-    adw_preferences_group_add(bt_grp, GTK_WIDGET(ctx->bt_sw));
-    adw_preferences_page_add(bt_page, bt_grp);
-    gtk_stack_add_named(ctx->stack, GTK_WIDGET(bt_page), "bluetooth");
-
-    /* 3. Appearance */
+    /* 6. Appearance & Style (with Apply / Reset) */
     AdwPreferencesPage *app_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *style_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    adw_preferences_group_set_title(style_grp, "Style");
+    adw_preferences_group_set_title(style_grp, "Style & Theme");
 
     AdwActionRow *scheme_row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(scheme_row), "Color Scheme");
     GtkWidget *scheme_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_add_css_class(scheme_box, "linked");
     gtk_widget_set_valign(scheme_box, GTK_ALIGN_CENTER);
-
     ctx->btn_light = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Light"));
     ctx->btn_dark = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Dark"));
     ctx->btn_custom = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Custom"));
@@ -774,7 +1486,7 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_page_add(app_page, style_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(app_page), "appearance");
 
-    /* 4. Wallpaper */
+    /* 7. Wallpaper */
     AdwPreferencesPage *wp_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *wp_ctrl = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     AdwActionRow *wp_row = ADW_ACTION_ROW(adw_action_row_new());
@@ -815,7 +1527,66 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_page_add(wp_page, wp_grid_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(wp_page), "wallpaper");
 
-    /* 5. Desktop & Dock */
+    /* 8. Animations */
+    AdwPreferencesPage *anim_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *anim_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(anim_grp, "Window & Shell Animations");
+
+    AdwActionRow *anim_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(anim_row), "Animation Speed");
+    adw_action_row_set_subtitle(anim_row, "0.25x (Instant) to 2.00x (Slow)");
+    GtkWidget *anim_box = NULL;
+    ctx->anim_slider = make_slider(0.25, 2.0, 0.05, 1.0, &ctx->anim_val_lbl, "1.00x", &anim_box);
+    g_signal_connect(ctx->anim_slider, "value-changed", G_CALLBACK(on_anim_slider_changed), ctx);
+    adw_action_row_add_suffix(anim_row, anim_box);
+    adw_preferences_group_add(anim_grp, GTK_WIDGET(anim_row));
+
+    ctx->min_anim_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->min_anim_row), "Minimize Animation");
+    g_autoptr(GtkStringList) min_sl = gtk_string_list_new(NULL);
+    for (guint i = 0; i < G_N_ELEMENTS(MIN_ANIM_LABELS); i++) gtk_string_list_append(min_sl, MIN_ANIM_LABELS[i]);
+    adw_combo_row_set_model(ctx->min_anim_row, G_LIST_MODEL(min_sl));
+    g_signal_connect(ctx->min_anim_row, "notify::selected", G_CALLBACK(on_min_anim_selected), ctx);
+    adw_preferences_group_add(anim_grp, GTK_WIDGET(ctx->min_anim_row));
+
+    ctx->open_anim_row = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->open_anim_row), "Open / Close Animation");
+    g_autoptr(GtkStringList) open_sl = gtk_string_list_new(NULL);
+    for (guint i = 0; i < G_N_ELEMENTS(OPEN_ANIM_LABELS); i++) gtk_string_list_append(open_sl, OPEN_ANIM_LABELS[i]);
+    adw_combo_row_set_model(ctx->open_anim_row, G_LIST_MODEL(open_sl));
+    g_signal_connect(ctx->open_anim_row, "notify::selected", G_CALLBACK(on_open_anim_selected), ctx);
+    adw_preferences_group_add(anim_grp, GTK_WIDGET(ctx->open_anim_row));
+    adw_preferences_page_add(anim_page, anim_grp);
+
+    AdwPreferencesGroup *wob_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(wob_grp, "Wobbly Windows");
+    ctx->wobbly_sw = ADW_SWITCH_ROW(adw_switch_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->wobbly_sw), "Enable Wobbly Windows");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(ctx->wobbly_sw), "Spring physics when dragging windows");
+    g_signal_connect(ctx->wobbly_sw, "notify::active", G_CALLBACK(on_behavior_sw), ctx);
+    adw_preferences_group_add(wob_grp, GTK_WIDGET(ctx->wobbly_sw));
+
+    AdwActionRow *spr_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(spr_row), "Spring Stiffness");
+    adw_action_row_set_subtitle(spr_row, "Higher values make windows snap faster");
+    GtkWidget *spr_box = NULL;
+    ctx->wobbly_spring_slider = make_slider(2.0, 16.0, 0.5, 8.0, &ctx->wobbly_spring_lbl, "8.0", &spr_box);
+    g_signal_connect(ctx->wobbly_spring_slider, "value-changed", G_CALLBACK(on_wobbly_spring_changed), ctx);
+    adw_action_row_add_suffix(spr_row, spr_box);
+    adw_preferences_group_add(wob_grp, GTK_WIDGET(spr_row));
+
+    AdwActionRow *fric_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(fric_row), "Wobble Damping (Friction)");
+    adw_action_row_set_subtitle(fric_row, "Lower values wobble longer");
+    GtkWidget *fric_box = NULL;
+    ctx->wobbly_fric_slider = make_slider(1.0, 8.0, 0.5, 3.0, &ctx->wobbly_fric_lbl, "3.0", &fric_box);
+    g_signal_connect(ctx->wobbly_fric_slider, "value-changed", G_CALLBACK(on_wobbly_fric_changed), ctx);
+    adw_action_row_add_suffix(fric_row, fric_box);
+    adw_preferences_group_add(wob_grp, GTK_WIDGET(fric_row));
+    adw_preferences_page_add(anim_page, wob_grp);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(anim_page), "animations");
+
+    /* 9. Desktop & Dock */
     AdwPreferencesPage *dock_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *dock_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     adw_preferences_group_set_title(dock_grp, "Dock");
@@ -836,6 +1607,24 @@ static void build_pages(AppCtx *ctx) {
     adw_action_row_add_suffix(vis_row, vis_box);
     adw_preferences_group_add(dock_grp, GTK_WIDGET(vis_row));
 
+    AdwActionRow *al_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(al_row), "Dock Alignment");
+    GtkWidget *al_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(al_box, "linked");
+    gtk_widget_set_valign(al_box, GTK_ALIGN_CENTER);
+    const char *align_ids[] = {"left", "center", "right"};
+    const char *align_lbls[] = {"Left", "Center", "Right"};
+    for (guint i = 0; i < 3; i++) {
+        GtkToggleButton *b = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label(align_lbls[i]));
+        if (i > 0) gtk_toggle_button_set_group(b, ctx->align_btns[0]);
+        g_object_set_data(G_OBJECT(b), "align-id", (gpointer)align_ids[i]);
+        g_signal_connect(b, "toggled", G_CALLBACK(on_dock_align), ctx);
+        gtk_box_append(GTK_BOX(al_box), GTK_WIDGET(b));
+        ctx->align_btns[i] = b;
+    }
+    adw_action_row_add_suffix(al_row, al_box);
+    adw_preferences_group_add(dock_grp, GTK_WIDGET(al_row));
+
     ctx->dock_merged_sw = ADW_SWITCH_ROW(adw_switch_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->dock_merged_sw), "Merged to Bottom Edge");
     g_signal_connect(ctx->dock_merged_sw, "notify::active", G_CALLBACK(on_dock_sw), ctx);
@@ -853,84 +1642,18 @@ static void build_pages(AppCtx *ctx) {
 
     ctx->dock_size_row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->dock_size_row), "Icon Size");
-    GtkWidget *size_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_add_css_class(size_box, "linked");
-    gtk_widget_set_valign(size_box, GTK_ALIGN_CENTER);
-    GtkWidget *btn_dec = gtk_button_new_from_icon_name("list-remove-symbolic");
-    GtkWidget *btn_inc = gtk_button_new_from_icon_name("list-add-symbolic");
-    g_object_set_data(G_OBJECT(btn_dec), "delta", GINT_TO_POINTER(-4));
-    g_object_set_data(G_OBJECT(btn_inc), "delta", GINT_TO_POINTER(4));
-    g_signal_connect(btn_dec, "clicked", G_CALLBACK(on_dock_size_step), ctx);
-    g_signal_connect(btn_inc, "clicked", G_CALLBACK(on_dock_size_step), ctx);
-    gtk_box_append(GTK_BOX(size_box), btn_dec);
-    gtk_box_append(GTK_BOX(size_box), btn_inc);
-    adw_action_row_add_suffix(ctx->dock_size_row, size_box);
+    adw_action_row_set_subtitle(ctx->dock_size_row, "48 px");
+    ctx->dock_size_slider = GTK_SCALE(gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 36, 68, 2));
+    gtk_widget_set_size_request(GTK_WIDGET(ctx->dock_size_slider), 180, -1);
+    gtk_widget_set_valign(GTK_WIDGET(ctx->dock_size_slider), GTK_ALIGN_CENTER);
+    gtk_scale_set_draw_value(ctx->dock_size_slider, FALSE);
+    g_signal_connect(ctx->dock_size_slider, "value-changed", G_CALLBACK(on_dock_size_changed), ctx);
+    adw_action_row_add_suffix(ctx->dock_size_row, GTK_WIDGET(ctx->dock_size_slider));
     adw_preferences_group_add(dock_grp, GTK_WIDGET(ctx->dock_size_row));
     adw_preferences_page_add(dock_page, dock_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(dock_page), "dock");
 
-    /* 6. Sound */
-    AdwPreferencesPage *sound_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
-    AdwPreferencesGroup *sound_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    adw_preferences_group_set_title(sound_grp, "Output");
-    AdwActionRow *vol_row = ADW_ACTION_ROW(adw_action_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(vol_row), "Output Volume");
-    adw_action_row_set_subtitle(vol_row, "Adjust default audio sink");
-    GtkWidget *vol_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_add_css_class(vol_box, "linked");
-    gtk_widget_set_valign(vol_box, GTK_ALIGN_CENTER);
-    GtkWidget *v_down = gtk_button_new_with_label("− 10%");
-    GtkWidget *v_up = gtk_button_new_with_label("+ 10%");
-    g_signal_connect(v_down, "clicked", G_CALLBACK(on_vol_down), ctx);
-    g_signal_connect(v_up, "clicked", G_CALLBACK(on_vol_up), ctx);
-    gtk_box_append(GTK_BOX(vol_box), v_down);
-    gtk_box_append(GTK_BOX(vol_box), v_up);
-    adw_action_row_add_suffix(vol_row, vol_box);
-    adw_preferences_group_add(sound_grp, GTK_WIDGET(vol_row));
-    adw_preferences_page_add(sound_page, sound_grp);
-    gtk_stack_add_named(ctx->stack, GTK_WIDGET(sound_page), "sound");
-
-    /* 7. Displays */
-    AdwPreferencesPage *disp_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
-    AdwPreferencesGroup *disp_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    adw_preferences_group_set_title(disp_grp, "Brightness");
-    ctx->bright_row = ADW_ACTION_ROW(adw_action_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->bright_row), "Screen Brightness");
-    GtkWidget *bright_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_add_css_class(bright_box, "linked");
-    gtk_widget_set_valign(bright_box, GTK_ALIGN_CENTER);
-    for (guint i = 0; i < G_N_ELEMENTS(BRIGHTNESS_LEVELS); i++) {
-        char lbl[16];
-        g_snprintf(lbl, sizeof(lbl), "%d%%", BRIGHTNESS_LEVELS[i]);
-        GtkToggleButton *b = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label(lbl));
-        if (i > 0) gtk_toggle_button_set_group(b, ctx->bright_btns[0]);
-        g_object_set_data(G_OBJECT(b), "pct", GINT_TO_POINTER(BRIGHTNESS_LEVELS[i]));
-        g_signal_connect(b, "toggled", G_CALLBACK(on_brightness), ctx);
-        gtk_box_append(GTK_BOX(bright_box), GTK_WIDGET(b));
-        ctx->bright_btns[i] = b;
-    }
-    adw_action_row_add_suffix(ctx->bright_row, bright_box);
-    adw_preferences_group_add(disp_grp, GTK_WIDGET(ctx->bright_row));
-    adw_preferences_page_add(disp_page, disp_grp);
-    gtk_stack_add_named(ctx->stack, GTK_WIDGET(disp_page), "displays");
-
-    /* 8. Keyboard & Mouse */
-    AdwPreferencesPage *input_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
-    AdwPreferencesGroup *input_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    adw_preferences_group_set_title(input_grp, "Touchpad & Mouse");
-    ctx->nat_scroll_sw = ADW_SWITCH_ROW(adw_switch_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->nat_scroll_sw), "Natural Scrolling");
-    g_signal_connect(ctx->nat_scroll_sw, "notify::active", G_CALLBACK(on_behavior_sw), ctx);
-    adw_preferences_group_add(input_grp, GTK_WIDGET(ctx->nat_scroll_sw));
-
-    ctx->tap_click_sw = ADW_SWITCH_ROW(adw_switch_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->tap_click_sw), "Tap to Click");
-    g_signal_connect(ctx->tap_click_sw, "notify::active", G_CALLBACK(on_behavior_sw), ctx);
-    adw_preferences_group_add(input_grp, GTK_WIDGET(ctx->tap_click_sw));
-    adw_preferences_page_add(input_page, input_grp);
-    gtk_stack_add_named(ctx->stack, GTK_WIDGET(input_page), "input");
-
-    /* 9. Lock Screen */
+    /* 10. Screen Locking */
     AdwPreferencesPage *lock_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *lock_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     ctx->lock_row = ADW_ACTION_ROW(adw_action_row_new());
@@ -944,7 +1667,7 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_page_add(lock_page, lock_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(lock_page), "lockscreen");
 
-    /* 10. Date & Time */
+    /* 11. Date & Time */
     AdwPreferencesPage *dt_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *dt_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     ctx->clock_24_sw = ADW_SWITCH_ROW(adw_switch_row_new());
@@ -954,26 +1677,53 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_page_add(dt_page, dt_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(dt_page), "datetime");
 
-    /* 11. General & About */
+    /* 12. About this System (KDE-inspired Software + Hardware + Copy Details) */
     AdwPreferencesPage *about_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
-    AdwPreferencesGroup *about_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-    adw_preferences_group_set_title(about_grp, "Arcade Linux — Arcade Candy Desktop");
+
+    AdwPreferencesGroup *sw_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(sw_grp, "Software");
+    GtkWidget *copy_btn = gtk_button_new_with_label("Copy Details");
+    gtk_widget_add_css_class(copy_btn, "flat");
+    g_signal_connect(copy_btn, "clicked", G_CALLBACK(on_copy_details_clicked), ctx);
+    adw_preferences_group_set_header_suffix(sw_grp, copy_btn);
+
+    AdwActionRow *os_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(os_row), "Operating System");
+    adw_action_row_set_subtitle(os_row, "Arcade Linux (Arcade Candy Desktop)");
+    AdwActionRow *plat_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(plat_row), "Graphics Platform");
+    adw_action_row_set_subtitle(plat_row, "Wayland (Wayfire Compositor)");
+    ctx->about_kernel_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_kernel_row), "Kernel Version");
     ctx->about_user_row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_user_row), "User");
-    ctx->about_kernel_row = ADW_ACTION_ROW(adw_action_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_kernel_row), "Kernel");
+    adw_preferences_group_add(sw_grp, GTK_WIDGET(os_row));
+    adw_preferences_group_add(sw_grp, GTK_WIDGET(plat_row));
+    adw_preferences_group_add(sw_grp, GTK_WIDGET(ctx->about_kernel_row));
+    adw_preferences_group_add(sw_grp, GTK_WIDGET(ctx->about_user_row));
+    adw_preferences_page_add(about_page, sw_grp);
+
+    AdwPreferencesGroup *hw_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(hw_grp, "Hardware");
     ctx->about_cpu_row = ADW_ACTION_ROW(adw_action_row_new());
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_cpu_row), "Chip / CPU");
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_cpu_row), "Processors");
+    ctx->about_mem_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_mem_row), "Memory");
+    ctx->about_gpu_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_gpu_row), "Graphics");
+    ctx->about_hw_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_hw_row), "Device");
     ctx->about_load_row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->about_load_row), "Live Load");
-    adw_preferences_group_add(about_grp, GTK_WIDGET(ctx->about_user_row));
-    adw_preferences_group_add(about_grp, GTK_WIDGET(ctx->about_kernel_row));
-    adw_preferences_group_add(about_grp, GTK_WIDGET(ctx->about_cpu_row));
-    adw_preferences_group_add(about_grp, GTK_WIDGET(ctx->about_load_row));
-    adw_preferences_page_add(about_page, about_grp);
+    adw_preferences_group_add(hw_grp, GTK_WIDGET(ctx->about_cpu_row));
+    adw_preferences_group_add(hw_grp, GTK_WIDGET(ctx->about_mem_row));
+    adw_preferences_group_add(hw_grp, GTK_WIDGET(ctx->about_gpu_row));
+    adw_preferences_group_add(hw_grp, GTK_WIDGET(ctx->about_hw_row));
+    adw_preferences_group_add(hw_grp, GTK_WIDGET(ctx->about_load_row));
+    adw_preferences_page_add(about_page, hw_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(about_page), "about");
 
-    /* 12. Session & Power */
+    /* 13. Session & Power */
     AdwPreferencesPage *power_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *power_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     adw_preferences_group_set_title(power_grp, "Session Actions");
@@ -1014,20 +1764,19 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
         ".accent-dot { min-width: 24px; min-height: 24px; padding: 0; border-radius: 999px; }\n"
         ".accent-dot.selected { outline: 2px solid @accent_color; outline-offset: 2px; }\n"
         ".wallpaper-card { border-radius: 10px; padding: 3px; }\n"
-        ".wallpaper-card.selected { outline: 2px solid @accent_color; }\n"
-        ".sidebar-sep { margin-top: 6px; margin-bottom: 6px; }\n");
+        ".wallpaper-card.selected { outline: 2px solid @accent_color; }\n");
     gtk_style_context_add_provider_for_display(
         gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
     ctx->win = ADW_APPLICATION_WINDOW(adw_application_window_new(app));
     gtk_window_set_title(GTK_WINDOW(ctx->win), "System Settings");
-    gtk_window_set_default_size(GTK_WINDOW(ctx->win), 920, 620);
-    gtk_widget_set_size_request(GTK_WIDGET(ctx->win), 680, 460);
+    gtk_window_set_default_size(GTK_WINDOW(ctx->win), 960, 650);
+    gtk_widget_set_size_request(GTK_WIDGET(ctx->win), 700, 480);
 
     AdwNavigationSplitView *split = ADW_NAVIGATION_SPLIT_VIEW(adw_navigation_split_view_new());
-    adw_navigation_split_view_set_min_sidebar_width(split, 210);
-    adw_navigation_split_view_set_max_sidebar_width(split, 250);
-    adw_navigation_split_view_set_sidebar_width_fraction(split, 0.26);
+    adw_navigation_split_view_set_min_sidebar_width(split, 220);
+    adw_navigation_split_view_set_max_sidebar_width(split, 260);
+    adw_navigation_split_view_set_sidebar_width_fraction(split, 0.25);
 
     /* Sidebar */
     AdwToolbarView *sb_toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
@@ -1051,33 +1800,24 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     ctx->sidebar_list = GTK_LIST_BOX(gtk_list_box_new());
     gtk_widget_add_css_class(GTK_WIDGET(ctx->sidebar_list), "navigation-sidebar");
     gtk_list_box_set_selection_mode(ctx->sidebar_list, GTK_SELECTION_SINGLE);
+    gtk_list_box_set_header_func(ctx->sidebar_list, sidebar_header_func, ctx, NULL);
     g_signal_connect(ctx->sidebar_list, "row-selected", G_CALLBACK(on_sidebar_row_selected), ctx);
 
-    const char *prev_sec = NULL;
-    GtkListBoxRow *default_row = NULL;
     for (guint i = 0; i < G_N_ELEMENTS(PAGES); i++) {
-        if (prev_sec && g_strcmp0(PAGES[i].section, prev_sec) != 0) {
-            GtkListBoxRow *sep_row = GTK_LIST_BOX_ROW(gtk_list_box_row_new());
-            gtk_list_box_row_set_selectable(sep_row, FALSE);
-            gtk_list_box_row_set_activatable(sep_row, FALSE);
-            GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-            gtk_widget_add_css_class(sep, "sidebar-sep");
-            gtk_list_box_row_set_child(sep_row, sep);
-            gtk_list_box_append(ctx->sidebar_list, GTK_WIDGET(sep_row));
-        }
-        prev_sec = PAGES[i].section;
-
         GtkListBoxRow *row = GTK_LIST_BOX_ROW(gtk_list_box_row_new());
         g_object_set_data(G_OBJECT(row), "page-id", (gpointer)PAGES[i].id);
         g_object_set_data(G_OBJECT(row), "page-label", (gpointer)PAGES[i].label);
+        if (PAGES[i].section) {
+            g_object_set_data(G_OBJECT(row), "page-sec", (gpointer)PAGES[i].section);
+            g_object_set_data_full(G_OBJECT(row), "page-sec-lc",
+                                   g_utf8_strdown(PAGES[i].section, -1), g_free);
+        }
         g_object_set_data_full(G_OBJECT(row), "page-label-lc",
                                g_utf8_strdown(PAGES[i].label, -1), g_free);
-        g_object_set_data_full(G_OBJECT(row), "page-sec-lc",
-                               g_utf8_strdown(PAGES[i].section, -1), g_free);
 
         GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        gtk_widget_set_margin_top(box, 7);
-        gtk_widget_set_margin_bottom(box, 7);
+        gtk_widget_set_margin_top(box, 6);
+        gtk_widget_set_margin_bottom(box, 6);
         gtk_widget_set_margin_start(box, 8);
         gtk_widget_set_margin_end(box, 8);
         gtk_box_append(GTK_BOX(box), gtk_image_new_from_icon_name(PAGES[i].icon));
@@ -1086,8 +1826,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
         gtk_box_append(GTK_BOX(box), lbl);
         gtk_list_box_row_set_child(row, box);
         gtk_list_box_append(ctx->sidebar_list, GTK_WIDGET(row));
-
-        if (g_strcmp0(PAGES[i].id, "appearance") == 0) default_row = row;
+        ctx->page_rows[i] = row;
     }
 
     GtkScrolledWindow *sb_scroll = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new());
@@ -1099,7 +1838,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     /* Content */
     AdwToolbarView *ct_toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
     AdwHeaderBar *ct_header = ADW_HEADER_BAR(adw_header_bar_new());
-    ctx->content_title = ADW_WINDOW_TITLE(adw_window_title_new("Appearance", ""));
+    ctx->content_title = ADW_WINDOW_TITLE(adw_window_title_new("Quick Settings", ""));
     adw_header_bar_set_title_widget(ct_header, GTK_WIDGET(ctx->content_title));
     adw_toolbar_view_add_top_bar(ct_toolbar, GTK_WIDGET(ct_header));
 
@@ -1109,11 +1848,13 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     build_pages(ctx);
     adw_toolbar_view_set_content(ct_toolbar, GTK_WIDGET(ctx->stack));
 
-    ctx->content_page = adw_navigation_page_new(GTK_WIDGET(ct_toolbar), "Appearance");
+    ctx->content_page = adw_navigation_page_new(GTK_WIDGET(ct_toolbar), "Quick Settings");
     adw_navigation_split_view_set_content(split, ctx->content_page);
     adw_application_window_set_content(ctx->win, GTK_WIDGET(split));
 
-    if (default_row) gtk_list_box_select_row(ctx->sidebar_list, default_row);
+    navigate_to(ctx, "quick");
+    probe_local_hardware(ctx);
+    probe_displays(ctx);
     apply_state(ctx);
     gtk_window_present(GTK_WINDOW(ctx->win));
 
@@ -1126,6 +1867,8 @@ int main(int argc, char **argv) {
     ctx.is_dark = TRUE;
     ctx.dynamic_theme = TRUE;
     ctx.custom_hue = 38;
+    ctx.wobbly_spring = 8.0;
+    ctx.wobbly_friction = 3.0;
     ctx.active_wallpaper = g_strdup("");
     ctx.active_lock_wallpaper = g_strdup("unsplash");
     ctx.wallpaper_target = g_strdup("desktop");
@@ -1142,6 +1885,7 @@ int main(int argc, char **argv) {
     ctx.tap_to_click = TRUE;
     ctx.kb_layout = g_strdup("us");
     ctx.wobbly_windows = TRUE;
+    ctx.cursor_size = 24;
     ctx.current_user = g_strdup(g_get_user_name());
     ctx.cpu_text = g_strdup("0%");
     ctx.ram_text = g_strdup("0%");
@@ -1149,10 +1893,16 @@ int main(int argc, char **argv) {
     ctx.wifi_enabled = TRUE;
     ctx.system_kernel = g_strdup("Linux");
     ctx.system_cpu = g_strdup("x86_64");
+    ctx.mem_total_str = g_strdup("Unknown");
+    ctx.dmi_vendor = g_strdup("PC");
+    ctx.dmi_product = g_strdup("Workstation");
+    ctx.gpu_name = g_strdup("Integrated / Wayland GPU");
+    ctx.display_output = g_strdup("");
     ctx.wallpapers = g_ptr_array_new_with_free_func(g_free);
     ctx.wifi_ssids = g_ptr_array_new_with_free_func(g_free);
     ctx.wifi_active = g_array_new(FALSE, FALSE, sizeof(gboolean));
     ctx.wifi_net_rows = g_ptr_array_new();
+    ctx.display_modes = g_ptr_array_new_with_free_func(g_free);
 
     g_autoptr(AdwApplication) app = adw_application_new("org.arcadecandy.Settings", G_APPLICATION_DEFAULT_FLAGS);
     g_signal_connect(app, "activate", G_CALLBACK(on_activate), &ctx);

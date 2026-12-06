@@ -26,6 +26,7 @@ depends=(
     'gtk4'
     'libadwaita'
     'json-glib'
+    'wlr-randr'
 )
 source=(
     'arcade.desktop'
@@ -36,7 +37,7 @@ sha256sums=('SKIP' 'SKIP')
 build() {
     gcc -O2 -Wall -Wextra $(pkg-config --cflags gtk4 libadwaita-1 json-glib-1.0) \
         "${startdir}/arcade-settings.c" -o "${srcdir}/arcade-settings" \
-        $(pkg-config --libs gtk4 libadwaita-1 json-glib-1.0)
+        $(pkg-config --libs gtk4 libadwaita-1 json-glib-1.0) -lm
 }
 
 package() {
