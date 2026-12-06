@@ -4,7 +4,7 @@
 
 | Shortcut | Action |
 |---|---|
-| `Super + Space` | Toggle Caelestia-style bottom-edge App & Command Launcher |
+| `Ctrl + Space` / `Super + Space` | Toggle centered Spotlight App & System Options Launcher |
 | `Super + Enter` | Launch Terminal (`kgx`) |
 | `Super + Q` | Close focused window |
 | `Super + F` | Toggle maximize on focused window |
@@ -24,7 +24,7 @@
 
 ## Launcher Search & System Options
 
-Press `Super + Space` (or click the `2×2` SVG Menu icon on the dock) to search **Applications** and **System Options** directly:
+Press `Ctrl + Space` or `Super + Space` (or click the `2×2` SVG Menu icon on the dock) to search **Applications** and **System Options** directly:
 
 | Query / Option | Action |
 |---|---|
