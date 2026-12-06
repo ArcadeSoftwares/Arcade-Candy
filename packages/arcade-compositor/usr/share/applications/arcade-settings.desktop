@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Settings
+Name=System Settings
 GenericName=Arcade Candy Settings
-Comment=Customize Theme, Wallpaper, Dock, and Animations
-Exec=qs ipc -p /etc/arcade-candy/desktop/shell.qml call arcade-settings toggle
+Comment=Customize Theme, Wallpaper, Dock, Network, Sound & System
+Exec=arcade-settings
 Icon=preferences-system
 Categories=Settings;System;
 Terminal=false

@@ -16,7 +16,6 @@ import "menu" as Menu
 import "spotlight" as Spotlight
 import "dock" as Dock
 import "modals" as Modals
-import "settings" as Settings
 
 ShellRoot {
     id: root
@@ -565,11 +564,17 @@ ShellRoot {
     }
 
     function toggleSettings() {
-        const next = !root.settingsOpen;
         root.closeAllPopups();
-        root.settingsOpen = next;
-        if (next && root.wallpapers.length === 0 && !wallpapersProc.running)
-            wallpapersProc.running = true;
+        const tls = root.liveToplevels || [];
+        for (let i = 0; i < tls.length; i++) {
+            const t = (tls[i].title || "").toLowerCase();
+            if (t.indexOf("system settings") !== -1) {
+                tls[i].minimized = false;
+                tls[i].activate();
+                return;
+            }
+        }
+        Quickshell.execDetached(["arcade-settings"]);
     }
 
     function toggleSpotlight() {
@@ -685,6 +690,101 @@ ShellRoot {
         target: "arcade-settings"
         function toggle(): void {
             root.toggleSettings();
+        }
+        function getState(): string {
+            return JSON.stringify({
+                isDarkTheme: root.isDarkTheme,
+                dynamicTheme: root.dynamicTheme,
+                customHue: root.customHue,
+                themeSurfaceSolid: root.themeSurfaceSolid.toString(),
+                themeAccent: root.themeAccent.toString(),
+                activeWallpaper: root.activeWallpaper,
+                hasCustomWallpaper: root.hasCustomWallpaper,
+                activeLockWallpaper: root.activeLockWallpaper,
+                wallpaperTarget: root.wallpaperTarget,
+                wallpapers: root.wallpapers,
+                dockAlign: root.dockAlign,
+                dockWidthMode: root.dockWidthMode,
+                dockVisibility: root.dockVisibility,
+                dockTranslucent: root.dockTranslucent,
+                dockFloating: root.dockFloating,
+                dockMagnify: root.dockMagnify,
+                dockIconSize: root.dockIconSize,
+                animScale: root.animScale,
+                use24HourClock: root.use24HourClock,
+                desktopIconSizeMode: root.desktopIconSizeMode,
+                desktopSortMode: root.desktopSortMode,
+                naturalScroll: root.naturalScroll,
+                tapToClick: root.tapToClick,
+                kbLayout: root.kbLayout,
+                wobblyWindows: root.wobblyWindows,
+                currentUser: root.currentUser,
+                userAvatarPath: root.userAvatarPath,
+                cpuText: root.cpuText,
+                ramText: root.ramText,
+                brightnessPct: root.brightnessPct,
+                wifiEnabled: root.wifiEnabled,
+                wifiUp: root.wifiUp,
+                btPowered: root.btPowered,
+                wifiNetworks: root.wifiNetworks,
+                systemKernel: root.systemKernel,
+                systemCpuModel: root.systemCpuModel
+            });
+        }
+        function setTheme(dark: bool, dynamic: bool, hue: real): void {
+            root.dynamicTheme = dynamic;
+            root.customHue = hue;
+            if (dynamic) {
+                root.setLightDarkMode(dark);
+            } else {
+                root.isDarkTheme = dark;
+                root.syncSystemTheme(dark);
+                root.setCustomAccentHue(hue);
+            }
+        }
+        function setWallpaperTarget(target: string, path: string): void {
+            root.wallpaperTarget = target;
+            if (target === "lockscreen") {
+                root.setLockWallpaper(path || "unsplash");
+            } else {
+                if (!path || path === "auto")
+                    root.resetDesktopWallpaper();
+                else
+                    root.setWallpaper(path);
+            }
+        }
+        function setDock(align: string, widthMode: string, vis: string, translucent: bool, floating: bool, magnify: bool, iconSize: int): void {
+            root.dockAlign = align;
+            root.dockWidthMode = widthMode;
+            root.dockVisibility = vis;
+            root.dockTranslucent = translucent;
+            root.dockFloating = floating;
+            root.dockMagnify = magnify;
+            root.dockIconSize = iconSize;
+        }
+        function setBehavior(animScale: real, use24h: bool, iconSizeMode: string, sortMode: string, natScroll: bool, tapClick: bool, kb: string, wobbly: bool): void {
+            root.animScale = animScale;
+            root.use24HourClock = use24h;
+            root.desktopIconSizeMode = iconSizeMode;
+            if (root.desktopSortMode !== sortMode) {
+                root.desktopSortMode = sortMode;
+                root.refreshDesktopNow();
+            }
+            root.naturalScroll = natScroll;
+            root.tapToClick = tapClick;
+            root.kbLayout = kb;
+            root.wobblyWindows = wobbly;
+        }
+        function action(name: string): void {
+            if (name === "addWallpaper") {
+                if (!addWallpaperProc.running) addWallpaperProc.running = true;
+            } else if (name === "scanWifi") {
+                root.scanWifi();
+            } else if (name === "refreshWallpapers") {
+                if (!wallpapersProc.running) wallpapersProc.running = true;
+            } else {
+                root.executeLauncherItem({ isCommand: true, action: name });
+            }
         }
     }
 
@@ -1613,14 +1713,6 @@ ShellRoot {
                 shellRoot: root
                 targetScreen: screenScope.modelData
                 isPrimary: screenScope.isPrimary
-            }
-
-            // 14. Arcade Candy Settings Application
-            Settings.CandySettings {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
-                addWallpaperProc: addWallpaperProc
             }
         }
     }

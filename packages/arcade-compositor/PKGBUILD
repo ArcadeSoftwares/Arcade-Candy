@@ -3,7 +3,7 @@ pkgname=arcade-compositor
 pkgver=0.1.0
 pkgrel=43
 pkgdesc="Arcade Candy Wayland compositor configuration and session (Wayfire)"
-arch=('any')
+arch=('x86_64')
 url="https://github.com/ArcadeSoftwares/Arcade-Candy"
 license=('GPL-3.0-or-later')
 depends=(
@@ -23,6 +23,9 @@ depends=(
     'swaybg'
     'qt6-wayland'
     'polkit'
+    'gtk4'
+    'libadwaita'
+    'json-glib'
 )
 source=(
     'arcade.desktop'
@@ -30,7 +33,14 @@ source=(
 )
 sha256sums=('SKIP' 'SKIP')
 
+build() {
+    gcc -O2 -Wall -Wextra $(pkg-config --cflags gtk4 libadwaita-1 json-glib-1.0) \
+        "${startdir}/arcade-settings.c" -o "${srcdir}/arcade-settings" \
+        $(pkg-config --libs gtk4 libadwaita-1 json-glib-1.0)
+}
+
 package() {
+    install -Dm755 "${srcdir}/arcade-settings" "${pkgdir}/usr/bin/arcade-settings"
     install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
     install -Dm644 "${startdir}/etc/xdg/wayfire/wayfire.ini" "${pkgdir}/etc/xdg/wayfire/wayfire.ini"
