@@ -143,13 +143,13 @@ Scope {
         exclusionMode: ExclusionMode.Ignore
         margins.bottom: shellRoot.dockIconSize + 48
         anchors { bottom: true }
-        implicitWidth: 410
+        implicitWidth: 432
         implicitHeight: dockSetCol.implicitHeight + 32
 
         Rectangle {
             anchors.fill: parent
-            radius: 22
-            color: shellRoot.themeSurface
+            radius: 24
+            color: shellRoot.themeSurfaceSolid
             border.width: 1
             border.color: shellRoot.themeRim
             antialiasing: true
@@ -167,7 +167,7 @@ Scope {
                 id: dockSetCol
                 anchors.fill: parent
                 anchors.margins: 16
-                spacing: 12
+                spacing: 14
 
                 Row {
                     width: parent.width
@@ -194,7 +194,83 @@ Scope {
                     }
                 }
 
-                // 2x3 Visual Settings Grid (Alignment, Width, Visibility, Opacity, Floating, Badges)
+                // Visibility Modes (Always visible, Auto hide, Dodge windows, Windows go below)
+                Column {
+                    width: parent.width
+                    spacing: 6
+
+                    Text {
+                        text: "VISIBILITY"
+                        color: shellRoot.themeTextMuted
+                        font.family: shellRoot.uiFont
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.8
+                    }
+
+                    Grid {
+                        width: parent.width
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+
+                        Repeater {
+                            model: [
+                                { id: "always", label: "Always visible" },
+                                { id: "autohide", label: "Auto hide" },
+                                { id: "dodge", label: "Dodge windows" },
+                                { id: "below", label: "Windows go below" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool active: shellRoot.dockVisibility === modelData.id
+                                width: (dockSetCol.width - 8) / 2
+                                height: 34
+                                radius: 11
+                                color: active ? shellRoot.themeAccentSoft : (visM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg)
+                                border.width: 1
+                                border.color: active ? shellRoot.themeAccent : shellRoot.themeRim
+                                Behavior on color { ColorAnimation { duration: 110 } }
+
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: active ? shellRoot.themeAccent : "transparent"
+                                        border.width: active ? 0 : 1.5
+                                        border.color: shellRoot.themeTextMuted
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.label
+                                        color: active ? shellRoot.themeTextPrimary : shellRoot.themeTextMuted
+                                        font.family: shellRoot.uiFont
+                                        font.pixelSize: 11
+                                        font.weight: active ? Font.SemiBold : Font.Medium
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: visM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: shellRoot.dockVisibility = modelData.id
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2x3 Visual Settings Grid (Alignment, Width, Style, Opacity, Magnify, Reset)
                 Grid {
                     width: parent.width
                     columns: 3
@@ -205,10 +281,10 @@ Scope {
                         model: [
                             { title: "Alignment", val: shellRoot.dockAlign === "center" ? "Center" : (shellRoot.dockAlign === "left" ? "Left" : "Right"), key: "align", active: true },
                             { title: "Width", val: shellRoot.dockWidthMode === "fit" ? "Fit Content" : "Fill Width", key: "width", active: shellRoot.dockWidthMode === "fill" },
-                            { title: "Visibility", val: shellRoot.dockVisibility === "always" ? "Always Visible" : "Dodge Apps", key: "vis", active: shellRoot.dockVisibility === "dodge" },
+                            { title: "Style", val: shellRoot.dockFloating ? "Floating" : "Merged", key: "float", active: !shellRoot.dockFloating },
                             { title: "Opacity", val: shellRoot.dockTranslucent ? "Translucent" : "Solid", key: "opacity", active: shellRoot.dockTranslucent },
-                            { title: "Floating", val: shellRoot.dockFloating ? "Floating" : "Docked", key: "float", active: shellRoot.dockFloating },
-                            { title: "Magnify", val: shellRoot.dockMagnify ? "Dynamic" : "Standard", key: "magnify", active: shellRoot.dockMagnify }
+                            { title: "Magnify", val: shellRoot.dockMagnify ? "Dynamic" : "Standard", key: "magnify", active: shellRoot.dockMagnify },
+                            { title: "Defaults", val: "Reset", key: "reset", active: false }
                         ]
 
                         delegate: Column {
@@ -227,14 +303,15 @@ Scope {
 
                             Rectangle {
                                 width: parent.width
-                                height: 52
+                                height: 50
                                 radius: 12
-                                color: modelData.active ? shellRoot.themeAccentSoft : shellRoot.themePillBg
+                                color: modelData.active ? shellRoot.themeAccentSoft : (tileM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg)
                                 border.width: 1
                                 border.color: modelData.active ? shellRoot.themeAccent : shellRoot.themeRim
 
                                 // Mini visual preview bar inside tile
                                 Rectangle {
+                                    visible: modelData.key !== "reset"
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: modelData.key === "float" && shellRoot.dockFloating ? 8 : 3
                                     anchors.horizontalCenter: modelData.key === "align" && shellRoot.dockAlign !== "center" ? undefined : parent.horizontalCenter
@@ -243,15 +320,16 @@ Scope {
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 8
                                     width: modelData.key === "width" && shellRoot.dockWidthMode === "fill" ? (parent.width - 16) : 52
-                                    height: 11
+                                    height: 10
                                     radius: 5
                                     color: modelData.active ? shellRoot.themeAccent : shellRoot.themeTextMuted
                                     opacity: modelData.key === "opacity" && shellRoot.dockTranslucent ? 0.65 : 1.0
                                 }
 
                                 Text {
-                                    anchors.top: parent.top
+                                    anchors.top: modelData.key === "reset" ? undefined : parent.top
                                     anchors.topMargin: 8
+                                    anchors.centerIn: modelData.key === "reset" ? parent : undefined
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.val
                                     color: shellRoot.themeTextPrimary
@@ -261,16 +339,26 @@ Scope {
                                 }
 
                                 MouseArea {
+                                    id: tileM
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         const k = modelData.key;
                                         if (k === "align") shellRoot.dockAlign = shellRoot.dockAlign === "center" ? "left" : (shellRoot.dockAlign === "left" ? "right" : "center");
                                         else if (k === "width") shellRoot.dockWidthMode = shellRoot.dockWidthMode === "fit" ? "fill" : "fit";
-                                        else if (k === "vis") shellRoot.dockVisibility = shellRoot.dockVisibility === "always" ? "dodge" : "always";
                                         else if (k === "opacity") shellRoot.dockTranslucent = !shellRoot.dockTranslucent;
                                         else if (k === "float") shellRoot.dockFloating = !shellRoot.dockFloating;
                                         else if (k === "magnify") shellRoot.dockMagnify = !shellRoot.dockMagnify;
+                                        else if (k === "reset") {
+                                            shellRoot.dockAlign = "center";
+                                            shellRoot.dockWidthMode = "fit";
+                                            shellRoot.dockVisibility = "always";
+                                            shellRoot.dockTranslucent = false;
+                                            shellRoot.dockFloating = false;
+                                            shellRoot.dockMagnify = true;
+                                            shellRoot.dockIconSize = 48;
+                                        }
                                     }
                                 }
                             }
