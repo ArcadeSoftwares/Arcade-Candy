@@ -18,14 +18,14 @@ Scope {
 
     PanelWindow {
         id: bottomDockWindow
-        readonly property bool dockSubmerged: shellRoot.dockVisibility === "dodge" && shellRoot.isAppMaximized && !shellRoot.dockEdgeHovered && !shellRoot.dockSettingsOpen && !shellRoot.dockMenuOpen && !shellRoot.dockPreviewOpen
+        readonly property bool dockSubmerged: (shellRoot.dockVisibility === "autohide" || (shellRoot.dockVisibility === "dodge" && shellRoot.isAppMaximized)) && !shellRoot.dockEdgeHovered && !shellRoot.dockSettingsOpen && !shellRoot.dockMenuOpen && !shellRoot.dockPreviewOpen
         visible: isPrimary
         screen: targetScreen
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        exclusionMode: ExclusionMode.Ignore
-        margins.bottom: dockSubmerged ? 0 : (shellRoot.dockFloating ? 14 : 0)
+        exclusionMode: shellRoot.dockVisibility === "always" ? ExclusionMode.Auto : ExclusionMode.Ignore
+        margins.bottom: dockSubmerged ? 0 : (shellRoot.dockFloating ? 14 : 8)
         margins.left: shellRoot.dockAlign === "left" ? 20 : 0
         margins.right: shellRoot.dockAlign === "right" ? 20 : 0
         anchors {
@@ -102,12 +102,41 @@ Scope {
                 }
             }
 
+            // Liquid CornerFillets merge the docked bar seamlessly into the 8px bottom border
+            CornerFillet {
+                visible: !shellRoot.dockFloating
+                anchors.bottom: parent.bottom
+                anchors.right: dockBg.left
+                filletSize: 16
+                fillColor: dockBg.color
+                rotation: 180
+            }
+            CornerFillet {
+                visible: !shellRoot.dockFloating
+                anchors.bottom: parent.bottom
+                anchors.left: dockBg.right
+                filletSize: 16
+                fillColor: dockBg.color
+                rotation: 270
+            }
+
             Rectangle {
+                id: dockBg
                 anchors.fill: parent
-                radius: shellRoot.dockFloating ? 24 : 14
+                radius: shellRoot.dockFloating ? 24 : 20
                 color: shellRoot.dockTranslucent ? shellRoot.themeSurface : shellRoot.themeSurfaceSolid
-                border.width: 1
+                border.width: shellRoot.dockFloating ? 1 : 0
                 border.color: shellRoot.themeRim
+
+                // Flatten bottom edge when merged with the 8px bottom screen border
+                Rectangle {
+                    visible: !shellRoot.dockFloating
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 18
+                    color: dockBg.color
+                }
                 antialiasing: true
 
                 // Subtle macOS Liquid Glass top inner highlight sheen
