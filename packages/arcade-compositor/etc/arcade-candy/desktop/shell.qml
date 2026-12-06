@@ -16,6 +16,7 @@ import "menu" as Menu
 import "spotlight" as Spotlight
 import "dock" as Dock
 import "modals" as Modals
+import "settings" as Settings
 
 ShellRoot {
     id: root
@@ -289,6 +290,8 @@ ShellRoot {
     property bool statsHudOpen: false
     property bool appMenuOpen: false
     property bool spotlightOpen: false
+    property bool settingsOpen: false
+    property real animScale: 1.0
     property int launcherSelectedIndex: 0
     property int spotlightSelectedIndex: 0
     property string launcherCategory: "All"
@@ -308,6 +311,7 @@ ShellRoot {
 
     readonly property var launcherCommands: {
         const cmds = [
+            { isCommand: true, name: "Candy Settings", desc: "Customize Theme, Wallpaper, Lockscreen, Dock & Animations", action: "settings", svg: "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M19.4 15 A1.65 1.65 0 0 0 19.73 16.82 L19.79 16.88 A2 2 0 1 1 16.96 19.71 L16.9 19.65 A1.65 1.65 0 0 0 15.08 19.32 A1.65 1.65 0 0 0 14.08 20.82 L14.08 21 A2 2 0 1 1 10.08 21 L10.08 20.91 A1.65 1.65 0 0 0 9 19.4 A1.65 1.65 0 0 0 7.18 19.73 L7.12 19.79 A2 2 0 1 1 4.29 16.96 L4.35 16.9 A1.65 1.65 0 0 0 4.68 15.08 A1.65 1.65 0 0 0 3.18 14.08 L3 14.08 A2 2 0 1 1 3 10.08 L3.09 10.08 A1.65 1.65 0 0 0 4.6 9 A1.65 1.65 0 0 0 4.27 7.18 L4.21 7.12 A2 2 0 1 1 7.04 4.29 L7.1 4.35 A1.65 1.65 0 0 0 8.92 4.68 A1.65 1.65 0 0 0 9.92 3.18 L9.92 3 A2 2 0 1 1 13.92 3 L13.92 3.09 A1.65 1.65 0 0 0 15 4.6 A1.65 1.65 0 0 0 16.82 4.27 L16.88 4.21 A2 2 0 1 1 19.71 7.04 L19.65 7.1 A1.65 1.65 0 0 0 19.32 8.92 A1.65 1.65 0 0 0 20.82 9.92 L21 9.92 A2 2 0 1 1 21 13.92 L20.91 13.92 A1.65 1.65 0 0 0 19.4 15 Z" },
             { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
             { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
             { isCommand: true, name: "Theme & Colors", desc: "Color picker, dynamic wallpaper palette, Light/Dark mode", action: "theme", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
@@ -516,8 +520,13 @@ ShellRoot {
             root.openThemePicker();
             return;
         }
+        if (item.isCommand && item.action === "settings") {
+            root.toggleSettings();
+            return;
+        }
         root.appMenuOpen = false;
         root.spotlightOpen = false;
+        root.settingsOpen = false;
         root.appSearchQuery = "";
         root.spotlightQuery = "";
         if (item.isCommand) {
@@ -542,6 +551,14 @@ ShellRoot {
         root.appMenuOpen = next;
         if (next && root.installedApps.length === 0 && !installedAppsProc.running)
             installedAppsProc.running = true;
+    }
+
+    function toggleSettings() {
+        const next = !root.settingsOpen;
+        root.closeAllPopups();
+        root.settingsOpen = next;
+        if (next && root.wallpapers.length === 0 && !wallpapersProc.running)
+            wallpapersProc.running = true;
     }
 
     function toggleSpotlight() {
@@ -650,6 +667,13 @@ ShellRoot {
         target: "arcade-spotlight"
         function toggle(): void {
             root.toggleSpotlight();
+        }
+    }
+
+    IpcHandler {
+        target: "arcade-settings"
+        function toggle(): void {
+            root.toggleSettings();
         }
     }
 
@@ -1182,6 +1206,7 @@ ShellRoot {
         root.statsHudOpen = false;
         root.appMenuOpen = false;
         root.spotlightOpen = false;
+        root.settingsOpen = false;
         root.dockMenuOpen = false;
         root.dockSettingsOpen = false;
         root.dockPreviewOpen = false;
@@ -1557,6 +1582,14 @@ ShellRoot {
                 shellRoot: root
                 targetScreen: screenScope.modelData
                 isPrimary: screenScope.isPrimary
+            }
+
+            // 14. Arcade Candy Settings Application
+            Settings.CandySettings {
+                shellRoot: root
+                targetScreen: screenScope.modelData
+                isPrimary: screenScope.isPrimary
+                addWallpaperProc: addWallpaperProc
             }
         }
     }

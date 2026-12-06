@@ -48,6 +48,7 @@ package() {
     install -Dm644 "${startdir}/etc/xdg/xdg-desktop-portal/portals.conf" "${pkgdir}/etc/xdg/xdg-desktop-portal/portals.conf"
     install -Dm644 "${startdir}/etc/xdg/xdg-desktop-portal-wlr/config" "${pkgdir}/etc/xdg/xdg-desktop-portal-wlr/config"
     install -Dm644 "${startdir}/etc/polkit-1/rules.d/49-arcade-calamares.rules" "${pkgdir}/etc/polkit-1/rules.d/49-arcade-calamares.rules"
+    install -Dm644 "${startdir}/usr/share/applications/arcade-settings.desktop" "${pkgdir}/usr/share/applications/arcade-settings.desktop"
     for wp in "${startdir}/usr/share/wallpapers/ArcadeCandy/"*; do
         [ -f "$wp" ] && install -Dm644 "$wp" "${pkgdir}/usr/share/wallpapers/ArcadeCandy/$(basename "$wp")"
     done
