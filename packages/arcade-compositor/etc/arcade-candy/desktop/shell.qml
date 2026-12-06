@@ -53,12 +53,12 @@ ShellRoot {
     property var dockMenuItem: null
     property int dockMenuIndex: -1
     property bool dockSettingsOpen: false
-    property bool dockFloating: true
+    property bool dockFloating: false
     property bool dockTranslucent: true
     property bool dockShowBadge: true
     property string dockAlign: "center" // "center" | "left" | "right"
     property string dockWidthMode: "fit" // "fit" | "fill"
-    property string dockVisibility: "always" // "always" | "dodge"
+    property string dockVisibility: "dodge" // "always" | "autohide" | "dodge" | "below"
     property bool dockEdgeHovered: false
     property bool dockMagnify: true
     property var dockPreviewItem: null

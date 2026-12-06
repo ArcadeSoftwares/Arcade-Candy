@@ -24,7 +24,8 @@ Scope {
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        exclusionMode: shellRoot.dockVisibility === "always" ? ExclusionMode.Auto : ExclusionMode.Ignore
+        exclusionMode: shellRoot.dockVisibility === "always" ? ExclusionMode.Normal : ExclusionMode.Ignore
+        exclusiveZone: shellRoot.dockVisibility === "always" ? (bottomActionDock.height + (shellRoot.dockFloating ? 14 : 0)) : 0
         margins.bottom: dockSubmerged ? 0 : (shellRoot.dockFloating ? 14 : 8)
         margins.left: shellRoot.dockAlign === "left" ? 20 : 0
         margins.right: shellRoot.dockAlign === "right" ? 20 : 0
@@ -124,7 +125,7 @@ Scope {
                 id: dockBg
                 anchors.fill: parent
                 radius: shellRoot.dockFloating ? 24 : 20
-                color: shellRoot.dockTranslucent ? shellRoot.themeSurface : shellRoot.themeSurfaceSolid
+                color: !shellRoot.dockFloating ? shellRoot.themeSurfaceSolid : (shellRoot.dockTranslucent ? shellRoot.themeSurface : shellRoot.themeSurfaceSolid)
                 border.width: shellRoot.dockFloating ? 1 : 0
                 border.color: shellRoot.themeRim
 

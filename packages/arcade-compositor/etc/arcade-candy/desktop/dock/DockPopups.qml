@@ -353,8 +353,8 @@ Scope {
                                         else if (k === "reset") {
                                             shellRoot.dockAlign = "center";
                                             shellRoot.dockWidthMode = "fit";
-                                            shellRoot.dockVisibility = "always";
-                                            shellRoot.dockTranslucent = false;
+                                            shellRoot.dockVisibility = "dodge";
+                                            shellRoot.dockTranslucent = true;
                                             shellRoot.dockFloating = false;
                                             shellRoot.dockMagnify = true;
                                             shellRoot.dockIconSize = 48;
