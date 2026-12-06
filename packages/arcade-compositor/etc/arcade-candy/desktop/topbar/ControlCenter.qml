@@ -21,7 +21,6 @@ PanelWindow {
     implicitHeight: controlCol.implicitHeight + 44
 
     property bool wifiExpanded: false
-    property bool powerExpanded: false
 
     Item {
         id: controlCard
@@ -136,15 +135,13 @@ PanelWindow {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: 32; height: 32; radius: 16
-                                color: (modelData.id === "power" && powerExpanded)
-                                    ? shellRoot.themeAccent
-                                    : (hdrBtnM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg)
+                                color: hdrBtnM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
                                 Behavior on color { ColorAnimation { duration: 140 } }
 
                                 VectorIcon {
                                     anchors.centerIn: parent
                                     iconSize: 15
-                                    strokeColor: (modelData.id === "power" && powerExpanded) ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                    strokeColor: shellRoot.themeTextPrimary
                                     svgPath: modelData.svg
                                 }
 
@@ -154,18 +151,15 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
+                                        shellRoot.controlMenuOpen = false;
                                         if (modelData.id === "shot") {
-                                            shellRoot.controlMenuOpen = false;
-                                            Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/Pictures\" && grim -g \"$(slurp)\" \"$HOME/Pictures/Screenshot-$(date +%Y%m%d-%H%M%S).png\""]);
+                                            shellRoot.capturePickerOpen = true;
                                         } else if (modelData.id === "settings") {
-                                            shellRoot.controlMenuOpen = false;
                                             shellRoot.toggleSettings();
                                         } else if (modelData.id === "lock") {
-                                            shellRoot.controlMenuOpen = false;
                                             shellRoot.triggerLock();
                                         } else if (modelData.id === "power") {
-                                            powerExpanded = !powerExpanded;
-                                            if (powerExpanded) wifiExpanded = false;
+                                            shellRoot.powerMenuOpen = true;
                                         }
                                     }
                                 }
@@ -174,162 +168,65 @@ PanelWindow {
                     }
                 }
 
-                // 1b. Inline Liquid Power & Session Drawer
-                Rectangle {
-                    id: powerDrawer
-                    width: parent.width
-                    height: powerExpanded ? (powerDrawerCol.implicitHeight + 16) : 0
-                    opacity: powerExpanded ? 1.0 : 0.0
-                    visible: height > 0.5
-                    clip: true
-                    radius: 16
-                    color: shellRoot.themePillBg
-                    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
-
-                    Column {
-                        id: powerDrawerCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        spacing: 4
-
-                        Repeater {
-                            model: {
-                                const items = [
-                                    { label: "Lock Screen", svg: "M6 11 L18 11 L18 20 L6 20 Z M8 11 L8 7 A4 4 0 0 1 16 7 L16 11", action: "lock", danger: false },
-                                    { label: "Log Out / Change Session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12", action: "session", danger: false }
-                                ];
-                                if (shellRoot.isLiveBoot)
-                                    items.push({ label: "Install Arcade OS", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19", action: "install", danger: false });
-                                items.push({ label: "Restart", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10", action: "reboot", danger: false });
-                                items.push({ label: "Shut Down", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12", action: "poweroff", danger: true });
-                                return items;
-                            }
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: powerDrawerCol.width
-                                height: 34
-                                radius: 10
-                                color: pwrItemM.containsMouse
-                                    ? (modelData.danger ? "#4D991B1B" : shellRoot.themePillHover)
-                                    : "transparent"
-                                Behavior on color { ColorAnimation { duration: 120 } }
-
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 10
-                                    spacing: 10
-
-                                    VectorIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        iconSize: 14
-                                        strokeColor: modelData.danger && pwrItemM.containsMouse ? "#FCA5A5" : shellRoot.themeTextPrimary
-                                        svgPath: modelData.svg
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.label
-                                        color: modelData.danger && pwrItemM.containsMouse ? "#FCA5A5" : shellRoot.themeTextPrimary
-                                        font.family: shellRoot.uiFont
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: pwrItemM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        powerExpanded = false;
-                                        shellRoot.controlMenuOpen = false;
-                                        shellRoot.executeLauncherItem({ isCommand: true, action: modelData.action });
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 2. Horizontal Volume Slider
+                // 2. Horizontal Capsule Volume Slider (Image 3 style in sleeping position)
                 Item {
+                    visible: shellRoot.audioSink !== null
                     width: parent.width
-                    height: 28
+                    height: 36
 
                     readonly property real ratio: Math.max(0, Math.min(1, shellRoot.volPct / 100))
 
                     Rectangle {
-                        id: volMuteBtn
+                        id: volTrack
                         anchors.left: parent.left
+                        anchors.right: volNumLbl.left
+                        anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 26; height: 26; radius: 13
-                        color: volMuteM.containsMouse ? shellRoot.themePillHover : "transparent"
-
-                        VectorIcon {
-                            anchors.centerIn: parent
-                            iconSize: 15
-                            strokeColor: shellRoot.themeTextPrimary
-                            svgPath: shellRoot.volMuted
-                                ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
-                                : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54"
-                        }
-
-                        MouseArea {
-                            id: volMuteM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (shellRoot.audioSink && shellRoot.audioSink.audio)
-                                    shellRoot.audioSink.audio.muted = !shellRoot.audioSink.audio.muted;
-                            }
-                        }
-                    }
-
-                    Item {
-                        anchors.left: volMuteBtn.right
-                        anchors.leftMargin: 8
-                        anchors.right: volPctLbl.left
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 24
+                        height: 34
+                        radius: 17
+                        color: shellRoot.themePillBg
 
                         Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            height: 5
-                            radius: 2.5
-                            color: shellRoot.themePillBg
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: Math.max(34, parent.width * parent.parent.ratio)
+                            radius: 17
+                            color: shellRoot.volMuted ? shellRoot.themeTextMuted : shellRoot.themeAccent
 
+                            // Contrasting circular icon knob inside filled end
                             Rectangle {
-                                width: Math.max(5, parent.width * parent.parent.parent.ratio)
-                                height: parent.height
-                                radius: 2.5
-                                color: shellRoot.volMuted ? shellRoot.themeTextMuted : shellRoot.themeAccent
-                            }
-                        }
+                                anchors.right: parent.right
+                                anchors.rightMargin: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                height: 28
+                                radius: 14
+                                color: "#3A000000"
 
-                        Rectangle {
-                            width: 16; height: 16; radius: 8
-                            color: "#FFFFFF"
-                            border.width: 1; border.color: shellRoot.themeRim
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: Math.max(0, Math.min(parent.width - width, (parent.width - width) * parent.parent.ratio))
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    iconSize: 14
+                                    strokeColor: "#FFFFFF"
+                                    svgPath: shellRoot.volMuted
+                                        ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
+                                        : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54"
+                                }
+                            }
                         }
 
                         MouseArea {
                             anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
-                                if (shellRoot.audioSink && shellRoot.audioSink.audio) {
-                                    shellRoot.audioSink.audio.muted = false;
-                                    shellRoot.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
+                                if (!shellRoot.audioSink || !shellRoot.audioSink.audio) return;
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.audioSink.audio.muted = !shellRoot.audioSink.audio.muted;
+                                    return;
                                 }
+                                shellRoot.audioSink.audio.muted = false;
+                                shellRoot.audioSink.audio.volume = Math.max(0, Math.min(1, mouse.x / width));
                             }
                             onPositionChanged: mouse => {
                                 if (pressed && shellRoot.audioSink && shellRoot.audioSink.audio) {
@@ -341,65 +238,70 @@ PanelWindow {
                     }
 
                     Text {
-                        id: volPctLbl
+                        id: volNumLbl
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 34
+                        width: 40
                         horizontalAlignment: Text.AlignRight
                         text: shellRoot.volMuted ? "Mute" : (shellRoot.volPct + "%")
-                        color: shellRoot.themeTextMuted
+                        color: shellRoot.themeTextPrimary
                         font.family: shellRoot.uiFont
-                        font.pixelSize: 11
+                        font.pixelSize: 12
+                        font.weight: Font.SemiBold
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (shellRoot.audioSink && shellRoot.audioSink.audio)
+                                    shellRoot.audioSink.audio.muted = !shellRoot.audioSink.audio.muted;
+                            }
+                        }
                     }
                 }
 
-                // 3. Horizontal Brightness Slider (when supported)
+                // 3. Horizontal Capsule Brightness Slider (hidden if no backlight hardware)
                 Item {
                     visible: shellRoot.hasBrightness
                     width: parent.width
-                    height: 28
+                    height: 36
 
                     readonly property real ratio: Math.max(0, Math.min(1, shellRoot.brightnessPct / 100))
 
-                    VectorIcon {
-                        id: brIcon
+                    Rectangle {
+                        id: brTrack
                         anchors.left: parent.left
-                        anchors.leftMargin: 5
+                        anchors.right: brNumLbl.left
+                        anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        iconSize: 15
-                        strokeColor: shellRoot.themeTextPrimary
-                        svgPath: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 L4 12 M20 12 L22 12 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93"
-                    }
-
-                    Item {
-                        anchors.left: brIcon.right
-                        anchors.leftMargin: 13
-                        anchors.right: brPctLbl.left
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 24
+                        height: 34
+                        radius: 17
+                        color: shellRoot.themePillBg
 
                         Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            height: 5
-                            radius: 2.5
-                            color: shellRoot.themePillBg
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: Math.max(34, parent.width * parent.parent.ratio)
+                            radius: 17
+                            color: shellRoot.themeAccent
 
                             Rectangle {
-                                width: Math.max(5, parent.width * parent.parent.parent.ratio)
-                                height: parent.height
-                                radius: 2.5
-                                color: shellRoot.themeAccent
-                            }
-                        }
+                                anchors.right: parent.right
+                                anchors.rightMargin: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                height: 28
+                                radius: 14
+                                color: "#3A000000"
 
-                        Rectangle {
-                            width: 16; height: 16; radius: 8
-                            color: "#FFFFFF"
-                            border.width: 1; border.color: shellRoot.themeRim
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: Math.max(0, Math.min(parent.width - width, (parent.width - width) * parent.parent.ratio))
+                                VectorIcon {
+                                    anchors.centerIn: parent
+                                    iconSize: 14
+                                    strokeColor: "#FFFFFF"
+                                    svgPath: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 L4 12 M20 12 L22 12 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93"
+                                }
+                            }
                         }
 
                         MouseArea {
@@ -421,30 +323,32 @@ PanelWindow {
                     }
 
                     Text {
-                        id: brPctLbl
+                        id: brNumLbl
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 34
+                        width: 40
                         horizontalAlignment: Text.AlignRight
                         text: shellRoot.brightnessPct + "%"
-                        color: shellRoot.themeTextMuted
+                        color: shellRoot.themeTextPrimary
                         font.family: shellRoot.uiFont
-                        font.pixelSize: 11
+                        font.pixelSize: 12
+                        font.weight: Font.SemiBold
                     }
                 }
 
-                // 4. Quick Toggle Pill Grid (Row 1: Wi-Fi + Bluetooth Split Pills)
+                // 4. Quick Toggle Pill Grid (Row 1: Wi-Fi + Bluetooth, hidden if hardware missing)
                 Row {
+                    visible: shellRoot.hasWifi || shellRoot.hasBluetooth
                     width: parent.width
                     spacing: 10
 
                     // Wi-Fi Split Pill
                     Rectangle {
-                        width: (parent.width - 10) / 2
+                        visible: shellRoot.hasWifi
+                        width: shellRoot.hasBluetooth ? ((parent.width - 10) / 2) : parent.width
                         height: 46
                         radius: 23
                         color: shellRoot.wifiEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
-                        clip: true
                         Behavior on color { ColorAnimation { duration: 150 } }
 
                         Row {
@@ -499,11 +403,13 @@ PanelWindow {
 
                         Rectangle {
                             id: wifiArrowBtn
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
+                            anchors.verticalCenter: parent.verticalCenter
                             anchors.right: parent.right
+                            anchors.rightMargin: 5
                             width: 34
-                            color: shellRoot.wifiEnabled ? "#22FFFFFF" : "#14FFFFFF"
+                            height: 36
+                            radius: 18
+                            color: shellRoot.wifiEnabled ? "#26FFFFFF" : "#18FFFFFF"
 
                             VectorIcon {
                                 anchors.centerIn: parent
@@ -525,11 +431,11 @@ PanelWindow {
 
                     // Bluetooth Split Pill
                     Rectangle {
-                        width: (parent.width - 10) / 2
+                        visible: shellRoot.hasBluetooth
+                        width: shellRoot.hasWifi ? ((parent.width - 10) / 2) : parent.width
                         height: 46
                         radius: 23
                         color: shellRoot.btPowered ? shellRoot.themeAccent : shellRoot.themePillBg
-                        clip: true
                         Behavior on color { ColorAnimation { duration: 150 } }
 
                         Row {
@@ -581,11 +487,13 @@ PanelWindow {
 
                         Rectangle {
                             id: btArrowBtn
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
+                            anchors.verticalCenter: parent.verticalCenter
                             anchors.right: parent.right
+                            anchors.rightMargin: 5
                             width: 34
-                            color: shellRoot.btPowered ? "#22FFFFFF" : "#14FFFFFF"
+                            height: 36
+                            radius: 18
+                            color: shellRoot.btPowered ? "#26FFFFFF" : "#18FFFFFF"
 
                             VectorIcon {
                                 anchors.centerIn: parent
@@ -609,8 +517,8 @@ PanelWindow {
                 // Inline Expandable Wi-Fi Networks Drawer
                 Rectangle {
                     width: parent.width
-                    height: (wifiExpanded && shellRoot.wifiEnabled) ? (wifiDrawerCol.implicitHeight + 16) : 0
-                    opacity: (wifiExpanded && shellRoot.wifiEnabled) ? 1.0 : 0.0
+                    height: (wifiExpanded && shellRoot.hasWifi && shellRoot.wifiEnabled) ? (wifiDrawerCol.implicitHeight + 16) : 0
+                    opacity: (wifiExpanded && shellRoot.hasWifi && shellRoot.wifiEnabled) ? 1.0 : 0.0
                     visible: height > 0.5
                     clip: true
                     radius: 16
@@ -718,7 +626,7 @@ PanelWindow {
                     }
                 }
 
-                // 5. Quick Toggle Pill Grid (Row 2: Dark Style + Wobbly Windows)
+                // 5. Quick Toggle Pill Grid (Row 2: Dark Style + 24-Hour Time)
                 Row {
                     width: parent.width
                     spacing: 10
@@ -760,7 +668,7 @@ PanelWindow {
                         }
                     }
 
-                    // 24-Hour Clock / Keyboard Pill
+                    // 24-Hour Time Pill
                     Rectangle {
                         width: (parent.width - 10) / 2
                         height: 46

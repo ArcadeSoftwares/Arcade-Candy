@@ -138,16 +138,7 @@ PanelWindow {
                                     return;
                                 }
                                 shellRoot.closeAllPopups();
-                                if (modelData.action === "lock")
-                                    shellRoot.triggerLock();
-                                else if (modelData.action === "session")
-                                    Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
-                                else if (modelData.action === "install")
-                                    Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
-                                else if (modelData.action === "reboot")
-                                    Quickshell.execDetached(["systemctl", "reboot"]);
-                                else if (modelData.action === "poweroff")
-                                    Quickshell.execDetached(["systemctl", "poweroff"]);
+                                shellRoot.executeLauncherItem({ isCommand: true, action: modelData.action });
                             }
                         }
                     }

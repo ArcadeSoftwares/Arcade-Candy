@@ -5,6 +5,7 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Notifications
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -271,6 +272,7 @@ ShellRoot {
     property bool hasBrightness: false
     property string netLabel: "Offline"
     property bool wifiUp: false
+    property bool hasWifi: false
     property bool wifiEnabled: true
     property bool ethUp: false
     property bool btPowered: false
@@ -286,6 +288,18 @@ ShellRoot {
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
     property bool controlMenuOpen: false
+    property bool powerMenuOpen: false
+    property bool powerConfirmOpen: false
+    property string pendingPowerAction: ""
+    property int powerCountdown: 30
+    property var notifications: []
+    property int nextNotifId: 1
+    property bool capturePickerOpen: false
+    property bool isRecording: false
+    property bool captureResultOpen: false
+    property bool captureIsVideo: false
+    property string captureTempPath: ""
+    property int captureStamp: 0
     property bool statsHudOpen: false
     property bool appMenuOpen: false
     property bool spotlightOpen: false
@@ -537,10 +551,8 @@ ShellRoot {
         root.spotlightQuery = "";
         if (item.isCommand) {
             if (item.action === "lock") root.triggerLock();
-            else if (item.action === "session") Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
+            else if (item.action === "session" || item.action === "reboot" || item.action === "poweroff") root.requestPowerAction(item.action);
             else if (item.action === "install") Quickshell.execDetached(["sh", "-c", "sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,QT_QPA_PLATFORM /usr/bin/calamares >/dev/null 2>&1 &"]);
-            else if (item.action === "reboot") Quickshell.execDetached(["systemctl", "reboot"]);
-            else if (item.action === "poweroff") Quickshell.execDetached(["systemctl", "poweroff"]);
             else if (item.action === "light") root.setLightDarkMode(false);
             else if (item.action === "dark") root.setLightDarkMode(true);
             return;
@@ -888,9 +900,9 @@ ShellRoot {
             "used_pct=$(awk '/cpu /{printf \"%d\", ($2+$4)*100/($2+$4+$5)}' /proc/stat 2>/dev/null || echo 0); " +
             "mem=$(free -m 2>/dev/null | awk '/Mem:/{printf \"%d%%\", $3*100/$2}'); " +
             "bri=-1; if command -v brightnessctl >/dev/null 2>&1; then bri=$(brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%'); fi; " +
-            "wifi=0; eth=0; ssid=''; wifi_en=0; " +
+            "wifi=0; has_wifi=0; eth=0; ssid=''; wifi_en=0; " +
             "for d in /sys/class/net/*; do " +
-            "  [ -d \"$d/wireless\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; " +
+            "  [ -d \"$d/wireless\" ] && has_wifi=1 && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && wifi=1; " +
             "  [ ! -d \"$d/wireless\" ] && [ \"$(basename \"$d\")\" != \"lo\" ] && [ \"$(cat \"$d/operstate\" 2>/dev/null)\" = \"up\" ] && eth=1; " +
             "done; " +
             "if command -v nmcli >/dev/null 2>&1; then " +
@@ -899,7 +911,7 @@ ShellRoot {
             "fi; " +
             "if [ -z \"$ssid\" ] && [ \"$wifi\" = \"1\" ] && command -v iwgetid >/dev/null 2>&1; then ssid=$(iwgetid -r 2>/dev/null); fi; " +
             "has_bt=0; bt_on=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then has_bt=1; if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then bt_on=1; fi; fi; " +
-            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}\""
+            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}|${has_wifi}\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -920,6 +932,7 @@ ShellRoot {
                 root.wifiEnabled = p[6] === "1";
                 root.hasBluetooth = p[7] === "1";
                 root.btPowered = p[8] === "1";
+                root.hasWifi = p.length > 9 ? (p[9] === "1") : root.wifiUp;
                 if (root.wifiUp)
                     root.netLabel = ssid.length > 0 ? ssid : "Wi-Fi";
                 else if (root.ethUp)
@@ -1328,6 +1341,7 @@ ShellRoot {
     function closeAllPopups() {
         root.systemMenuOpen = false;
         root.controlMenuOpen = false;
+        root.powerMenuOpen = false;
         root.statsHudOpen = false;
         root.appMenuOpen = false;
         root.spotlightOpen = false;
@@ -1337,6 +1351,187 @@ ShellRoot {
         root.dockPreviewOpen = false;
         root.desktopMenuOpen = false;
         root.folderPreviewOpen = false;
+    }
+
+    // --- Liquid Top-Right Notifications ---
+    NotificationServer {
+        onNotification: notif => {
+            notif.tracked = true;
+            root.pushNotification(notif.summary || "Notification", notif.body || "", "", "");
+        }
+    }
+
+    function pushNotification(title, body, iconSvg, openPath) {
+        const id = root.nextNotifId++;
+        const item = {
+            id: id,
+            title: title,
+            body: body,
+            iconSvg: iconSvg || "",
+            openPath: openPath || "",
+            expiresAt: Date.now() + 5000
+        };
+        const list = [item].concat(root.notifications).slice(0, 4);
+        root.notifications = list;
+    }
+
+    function dismissNotification(id) {
+        root.notifications = root.notifications.filter(n => n.id !== id);
+    }
+
+    // --- 30-Second Power Confirmation ---
+    Timer {
+        id: powerCountdownTimer
+        interval: 1000
+        repeat: true
+        running: root.powerConfirmOpen
+        onTriggered: {
+            if (root.powerCountdown > 1) {
+                root.powerCountdown -= 1;
+            } else {
+                root.executePowerActionNow();
+            }
+        }
+    }
+
+    function requestPowerAction(action) {
+        root.closeAllPopups();
+        root.pendingPowerAction = action;
+        root.powerCountdown = 30;
+        root.powerConfirmOpen = true;
+    }
+
+    function cancelPowerAction() {
+        root.powerConfirmOpen = false;
+        root.pendingPowerAction = "";
+    }
+
+    function executePowerActionNow() {
+        const act = root.pendingPowerAction;
+        root.powerConfirmOpen = false;
+        root.pendingPowerAction = "";
+        if (act === "poweroff") Quickshell.execDetached(["systemctl", "poweroff"]);
+        else if (act === "reboot") Quickshell.execDetached(["systemctl", "reboot"]);
+        else if (act === "session") Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"${XDG_SESSION_ID}\" >/dev/null 2>&1 || pkill -TERM wayfire"]);
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.notifications.length > 0
+        onTriggered: {
+            const now = Date.now();
+            root.notifications = root.notifications.filter(n => n.expiresAt > now);
+        }
+    }
+
+    // --- Screenshot & Screen Recorder ---
+    Process {
+        id: captureProc
+        property bool pendingVideo: false
+        property string pendingOut: ""
+        stdout: StdioCollector {
+            onStreamFinished: {}
+        }
+        onExited: (code, status) => {
+            if (code === 0) {
+                root.captureIsVideo = pendingVideo;
+                root.captureTempPath = pendingOut;
+                root.captureStamp += 1;
+                root.captureResultOpen = true;
+            }
+        }
+    }
+
+    Process {
+        id: recordProc
+        property string pendingOut: ""
+        onExited: (code, status) => {
+            root.isRecording = false;
+            if (code === 0) {
+                root.captureIsVideo = true;
+                root.captureTempPath = pendingOut;
+                root.captureStamp += 1;
+                root.captureResultOpen = true;
+            }
+        }
+    }
+
+    Process {
+        id: saveCapProc
+        property string destPath: ""
+        property bool isVideo: false
+        property bool alsoCopy: false
+        onExited: (code, status) => {
+            if (code === 0) {
+                const title = isVideo ? "Recording Saved" : (alsoCopy ? "Screenshot Saved & Copied" : "Screenshot Saved");
+                const icon = isVideo
+                    ? "M23 7 L16 12 L23 17 Z M1 5 L15 5 L15 19 L1 19 Z"
+                    : "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17";
+                root.pushNotification(title, destPath, icon, destPath);
+            }
+        }
+    }
+
+    function startCapture(mode) {
+        root.capturePickerOpen = false;
+        if (mode === "ss-region") {
+            captureProc.pendingVideo = false;
+            captureProc.pendingOut = "/tmp/arcade-ss-preview.png";
+            captureProc.command = ["sh", "-c", "sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; grim -g \"$geom\" /tmp/arcade-ss-preview.png"];
+            captureProc.running = true;
+        } else if (mode === "ss-full") {
+            captureProc.pendingVideo = false;
+            captureProc.pendingOut = "/tmp/arcade-ss-preview.png";
+            captureProc.command = ["sh", "-c", "sleep 0.25; grim /tmp/arcade-ss-preview.png"];
+            captureProc.running = true;
+        } else if (mode === "rec-region") {
+            recordProc.pendingOut = "/tmp/arcade-rec-preview.mp4";
+            recordProc.command = ["sh", "-c", "sleep 0.15; geom=$(slurp 2>/dev/null) || exit 1; rm -f /tmp/arcade-rec-preview.mp4; exec wf-recorder -g \"$geom\" -f /tmp/arcade-rec-preview.mp4"];
+            root.isRecording = true;
+            recordProc.running = true;
+        } else if (mode === "rec-full") {
+            recordProc.pendingOut = "/tmp/arcade-rec-preview.mp4";
+            recordProc.command = ["sh", "-c", "sleep 0.20; rm -f /tmp/arcade-rec-preview.mp4; exec wf-recorder -f /tmp/arcade-rec-preview.mp4"];
+            root.isRecording = true;
+            recordProc.running = true;
+        }
+    }
+
+    function stopRecording() {
+        Quickshell.execDetached(["pkill", "-INT", "wf-recorder"]);
+    }
+
+    function copyCapture() {
+        if (!root.captureTempPath || root.captureIsVideo) return;
+        Quickshell.execDetached(["sh", "-c", "wl-copy < '" + root.captureTempPath + "'"]);
+        root.captureResultOpen = false;
+        root.pushNotification("Screenshot Copied", "Copied image to clipboard", "M23 19 A2 2 0 0 1 21 21 L3 21 A2 2 0 0 1 1 19 L1 8 A2 2 0 0 1 3 6 L7 6 L9 3 L15 3 L17 6 L21 6 A2 2 0 0 1 23 8 Z M12 17 A4 4 0 1 0 12 9 A4 4 0 1 0 12 17", "");
+    }
+
+    function saveCapture(alsoCopy) {
+        if (!root.captureTempPath) return;
+        const d = new Date();
+        const pad = n => (n < 10 ? "0" : "") + n;
+        const ts = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+        const home = Quickshell.env("HOME") || "/tmp";
+        const dir = root.captureIsVideo ? (home + "/Videos") : (home + "/Pictures");
+        const dest = dir + "/" + (root.captureIsVideo ? ("Recording-" + ts + ".mp4") : ("Screenshot-" + ts + ".png"));
+        saveCapProc.destPath = dest;
+        saveCapProc.isVideo = root.captureIsVideo;
+        saveCapProc.alsoCopy = alsoCopy;
+        const cpCmd = alsoCopy && !root.captureIsVideo ? ("wl-copy < '" + dest + "' && ") : "";
+        saveCapProc.command = ["sh", "-c", "mkdir -p '" + dir + "' && cp -f '" + root.captureTempPath + "' '" + dest + "' && " + cpCmd + "rm -f '" + root.captureTempPath + "'"];
+        root.captureResultOpen = false;
+        saveCapProc.running = true;
+    }
+
+    function discardCapture() {
+        root.captureResultOpen = false;
+        if (root.captureTempPath) {
+            Quickshell.execDetached(["rm", "-f", root.captureTempPath]);
+            root.captureTempPath = "";
+        }
     }
 
     function triggerLock() {
@@ -1648,6 +1843,33 @@ ShellRoot {
 
             // 5. Control Center
             Topbar.ControlCenter {
+                shellRoot: root
+                targetScreen: screenScope.modelData
+                isPrimary: screenScope.isPrimary
+            }
+
+            // 5b. Right-Edge Liquid Power Bar
+            Topbar.PowerEdgeBar {
+                shellRoot: root
+                targetScreen: screenScope.modelData
+                isPrimary: screenScope.isPrimary
+            }
+
+            // 5c. Top-Right Liquid Notification Stack
+            Topbar.NotificationCenter {
+                shellRoot: root
+                targetScreen: screenScope.modelData
+                isPrimary: screenScope.isPrimary
+            }
+
+            // 5d. Screenshot & Screen Recorder Overlay
+            Modals.CaptureOverlay {
+                shellRoot: root
+                targetScreen: screenScope.modelData
+                isPrimary: screenScope.isPrimary
+            }
+
+            Modals.PowerConfirmModal {
                 shellRoot: root
                 targetScreen: screenScope.modelData
                 isPrimary: screenScope.isPrimary
