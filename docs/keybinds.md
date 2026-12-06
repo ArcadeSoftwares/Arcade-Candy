@@ -22,17 +22,17 @@
 - **Top-Center Clock:** Hover to expand full date (`ddd, MMM d · h:mm AP`); click to toggle liquid-edge CPU/RAM & MPRIS Media HUD.
 - **Top-Right Status Cluster:** Click to open liquid-edge Control Center (Wi-Fi networks & toggle, Bluetooth toggle, vertical Sound & Brightness pill sliders).
 
-## Launcher `>` Command Mode
+## Launcher Search & System Options
 
-Press `Super + Space` (or click the `2×2` SVG Menu icon on the dock) and type `>` to run system commands:
+Press `Super + Space` (or click the `2×2` SVG Menu icon on the dock) to search **Applications** and **System Options** directly:
 
-| Command | Action |
+| Query / Option | Action |
 |---|---|
-| `>wallpaper` | Open horizontal wallpaper carousel (system + `~/Pictures/Wallpapers/` + `+` file picker) |
-| `>theme` | Open Theme & Color Picker (Dynamic wallpaper palette, Light/Dark mode, custom hue slider) |
-| `>lock` | Lock Screen (`WlSessionLock`) |
-| `>session` | Change Session (terminate current Wayfire session and return to `greetd`) |
-| `>install` | Install Arcade OS (`calamares`, visible on live boot) |
-| `>restart` | Reboot (`systemctl reboot`) |
-| `>shut down` | Power Off (`systemctl poweroff`) |
-| `>light` / `>dark` | Switch desktop & GTK `color-scheme` between Light and Dark mode |
+| `wallpaper` | Open horizontal wallpaper carousel (system + `~/Pictures/Wallpapers/` + `+` file picker) |
+| `theme` | Open Theme & Color Picker (Dynamic wallpaper palette, Light/Dark mode, custom hue slider) |
+| `Lock Screen` | Lock Screen (`WlSessionLock`) |
+| `Change Session` | Change Session (terminate current Wayfire session and return to `greetd`) |
+| `Install Arcade OS` | Install Arcade OS (`calamares`, visible on live boot) |
+| `Restart` | Reboot (`systemctl reboot`) |
+| `Shut Down` | Power Off (`systemctl poweroff`) |
+| `Light Mode` / `Dark Mode` | Switch desktop & GTK `color-scheme` between Light and Dark mode |

@@ -281,21 +281,21 @@ ShellRoot {
     property int wallpaperSelectedIndex: 0
     property var wallpapers: []
     property string activeWallpaper: "/usr/share/wallpapers/Arcade/contents/images/3840x2160.png"
-    readonly property bool isWallpaperMode: root.appSearchQuery.trim().toLowerCase().startsWith(">wallpaper")
-    readonly property bool isThemeMode: root.appSearchQuery.trim().toLowerCase().startsWith(">theme")
+    readonly property bool isWallpaperMode: root.appSearchQuery.trim().toLowerCase() === "wallpaper"
+    readonly property bool isThemeMode: root.appSearchQuery.trim().toLowerCase() === "theme"
     property string themeProbeRequest: ""
     property real uiEnter: 0.0
 
     readonly property var launcherCommands: {
         const cmds = [
-            { isCommand: true, name: "Wallpaper", desc: "Browse desktop wallpapers or add your own", action: "wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19" },
-            { isCommand: true, name: "Theme & Colors", desc: "Color picker, dynamic wallpaper palette, Light/Dark mode", action: "theme", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
             { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
             { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
-            { isCommand: true, name: "Restart", desc: "Reboot the system", action: "reboot", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
-            { isCommand: true, name: "Shut Down", desc: "Power off the system", action: "poweroff", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" },
+            { isCommand: true, name: "Theme & Colors", desc: "Color picker, dynamic wallpaper palette, Light/Dark mode", action: "theme", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
+            { isCommand: true, name: "Wallpaper", desc: "Browse desktop wallpapers or add your own", action: "wallpaper", svg: "M4 5 L20 5 L20 19 L4 19 Z M8.5 10 A1.5 1.5 0 1 0 8.5 10.01 M20 15 L15 10 L5 19" },
             { isCommand: true, name: "Light Mode", desc: "Switch desktop & GTK color scheme to light", action: "light", svg: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M2 12 L4 12 M20 12 L22 12" },
-            { isCommand: true, name: "Dark Mode", desc: "Switch desktop & GTK color scheme to dark", action: "dark", svg: "M21 12.79 A9 9 0 1 1 11.21 3 A7 7 0 0 0 21 12.79 Z" }
+            { isCommand: true, name: "Dark Mode", desc: "Switch desktop & GTK color scheme to dark", action: "dark", svg: "M21 12.79 A9 9 0 1 1 11.21 3 A7 7 0 0 0 21 12.79 Z" },
+            { isCommand: true, name: "Restart", desc: "Reboot the system", action: "reboot", svg: "M23 4 L23 10 L17 10 M20.49 15 A9 9 0 1 1 18.37 5.64 L23 10" },
+            { isCommand: true, name: "Shut Down", desc: "Power off the system", action: "poweroff", svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" }
         ];
         if (root.isLiveBoot)
             cmds.unshift({ isCommand: true, name: "Install Arcade OS", desc: "Launch the Calamares system installer", action: "install", svg: "M12 3 L12 15 M7 10 L12 15 L17 10 M4 19 L20 19" });
@@ -304,7 +304,7 @@ ShellRoot {
 
     function openThemePicker() {
         root.closeAllPopups();
-        root.appSearchQuery = ">theme";
+        root.appSearchQuery = "theme";
         root.appMenuOpen = true;
     }
 
@@ -357,7 +357,7 @@ ShellRoot {
 
     function openWallpaperPicker() {
         root.closeAllPopups();
-        root.appSearchQuery = ">wallpaper";
+        root.appSearchQuery = "wallpaper";
         root.wallpaperSelectedIndex = 0;
         for (let i = 0; i < root.wallpapers.length; i++) {
             if (root.wallpapers[i].path === root.activeWallpaper) {
@@ -415,19 +415,18 @@ ShellRoot {
     }
 
     readonly property var launcherResults: {
-        const raw = root.appSearchQuery.trim();
-        if (raw.startsWith(">")) {
-            const q = raw.slice(1).trim().toLowerCase();
-            if (!q) return root.launcherCommands;
-            return root.launcherCommands.filter(c =>
+        const q = root.appSearchQuery.trim().toLowerCase();
+        const apps = q
+            ? root.installedApps.filter(a =>
+                a.name.toLowerCase().indexOf(q) !== -1 || (a.desc && a.desc.toLowerCase().indexOf(q) !== -1)
+              )
+            : root.installedApps;
+        const cmds = q
+            ? root.launcherCommands.filter(c =>
                 c.name.toLowerCase().indexOf(q) !== -1 || c.desc.toLowerCase().indexOf(q) !== -1
-            );
-        }
-        const q = raw.toLowerCase();
-        if (!q) return root.installedApps;
-        return root.installedApps.filter(a =>
-            a.name.toLowerCase().indexOf(q) !== -1 || (a.desc && a.desc.toLowerCase().indexOf(q) !== -1)
-        );
+              )
+            : root.launcherCommands;
+        return apps.concat(cmds);
     }
 
     function executeLauncherItem(item) {
@@ -3305,7 +3304,7 @@ ShellRoot {
                 }
             }
 
-            // 7. Caelestia-Style Bottom-Edge Liquid Launcher & '>' Command Palette
+            // 7. Caelestia-Style Bottom-Edge Liquid Launcher & System Options
             PanelWindow {
                 visible: screenScope.isPrimary && appMenuCard.opacity > 0.01
                 screen: screenScope.modelData
@@ -3316,7 +3315,7 @@ ShellRoot {
                 anchors { bottom: true }
                 margins.bottom: 8
                 implicitWidth: 960
-                implicitHeight: 400
+                implicitHeight: 456
 
                 onVisibleChanged: {
                     if (visible) {
@@ -3331,9 +3330,26 @@ ShellRoot {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     readonly property int visibleRows: Math.min(6, root.launcherResults.length)
+                    readonly property int visibleSectionHeight: {
+                        if (visibleRows === 0) return 0;
+                        let h = 0;
+                        let sawApp = false;
+                        let sawCmd = false;
+                        for (let i = 0; i < visibleRows; i++) {
+                            const isCmd = Boolean(root.launcherResults[i].isCommand);
+                            if (!isCmd && !sawApp) {
+                                sawApp = true;
+                                h += 22;
+                            } else if (isCmd && !sawCmd) {
+                                sawCmd = true;
+                                h += (i > 0 ? 30 : 22);
+                            }
+                        }
+                        return h;
+                    }
                     readonly property int targetHeight: root.isWallpaperMode
                         ? 248
-                        : (root.isThemeMode ? 242 : (68 + (visibleRows > 0 ? (visibleRows * 52 + 16) : 44)))
+                        : (root.isThemeMode ? 242 : (68 + (visibleRows > 0 ? (visibleRows * 52 + visibleSectionHeight + 16) : 44)))
                     readonly property int bodyWidth: root.isWallpaperMode ? 916 : (root.isThemeMode ? 560 : 516)
                     width: bodyWidth + 36
                     height: root.appMenuOpen ? targetHeight : 0
@@ -3383,7 +3399,7 @@ ShellRoot {
                             onPressed: mouse => mouse.accepted = true
                         }
 
-                        // Theme & Custom Color Picker Drawer ('>theme')
+                        // Theme & Custom Color Picker Drawer ('theme')
                         Column {
                             visible: root.isThemeMode
                             anchors.top: parent.top
@@ -3675,95 +3691,136 @@ ShellRoot {
                             model: root.launcherResults
                             currentIndex: root.launcherSelectedIndex
 
-                            delegate: Rectangle {
+                            delegate: Column {
+                                id: launcherRowCol
                                 required property var modelData
                                 required property int index
+                                readonly property bool isAppSectionStart: !modelData.isCommand && index === 0
+                                readonly property bool isSystemSectionStart: Boolean(modelData.isCommand) && (index === 0 || !root.launcherResults[index - 1].isCommand)
+                                readonly property bool showSectionHeader: isAppSectionStart || isSystemSectionStart
                                 readonly property bool isHighlighted: index === root.launcherSelectedIndex || appRowM.containsMouse
                                 width: launcherList.width
-                                height: 48
-                                radius: 12
-                                color: isHighlighted ? root.themePillHover : "transparent"
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                                spacing: 0
 
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 12
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    spacing: 12
+                                // Section division header ("Applications" / "System Options")
+                                Item {
+                                    visible: launcherRowCol.showSectionHeader
+                                    width: parent.width
+                                    height: (launcherRowCol.isSystemSectionStart && launcherRowCol.index > 0) ? 30 : 22
 
                                     Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 32
-                                        height: 32
-                                        radius: 9
-                                        readonly property bool hasArcadeTile: !modelData.isCommand && Boolean(root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || ""))
-                                        color: modelData.isCommand
-                                            ? root.themeAccentSoft
-                                            : (hasArcadeTile ? "transparent" : (root.isDarkTheme ? "#121216" : "#FFFFFF"))
-                                        border.width: (!modelData.isCommand && !hasArcadeTile) ? 1 : 0
-                                        border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
-
-                                        Image {
-                                            id: launcherImg
-                                            anchors.centerIn: parent
-                                            width: 24
-                                            height: 24
-                                            source: {
-                                                if (modelData.isCommand) return "";
-                                                const arcade = root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || "");
-                                                const chosen = arcade || modelData.iconPath || "";
-                                                return chosen ? ("file://" + root.themedIconPath(chosen)) : "";
-                                            }
-                                            fillMode: Image.PreserveAspectFit
-                                            smooth: true
-                                            visible: status === Image.Ready
-                                        }
-
-                                        VectorIcon {
-                                            anchors.centerIn: parent
-                                            iconSize: 17
-                                            strokeColor: modelData.isCommand ? root.themeAccent : root.themeTextPrimary
-                                            svgPath: modelData.isCommand ? modelData.svg : root.fallbackSvgForApp(modelData.desktopFile || "", modelData.name)
-                                            visible: modelData.isCommand || launcherImg.status !== Image.Ready
-                                        }
+                                        visible: launcherRowCol.isSystemSectionStart && launcherRowCol.index > 0
+                                        anchors.top: parent.top
+                                        anchors.topMargin: 4
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        height: 1
+                                        color: root.themeRim
                                     }
 
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 48
-                                        spacing: 1
-
-                                        Text {
-                                            width: parent.width
-                                            elide: Text.ElideRight
-                                            text: modelData.name
-                                            color: root.themeTextPrimary
-                                            font.family: root.uiFont
-                                            font.pixelSize: 13
-                                            font.weight: Font.SemiBold
-                                        }
-
-                                        Text {
-                                            width: parent.width
-                                            elide: Text.ElideRight
-                                            visible: text.length > 0
-                                            text: modelData.desc || ""
-                                            color: root.themeTextMuted
-                                            font.family: root.uiFont
-                                            font.pixelSize: 11
-                                        }
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 12
+                                        anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: 4
+                                        text: launcherRowCol.isSystemSectionStart ? "SYSTEM OPTIONS" : "APPLICATIONS"
+                                        color: root.themeTextMuted
+                                        font.family: root.uiFont
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 0.8
                                     }
                                 }
 
-                                MouseArea {
-                                    id: appRowM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onEntered: root.launcherSelectedIndex = index
-                                    onClicked: root.executeLauncherItem(modelData)
+                                Rectangle {
+                                    width: parent.width
+                                    height: 48
+                                    radius: 12
+                                    color: launcherRowCol.isHighlighted ? root.themePillHover : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 12
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 12
+                                        spacing: 12
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 32
+                                            height: 32
+                                            radius: 9
+                                            readonly property bool hasArcadeTile: !modelData.isCommand && Boolean(root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || ""))
+                                            color: modelData.isCommand
+                                                ? root.themeAccentSoft
+                                                : (hasArcadeTile ? "transparent" : (root.isDarkTheme ? "#121216" : "#FFFFFF"))
+                                            border.width: (!modelData.isCommand && !hasArcadeTile) ? 1 : 0
+                                            border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
+
+                                            Image {
+                                                id: launcherImg
+                                                anchors.centerIn: parent
+                                                width: 24
+                                                height: 24
+                                                source: {
+                                                    if (modelData.isCommand) return "";
+                                                    const arcade = root.resolveArcadeIcon(modelData.desktopFile || "", modelData.name || "");
+                                                    const chosen = arcade || modelData.iconPath || "";
+                                                    return chosen ? ("file://" + root.themedIconPath(chosen)) : "";
+                                                }
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                visible: status === Image.Ready
+                                            }
+
+                                            VectorIcon {
+                                                anchors.centerIn: parent
+                                                iconSize: 17
+                                                strokeColor: modelData.isCommand ? root.themeAccent : root.themeTextPrimary
+                                                svgPath: modelData.isCommand ? modelData.svg : root.fallbackSvgForApp(modelData.desktopFile || "", modelData.name)
+                                                visible: modelData.isCommand || launcherImg.status !== Image.Ready
+                                            }
+                                        }
+
+                                        Column {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 48
+                                            spacing: 1
+
+                                            Text {
+                                                width: parent.width
+                                                elide: Text.ElideRight
+                                                text: modelData.name
+                                                color: root.themeTextPrimary
+                                                font.family: root.uiFont
+                                                font.pixelSize: 13
+                                                font.weight: Font.SemiBold
+                                            }
+
+                                            Text {
+                                                width: parent.width
+                                                elide: Text.ElideRight
+                                                visible: text.length > 0
+                                                text: modelData.desc || ""
+                                                color: root.themeTextMuted
+                                                font.family: root.uiFont
+                                                font.pixelSize: 11
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: appRowM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onEntered: root.launcherSelectedIndex = index
+                                        onClicked: root.executeLauncherItem(modelData)
+                                    }
                                 }
                             }
                         }
@@ -3771,7 +3828,7 @@ ShellRoot {
                         Text {
                             anchors.centerIn: launcherList
                             visible: !root.isWallpaperMode && !root.isThemeMode && root.launcherResults.length === 0
-                            text: root.appSearchQuery.trim().startsWith(">") ? "No matching command" : "No matching applications"
+                            text: "No matching apps or system options"
                             color: root.themeTextMuted
                             font.family: root.uiFont
                             font.pixelSize: 12
@@ -3868,7 +3925,7 @@ ShellRoot {
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Type \">\" for commands"
+                                        text: "Search apps & system options..."
                                         color: root.themeTextMuted
                                         font.family: root.uiFont
                                         font.pixelSize: 13
