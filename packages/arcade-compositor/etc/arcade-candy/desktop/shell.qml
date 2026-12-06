@@ -539,6 +539,10 @@ ShellRoot {
             else if (item.action === "dark") root.setLightDarkMode(true);
             return;
         }
+        if (!item.isCommand && (item.desktopFile === "arcade-settings.desktop" || (item.execCmd || "").indexOf("arcade-settings") !== -1)) {
+            root.toggleSettings();
+            return;
+        }
         Quickshell.execDetached(["sh", "-c", "gtk-launch \"" + item.desktopFile + "\" >/dev/null 2>&1 || nohup " + item.execCmd + " >/dev/null 2>&1 &"]);
     }
 
@@ -714,9 +718,10 @@ ShellRoot {
     }
 
     property var pinnedApps: [
-        { appClass: "org.gnome.Console", execCmd: "kgx", title: "Terminal", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
+        { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" },
+        { appClass: "org.gnome.Console", execCmd: "kgx", title: "Console", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
         { appClass: "firefox", execCmd: "firefox", title: "Firefox", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
-        { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" }
+        { appClass: "arcade-settings", execCmd: "arcade-settings", title: "Settings", iconPath: "/usr/share/icons/ArcadeCandy/dark/settings.png" }
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
     readonly property var dockItems: buildDockItems(pinnedApps, liveToplevels, installedApps, desktopEntries)
@@ -964,15 +969,15 @@ ShellRoot {
             "cfg=\"$HOME/.config/arcade-candy/dock-pinned.json\"; " +
             "if [ -f \"$cfg\" ]; then echo \"JSON:$(cat \"$cfg\")\"; exit 0; fi; " +
             "for entry in " +
-            "'org.gnome.Console|kgx|Terminal|/usr/share/icons/ArcadeCandy/dark/terminal.png' " +
+            "'org.gnome.Nautilus|nautilus|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
+            "'thunar|thunar|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
+            "'org.gnome.Console|kgx|Console|/usr/share/icons/ArcadeCandy/dark/terminal.png' " +
             "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
             "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
             "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
-            "'org.gnome.Nautilus|nautilus|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
-            "'thunar|thunar|Files|/usr/share/icons/ArcadeCandy/dark/files.png' " +
-            "'org.gnome.Settings|gnome-control-center|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
+            "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
-            "  if command -v \"$bin\" >/dev/null 2>&1; then " +
+            "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
             "  fi; " +
             "done"
@@ -1227,6 +1232,7 @@ ShellRoot {
         if (key.indexOf("nautilus") !== -1 || key.indexOf("thunar") !== -1 || key.indexOf("files") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/files.png";
         if (key.indexOf("kgx") !== -1 || key.indexOf("console") !== -1 || key.indexOf("terminal") !== -1 || key.indexOf("kitty") !== -1 || key.indexOf("alacritty") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/terminal.png";
         if (key.indexOf("firefox") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/firefox.png";
+        if (key.indexOf("arcade-settings") !== -1 || key === "settings") return "/usr/share/icons/ArcadeCandy/" + themeDir + "/settings.png";
         if (key.indexOf("chromium") !== -1 || key.indexOf("chrome") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/chromium.png";
         if (key.indexOf("brave") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/brave.png";
         if (key.indexOf("browser") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/browser.png";
@@ -1393,6 +1399,10 @@ ShellRoot {
 
     function handleDockClick(item) {
         if (!item) return;
+        if (item.appClass === "arcade-settings" || item.execCmd === "arcade-settings") {
+            root.toggleSettings();
+            return;
+        }
         const wins = item.toplevels || (item.toplevel ? [item.toplevel] : []);
         if (wins.length === 0) {
             if (item.execCmd)
