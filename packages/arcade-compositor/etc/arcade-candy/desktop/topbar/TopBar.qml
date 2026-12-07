@@ -377,7 +377,7 @@ Scope {
 
     // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (lazy-loaded)
     LazyLoader {
-        active: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
+        active: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen || shellRoot.connectMenuOpen)
         component: Component {
             PanelWindow {
                 visible: true

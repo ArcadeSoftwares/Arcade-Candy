@@ -32,7 +32,7 @@ Scope {
 
     PanelWindow {
         id: bottomDockWindow
-        readonly property bool dockSubmerged: (shellRoot.dockVisibility === "autohide" || (shellRoot.dockVisibility === "dodge" && shellRoot.isAppMaximized)) && !shellRoot.dockEdgeHovered && !shellRoot.dockSettingsOpen && !shellRoot.dockMenuOpen && !shellRoot.dockPreviewOpen
+        readonly property bool dockSubmerged: (shellRoot.dockVisibility === "autohide" || (shellRoot.dockVisibility === "dodge" && shellRoot.isAppMaximized)) && !shellRoot.dockEdgeHovered && !shellRoot.dockSettingsOpen && !shellRoot.dockMenuOpen && !shellRoot.dockPreviewOpen && !shellRoot.connectMenuOpen
         visible: isPrimary
         screen: targetScreen
         color: "transparent"
@@ -431,7 +431,7 @@ Scope {
                                         return;
                                     }
                                     shellRoot.dockMenuOpen = false;
-                                    if (!appDelegate.isRunning && appDelegate.modelData.execCmd) {
+                                    if (!appDelegate.isRunning && appDelegate.modelData.execCmd && appDelegate.modelData.appClass !== "arcade-connect") {
                                         shellRoot.markAppLaunching(appDelegate.modelData.appClass || appDelegate.modelData.execCmd);
                                     }
                                     shellRoot.handleDockClick(appDelegate.modelData);
