@@ -4,7 +4,7 @@
 
 # Arcade Candy
 
-**A lightweight, Liquid Glass–inspired Wayland desktop environment for Arcade OS.**
+**A lightweight, macOS-inspired Wayland desktop environment for Arcade OS.**
 
 ![Wayland](https://img.shields.io/badge/Wayland-Compositor-0B0D12?style=for-the-badge&logo=wayland&logoColor=00E5FF&labelColor=14171F&color=00E5FF)
 ![Wayfire](https://img.shields.io/badge/Desktop-Wayfire-0B0D12?style=for-the-badge&labelColor=14171F&color=C77DFF)
