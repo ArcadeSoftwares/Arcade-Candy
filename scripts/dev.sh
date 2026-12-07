@@ -38,6 +38,11 @@ cmd_build() {
         )
     done
 
+    if compgen -G "${CANDY_DIR}/local-packages/*.pkg.tar.zst" > /dev/null; then
+        echo "==> Including extra packages from local-packages/..."
+        cp -f "${CANDY_DIR}"/local-packages/*.pkg.tar.zst "${REPO_DIR}/"
+    fi
+
     echo "==> Rebuilding arcade-local database..."
     rm -f "${REPO_DIR}"/arcade-local.db* "${REPO_DIR}"/arcade-local.files*
     repo-add "${REPO_DIR}/arcade-local.db.tar.gz" "${REPO_DIR}"/*.pkg.tar.zst

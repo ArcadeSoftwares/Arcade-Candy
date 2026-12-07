@@ -16,6 +16,11 @@ for pkg_dir in "${CANDY_DIR}/packages/arcade-compositor" "${CANDY_DIR}/packages/
     )
 done
 
+if compgen -G "${CANDY_DIR}/local-packages/*.pkg.tar.zst" > /dev/null; then
+    echo "==> Including extra packages from local-packages/..."
+    cp -f "${CANDY_DIR}"/local-packages/*.pkg.tar.zst "${ARCADE_OS_REPO}/"
+fi
+
 echo "==> Updating arcade-local repository database..."
 repo-add "${ARCADE_OS_REPO}/arcade-local.db.tar.gz" "${ARCADE_OS_REPO}"/*.pkg.tar.zst
 
