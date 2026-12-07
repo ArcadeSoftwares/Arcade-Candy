@@ -292,7 +292,6 @@ ShellRoot {
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
     property bool arcadeConnectEnabled: false
-    property bool arcadeConnectScreenOpen: false
     property bool dndEnabled: false
     property bool osdOpen: false
     property string osdType: "volume"
@@ -630,7 +629,7 @@ ShellRoot {
         root.spotlightQuery = "";
         if (item.isCommand) {
             if (item.action === "lock") root.triggerLock();
-            else if (item.action === "connect") { root.arcadeConnectEnabled = true; root.arcadeConnectScreenOpen = true; }
+            else if (item.action === "connect") { root.arcadeConnectEnabled = true; root.launchArcadeConnect(); }
             else if (item.action === "sleep") Quickshell.execDetached(["systemctl", "suspend"]);
             else if (item.action === "session" || item.action === "reboot" || item.action === "poweroff") root.requestPowerAction(item.action);
             else if (item.action === "install") root.launchCalamaresInstaller("Install Arcade OS");
@@ -1842,12 +1841,26 @@ ShellRoot {
         return items;
     }
 
+    function launchArcadeConnect() {
+        root.closeAllPopups();
+        const tls = root.liveToplevels || [];
+        for (let i = 0; i < tls.length; i++) {
+            const id = (tls[i].appId || "").toLowerCase();
+            const t = (tls[i].title || "").toLowerCase();
+            if (id.indexOf("arcade-connect") !== -1 || id.indexOf("org.arcade.connect") !== -1 || t === "arcade connect") {
+                tls[i].minimized = false;
+                tls[i].activate();
+                return;
+            }
+        }
+        Quickshell.execDetached(["sh", "-c", "nohup arcade-connect >/dev/null 2>&1 &"]);
+    }
+
     function handleDockClick(item) {
         if (!item) return;
         if (item.appClass === "arcade-connect" || item.execCmd === "arcade-connect") {
-            root.closeAllPopups();
             root.arcadeConnectEnabled = true;
-            root.arcadeConnectScreenOpen = !root.arcadeConnectScreenOpen;
+            root.launchArcadeConnect();
             return;
         }
         if (item.appClass === "arcade-settings" || item.execCmd === "arcade-settings") {
@@ -2117,18 +2130,6 @@ ShellRoot {
                 isOpen: screenScope.isPrimary && (root.dockMenuOpen || root.dockSettingsOpen || root.dockPreviewOpen)
                 popupComponent: Component {
                     Dock.DockPopups {
-                        shellRoot: root
-                        targetScreen: screenScope.modelData
-                        isPrimary: screenScope.isPrimary
-                    }
-                }
-            }
-
-            // 9b. Dummy Arcade Connect Screen (lazy-loaded)
-            PopupLoader {
-                isOpen: screenScope.isPrimary && root.arcadeConnectScreenOpen
-                popupComponent: Component {
-                    Dock.ArcadeConnectWindow {
                         shellRoot: root
                         targetScreen: screenScope.modelData
                         isPrimary: screenScope.isPrimary

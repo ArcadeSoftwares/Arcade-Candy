@@ -741,7 +741,7 @@ PanelWindow {
                     }
                 }
 
-                // 6. Quick Toggle Pill Grid (Row 3: Do Not Disturb + Auto-Hide Dock)
+                // 6. Quick Toggle Pill Grid (Row 3: Do Not Disturb + Arcade Connect)
                 Row {
                     width: parent.width
                     spacing: 10
@@ -784,13 +784,12 @@ PanelWindow {
                         }
                     }
 
-                    // Auto-Hide Dock Pill
+                    // Arcade Connect On/Off Pill
                     Rectangle {
-                        readonly property bool autoHideOn: shellRoot.dockVisibility !== "always"
                         width: (parent.width - 10) / 2
                         height: 46
                         radius: 23
-                        color: autoHideOn ? shellRoot.themeAccent : shellRoot.themePillBg
+                        color: shellRoot.arcadeConnectEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
                         Behavior on color { ColorAnimation { duration: 150 } }
 
                         Row {
@@ -802,14 +801,13 @@ PanelWindow {
                             VectorIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 15
-                                strokeColor: parent.parent.autoHideOn ? "#FFFFFF" : shellRoot.themeTextPrimary
-                                iconName: "dock"
-                                svgPath: "M4 5 L20 5 L20 19 L4 19 Z M4 15 L20 15"
+                                strokeColor: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "pair"
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: parent.parent.autoHideOn ? "Dodge Dock" : "Pinned Dock"
-                                color: parent.parent.autoHideOn ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                text: "Arcade Connect"
+                                color: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
                                 font.family: shellRoot.uiFont
                                 font.pixelSize: 11
                                 font.weight: Font.SemiBold
@@ -819,72 +817,14 @@ PanelWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.dockVisibility = (shellRoot.dockVisibility === "always" ? "dodge" : "always")
-                        }
-                    }
-                }
-
-                // 6b. Arcade Connect On / Off Pill
-                Rectangle {
-                    width: parent.width
-                    height: 46
-                    radius: 23
-                    color: shellRoot.arcadeConnectEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
-                    Behavior on color { ColorAnimation { duration: 150 } }
-
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: 14
-                        spacing: 10
-
-                        VectorIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconSize: 16
-                            strokeColor: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
-                            iconName: "pair"
-                        }
-
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            Text {
-                                text: "Arcade Connect"
-                                color: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
-                                font.family: shellRoot.uiFont
-                                font.pixelSize: 12
-                                font.weight: Font.SemiBold
-                            }
-                            Text {
-                                text: shellRoot.arcadeConnectEnabled ? "On · Ready to pair" : "Off"
-                                color: shellRoot.arcadeConnectEnabled ? "#D9FFFFFF" : shellRoot.themeTextMuted
-                                font.family: shellRoot.uiFont
-                                font.pixelSize: 10
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.right: parent.right
-                        anchors.rightMargin: 16
-                        text: shellRoot.arcadeConnectEnabled ? "ON" : "OFF"
-                        color: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextMuted
-                        font.family: shellRoot.uiFont
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const next = !shellRoot.arcadeConnectEnabled;
-                            shellRoot.arcadeConnectEnabled = next;
-                            if (next) {
-                                shellRoot.closeAllPopups();
-                                shellRoot.arcadeConnectScreenOpen = true;
-                            } else {
-                                shellRoot.arcadeConnectScreenOpen = false;
+                            onClicked: {
+                                const next = !shellRoot.arcadeConnectEnabled;
+                                shellRoot.arcadeConnectEnabled = next;
+                                if (next) {
+                                    shellRoot.launchArcadeConnect();
+                                } else {
+                                    Quickshell.execDetached(["pkill", "-x", "arcade-connect"]);
+                                }
                             }
                         }
                     }
