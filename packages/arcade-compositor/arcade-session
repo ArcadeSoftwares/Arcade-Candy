@@ -23,6 +23,7 @@ if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
         export WLR_DRM_NO_ATOMIC=1
         export WLR_DRM_NO_MODIFIERS=1
         export QSG_RENDER_LOOP=basic
+        export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
     else
         export WLR_NO_HARDWARE_CURSORS=1
     fi

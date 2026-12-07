@@ -381,6 +381,8 @@ PanelWindow {
                                                 const chosen = arcade || modelData.iconPath || "";
                                                 return chosen ? ("file://" + shellRoot.themedIconPath(chosen)) : "";
                                             }
+                                            sourceSize.width: 96
+                                            sourceSize.height: 96
                                             fillMode: Image.PreserveAspectFit
                                             smooth: true
                                             visible: status === Image.Ready

@@ -171,6 +171,8 @@ PanelWindow {
                             id: deskImg
                             anchors.fill: parent
                             source: modelData.iconPath ? ("file://" + shellRoot.themedIconPath(modelData.iconPath)) : ""
+                            sourceSize.width: 128
+                            sourceSize.height: 128
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                             visible: status === Image.Ready

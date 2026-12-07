@@ -16,6 +16,20 @@ Scope {
         onTriggered: shellRoot.dockEdgeHovered = false
     }
 
+    // Invisible spacer window to reserve exact dock height in "Always visible" mode without pushing bottomDockWindow up
+    PanelWindow {
+        visible: isPrimary && shellRoot.dockVisibility === "always"
+        screen: targetScreen
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: bottomActionDock.height + (shellRoot.dockFloating ? 14 : 0)
+        mask: Region {}
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 1
+    }
+
     PanelWindow {
         id: bottomDockWindow
         readonly property bool dockSubmerged: (shellRoot.dockVisibility === "autohide" || (shellRoot.dockVisibility === "dodge" && shellRoot.isAppMaximized)) && !shellRoot.dockEdgeHovered && !shellRoot.dockSettingsOpen && !shellRoot.dockMenuOpen && !shellRoot.dockPreviewOpen
@@ -24,8 +38,7 @@ Scope {
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        exclusionMode: shellRoot.dockVisibility === "always" ? ExclusionMode.Normal : ExclusionMode.Ignore
-        exclusiveZone: shellRoot.dockVisibility === "always" ? (bottomActionDock.height + (shellRoot.dockFloating ? 14 : 0)) : 0
+        exclusionMode: ExclusionMode.Ignore
         margins.bottom: dockSubmerged ? 0 : (shellRoot.dockFloating ? 14 : 8)
         margins.left: shellRoot.dockAlign === "left" ? 20 : 0
         margins.right: shellRoot.dockAlign === "right" ? 20 : 0
@@ -309,6 +322,8 @@ Scope {
                                         width: shellRoot.dockIconSize * 0.88
                                         height: shellRoot.dockIconSize * 0.88
                                         source: appDelegate.modelData.iconPath ? ("file://" + shellRoot.themedIconPath(appDelegate.modelData.iconPath)) : ""
+                                        sourceSize.width: 128
+                                        sourceSize.height: 128
                                         fillMode: Image.PreserveAspectFit
                                         smooth: true
                                         visible: status === Image.Ready

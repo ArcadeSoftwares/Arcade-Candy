@@ -165,6 +165,8 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 4
                     source: isSpecialCard ? "" : ("file://" + modelData.path)
+                    sourceSize.width: 320
+                    sourceSize.height: 180
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     visible: !isSpecialCard

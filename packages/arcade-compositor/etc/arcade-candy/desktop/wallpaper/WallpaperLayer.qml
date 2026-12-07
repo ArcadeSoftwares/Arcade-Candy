@@ -53,6 +53,7 @@ PanelWindow {
             easing.type: Easing.OutCubic
             onFinished: {
                 bgBase.source = bgIncoming.source;
+                bgIncoming.source = "";
                 bgRevealEffect.visible = false;
                 bgSwitcher.revealProgress = 0.0;
                 if (isPrimary && shellRoot.dynamicTheme)
@@ -65,6 +66,8 @@ PanelWindow {
             id: bgBase
             anchors.fill: parent
             source: "file://" + shellRoot.activeWallpaper
+            sourceSize.width: bgSwitcher.width > 0 ? bgSwitcher.width : 1920
+            sourceSize.height: bgSwitcher.height > 0 ? bgSwitcher.height : 1080
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             onStatusChanged: {
@@ -80,6 +83,8 @@ PanelWindow {
         Image {
             id: bgIncoming
             anchors.fill: parent
+            sourceSize.width: bgSwitcher.width > 0 ? bgSwitcher.width : 1920
+            sourceSize.height: bgSwitcher.height > 0 ? bgSwitcher.height : 1080
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             visible: false
