@@ -10,6 +10,16 @@ export MOZ_ENABLE_WAYLAND=1
 export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=24
 export WLR_NO_HARDWARE_CURSORS=1
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+
+# VirtualBox VMSVGA (and other VMs without 3D acceleration) fail EGL/DRI2
+# initialization unless Mesa software rendering is enabled.
+if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
+    virt_type="$(systemd-detect-virt 2>/dev/null || true)"
+    if [[ "$virt_type" == "oracle" ]] || grep -qs "vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
+        export LIBGL_ALWAYS_SOFTWARE=1
+    fi
+fi
 
 WF_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
 if [ ! -f "$WF_CFG" ]; then
@@ -17,4 +27,21 @@ if [ ! -f "$WF_CFG" ]; then
     cp -f /etc/xdg/wayfire/wayfire.ini "$WF_CFG"
 fi
 
-exec /usr/bin/wayfire -c "$WF_CFG" >/tmp/arcade-wayfire.log 2>&1
+if [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
+    exec /usr/bin/wayfire -c "$WF_CFG" >/tmp/arcade-wayfire.log 2>&1
+fi
+
+# On unknown GPUs/VMs where hardware EGL fails at startup, fall back to software GL.
+start_ts=$(date +%s)
+set +e
+/usr/bin/wayfire -c "$WF_CFG" >/tmp/arcade-wayfire.log 2>&1
+rc=$?
+set -e
+elapsed=$(( $(date +%s) - start_ts ))
+
+if [[ $rc -ne 0 && $elapsed -lt 5 ]]; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+    exec /usr/bin/wayfire -c "$WF_CFG" >>/tmp/arcade-wayfire.log 2>&1
+fi
+
+exit $rc

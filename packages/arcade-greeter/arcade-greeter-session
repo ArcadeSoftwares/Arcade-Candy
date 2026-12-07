@@ -1,4 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-exec /usr/bin/start-hyprland -- --config /etc/arcade-candy/greetd/hypr-greeter.lua >/tmp/arcade-greeter.log 2>&1
+export WLR_NO_HARDWARE_CURSORS=1
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+
+if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
+    virt_type="$(systemd-detect-virt 2>/dev/null || true)"
+    if [[ "$virt_type" == "oracle" ]] || grep -qs "vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
+        export LIBGL_ALWAYS_SOFTWARE=1
+    fi
+fi
+
+if [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
+    exec /usr/bin/start-hyprland -- --config /etc/arcade-candy/greetd/hypr-greeter.lua >/tmp/arcade-greeter.log 2>&1
+fi
+
+start_ts=$(date +%s)
+set +e
+/usr/bin/start-hyprland -- --config /etc/arcade-candy/greetd/hypr-greeter.lua >/tmp/arcade-greeter.log 2>&1
+rc=$?
+set -e
+elapsed=$(( $(date +%s) - start_ts ))
+
+if [[ $rc -ne 0 && $elapsed -lt 5 ]]; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+    exec /usr/bin/start-hyprland -- --config /etc/arcade-candy/greetd/hypr-greeter.lua >>/tmp/arcade-greeter.log 2>&1
+fi
+
+exit $rc
