@@ -41,7 +41,12 @@ static GtkWidget *arcade_system_icon(const char *name, int size) {
                 gdk_pixbuf_loader_close(loader, NULL)) {
                 GdkPixbuf *pb = gdk_pixbuf_loader_get_pixbuf(loader);
                 if (pb) {
-                    g_autoptr(GdkTexture) tex = gdk_texture_new_for_pixbuf(pb);
+                    int w = gdk_pixbuf_get_width(pb);
+                    int h = gdk_pixbuf_get_height(pb);
+                    int rs = gdk_pixbuf_get_rowstride(pb);
+                    GdkMemoryFormat fmt = gdk_pixbuf_get_has_alpha(pb) ? GDK_MEMORY_R8G8B8A8 : GDK_MEMORY_R8G8B8;
+                    g_autoptr(GBytes) px_bytes = g_bytes_new(gdk_pixbuf_get_pixels(pb), (gsize)rs * (gsize)h);
+                    g_autoptr(GdkTexture) tex = gdk_memory_texture_new(w, h, fmt, px_bytes, (gsize)rs);
                     GtkWidget *img = gtk_image_new_from_paintable(GDK_PAINTABLE(tex));
                     gtk_image_set_pixel_size(GTK_IMAGE(img), size);
                     return img;
