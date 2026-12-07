@@ -75,8 +75,10 @@ Scope {
                         } else {
                             list.push({ label: "Keep in Dock", action: "pin", svg: "M12 5 L12 19 M5 12 L19 12" });
                         }
-                        if (it.toplevel)
+                        if (it.toplevel) {
                             list.push({ label: "Quit", action: "quit", danger: true, svg: "M18.36 6.64 A9 9 0 1 1 5.64 6.64 M12 2 L12 12" });
+                            list.push({ label: "Force Quit", action: "forcequit", danger: true, svg: "M18 6 L6 18 M6 6 L18 18" });
+                        }
                         return list;
                     }
 
@@ -125,6 +127,13 @@ Scope {
                                 else if (act === "right") shellRoot.movePinnedApp(item.pinnedIndex, 1);
                                 else if (act === "pin") shellRoot.togglePinDockItem(item);
                                 else if (act === "quit" && item && item.toplevel) item.toplevel.close();
+                                else if (act === "forcequit" && item && item.toplevel) {
+                                    item.toplevel.close();
+                                    const cls = (item.appClass || "").replace(/[^a-zA-Z0-9._-]/g, "");
+                                    if (cls.length > 1 && cls.toLowerCase() !== "wayfire" && cls.toLowerCase() !== "quickshell") {
+                                        Quickshell.execDetached(["sh", "-c", "pkill -KILL -i -x \"" + cls + "\" || pkill -KILL -i \"" + cls + "\""]);
+                                    }
+                                }
                             }
                         }
                     }
