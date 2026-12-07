@@ -23,6 +23,7 @@ if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
         export WLR_DRM_NO_MODIFIERS=1
         export QSG_RENDER_LOOP=basic
         export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
+        export vblank_mode="${vblank_mode:-0}"
     elif [[ -d /sys/module/nvidia_drm || -d /sys/module/nvidia ]]; then
         export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}"
         export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
@@ -34,6 +35,7 @@ elif [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
     export WLR_DRM_NO_MODIFIERS="${WLR_DRM_NO_MODIFIERS:-1}"
     export QSG_RENDER_LOOP="${QSG_RENDER_LOOP:-basic}"
     export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
+    export vblank_mode="${vblank_mode:-0}"
 fi
 
 WF_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
@@ -47,7 +49,7 @@ if [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
     # animations in a temporary config so window movement/resizing stays smooth
     # without altering ~/.config/wayfire.ini for real hardware.
     VM_WF_CFG="/tmp/arcade-wayfire-vm.ini"
-    sed -E 's/\bwobbly\b//g; s/^duration = .*/duration = 60/; s/^startup_duration = .*/startup_duration = 60/' "$WF_CFG" > "$VM_WF_CFG"
+    sed -E 's/\bwobbly\b//g; s/^open_animation = .*/open_animation = fade/; s/^close_animation = .*/close_animation = fade/; s/^minimize_animation = .*/minimize_animation = fade/; s/^duration = .*/duration = 60/; s/^startup_duration = .*/startup_duration = 60/' "$WF_CFG" > "$VM_WF_CFG"
     exec /usr/bin/wayfire -c "$VM_WF_CFG" >/tmp/arcade-wayfire.log 2>&1
 fi
 
