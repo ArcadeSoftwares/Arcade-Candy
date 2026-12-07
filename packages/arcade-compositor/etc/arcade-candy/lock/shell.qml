@@ -278,8 +278,6 @@ ShellRoot {
             scale: vIcon.iconSize / 24.0
             transformOrigin: Item.TopLeft
             antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
 
             ShapePath {
                 strokeColor: vIcon.strokeColor

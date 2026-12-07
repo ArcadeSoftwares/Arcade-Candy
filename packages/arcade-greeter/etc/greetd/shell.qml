@@ -308,8 +308,6 @@ ShellRoot {
             scale: filletRoot.filletSize / 16.0
             transformOrigin: Item.TopLeft
             antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
             ShapePath {
                 strokeColor: "transparent"
                 fillColor: filletRoot.filletColor
@@ -336,8 +334,6 @@ ShellRoot {
             scale: vIcon.iconSize / 24.0
             transformOrigin: Item.TopLeft
             antialiasing: true
-            layer.enabled: true
-            layer.samples: 4
 
             ShapePath {
                 strokeColor: vIcon.strokeColor
