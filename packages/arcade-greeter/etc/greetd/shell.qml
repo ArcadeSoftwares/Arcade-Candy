@@ -405,14 +405,16 @@ ShellRoot {
             visible: avatarRoot.isGuest && status === Image.Ready
             anchors.fill: parent
             anchors.margins: Math.max(4, avatarRoot.size * 0.16)
-            source: Qt.resolvedUrl(root.isDarkTheme ? "assets/arcade-logo-dark.png" : "assets/arcade-logo-light.png")
+            source: root.isDarkTheme
+                ? "file:///etc/arcade-candy/greetd/assets/arcade-logo-dark.png"
+                : "file:///etc/arcade-candy/greetd/assets/arcade-logo-light.png"
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
             onStatusChanged: {
-                if (status === Image.Error && source !== root.arcadeLogoPrimary && source !== root.arcadeLogoSecondary)
+                if (status === Image.Error && root.isDarkTheme && source !== root.arcadeLogoPrimary && source !== root.arcadeLogoSecondary)
                     source = root.arcadeLogoPrimary;
-                else if (status === Image.Error && source === root.arcadeLogoPrimary)
+                else if (status === Image.Error && root.isDarkTheme && source === root.arcadeLogoPrimary)
                     source = root.arcadeLogoSecondary;
             }
         }
