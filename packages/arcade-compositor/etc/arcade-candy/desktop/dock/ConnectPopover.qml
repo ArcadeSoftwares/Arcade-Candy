@@ -102,7 +102,7 @@ PanelWindow {
                             anchors.centerIn: parent
                             width: 34
                             height: 34
-                            source: "file://" + shellRoot.themedIconPath("/usr/share/icons/ArcadeCandy/dark/windows.png")
+                            source: "file://" + shellRoot.themedIconPath("/usr/share/icons/ArcadeCandy/dark/Connect.png")
                             sourceSize.width: 68
                             sourceSize.height: 68
                             fillMode: Image.PreserveAspectFit

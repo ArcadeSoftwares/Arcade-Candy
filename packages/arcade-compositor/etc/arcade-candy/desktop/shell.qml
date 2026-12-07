@@ -1193,7 +1193,7 @@ ShellRoot {
             "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
             "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
             "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
-            "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/windows.png' " +
+            "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/Connect.png' " +
             "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
             "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
@@ -1672,6 +1672,7 @@ ShellRoot {
         if (key.indexOf("nautilus") !== -1 || key.indexOf("thunar") !== -1 || key.indexOf("files") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/files.png";
         if (key.indexOf("kgx") !== -1 || key.indexOf("console") !== -1 || key.indexOf("terminal") !== -1 || key.indexOf("kitty") !== -1 || key.indexOf("alacritty") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/terminal.png";
         if (key.indexOf("firefox") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/firefox.png";
+        if (key.indexOf("arcade-connect") !== -1 || key === "connect") return "/usr/share/icons/ArcadeCandy/" + themeDir + "/Connect.png";
         if (key.indexOf("arcade-settings") !== -1 || key === "settings") return "/usr/share/icons/ArcadeCandy/" + themeDir + "/settings.png";
         if (key.indexOf("chromium") !== -1 || key.indexOf("chrome") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/chromium.png";
         if (key.indexOf("brave") !== -1) return "/usr/share/icons/ArcadeCandy/" + themeDir + "/brave.png";
