@@ -11,11 +11,10 @@ export XCURSOR_THEME=Adwaita
 export XCURSOR_SIZE=24
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 
-# VirtualBox VMSVGA (and other VMs without 3D acceleration) fail EGL/DRI2
-# initialization unless Mesa software rendering is enabled, and vmwgfx
-# atomic modesetting / modifiers + threaded QSG render loop cause severe
-# cursor and full-DE flickering in VirtualBox. Use vmwgfx hardware cursor
-# instead of WLR_NO_HARDWARE_CURSORS=1 to avoid software cursor llvmpipe load.
+# Auto-detect GPU / VM environment for optimal Wayland rendering.
+# 1. VirtualBox / vmwgfx: use llvmpipe + legacy KMS + basic QSG render loop + vmwgfx hw cursor.
+# 2. Proprietary NVIDIA: enable nvidia-drm GBM/GLX + software cursor.
+# 3. Intel / AMD real hardware: full hardware acceleration + hardware cursors.
 if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
     virt_type="$(systemd-detect-virt 2>/dev/null || true)"
     if [[ "$virt_type" == "oracle" ]] || grep -qs "vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
@@ -24,13 +23,17 @@ if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
         export WLR_DRM_NO_MODIFIERS=1
         export QSG_RENDER_LOOP=basic
         export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
-    else
+    elif [[ -d /sys/module/nvidia_drm || -d /sys/module/nvidia ]]; then
+        export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}"
+        export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
+        export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}"
         export WLR_NO_HARDWARE_CURSORS=1
     fi
 elif [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
     export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
     export WLR_DRM_NO_MODIFIERS="${WLR_DRM_NO_MODIFIERS:-1}"
     export QSG_RENDER_LOOP="${QSG_RENDER_LOOP:-basic}"
+    export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
 fi
 
 WF_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
