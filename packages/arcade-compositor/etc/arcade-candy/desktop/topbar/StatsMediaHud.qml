@@ -16,10 +16,11 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
+    mask: Region { item: statsBody }
     anchors { top: true }
     margins.top: 31
     implicitWidth: 520
-    implicitHeight: statsHudCard.targetHeight + 24
+    implicitHeight: 480
 
     readonly property int tabIndex: shellRoot.activeHudTab === "media" ? 1 : (shellRoot.activeHudTab === "notifications" ? 2 : (shellRoot.activeHudTab === "calendar" ? 3 : 0))
     property int calYear: (new Date()).getFullYear()
@@ -31,7 +32,8 @@ PanelWindow {
         property bool _entered: false
         Component.onCompleted: Qt.callLater(function() { _entered = true; })
         readonly property bool isOpen: shellRoot.statsHudOpen && _entered
-        readonly property int targetHeight: hudMainCol.implicitHeight + 28
+        readonly property int activeTabHeight: tabIndex === 0 ? perfTab.implicitHeight : (tabIndex === 1 ? mediaTab.implicitHeight : (tabIndex === 2 ? notifTab.implicitHeight : calTab.implicitHeight))
+        readonly property int targetHeight: 46 + 1 + 24 + 28 + activeTabHeight
         readonly property real edgeFactor: Math.max(0.0, Math.min(1.0, statsBody.height / 24.0))
         opacity: isOpen ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -103,6 +105,7 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             iconSize: 15
                                             strokeColor: active ? shellRoot.themeAccent : shellRoot.themeTextMuted
+                                            iconName: modelData.id === "performance" ? "performance" : (modelData.id === "media" ? "music" : (modelData.id === "notifications" ? "bell" : "calendar"))
                                             svgPath: modelData.svg
                                         }
 
@@ -150,17 +153,16 @@ PanelWindow {
 
                 Rectangle { width: parent.width; height: 1; color: shellRoot.themeRim }
 
-                // Buttery Horizontal Slide Viewport
+                // Buttery Horizontal Slide Viewport (single smooth OutQuint curve, no double-chasing)
                 Item {
                     id: tabViewport
                     width: parent.width
-                    height: tabIndex === 0 ? perfTab.implicitHeight : (tabIndex === 1 ? mediaTab.implicitHeight : (tabIndex === 2 ? notifTab.implicitHeight : calTab.implicitHeight))
+                    height: statsHudCard.activeTabHeight
                     clip: true
-                    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
                     Row {
                         x: -tabIndex * tabViewport.width
-                        Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
 
                         // TAB 1: Performance (CPU, RAM, plus GPU & Heat if hardware exists)
                         Item {
