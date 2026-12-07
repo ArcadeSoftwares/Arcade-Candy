@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define IPC_TARGET "/etc/arcade-candy/desktop/shell.qml"
 
@@ -28,6 +30,7 @@ static const PageDef PAGES[] = {
     {"dock", "Desktop & Dock", "view-grid-symbolic", "Workspace"},
     {"lockscreen", "Screen Locking", "system-lock-screen-symbolic", "Security & Privacy"},
     {"datetime", "Date & Time", "preferences-system-time-symbolic", "Language & Time"},
+    {"users", "Users & Accounts", "system-users-symbolic", "System"},
     {"about", "About this System", "help-about-symbolic", "System"},
     {"power", "Session & Power", "system-shutdown-symbolic", "System"},
 };
@@ -136,6 +139,7 @@ typedef struct {
     gint64 suppress_ipc_until;
     char *min_anim;
     char *open_anim;
+    char *initial_page;
 
     /* Quick Settings widgets */
     GtkToggleButton *q_btn_light;
@@ -213,6 +217,18 @@ typedef struct {
     AdwActionRow *about_gpu_row;
     AdwActionRow *about_hw_row;
     AdwActionRow *about_load_row;
+
+    /* Users & Accounts */
+    AdwAvatar *user_avatar;
+    AdwActionRow *user_profile_row;
+    AdwPreferencesGroup *users_list_group;
+    GPtrArray *user_rows;
+    AdwEntryRow *new_user_fullname;
+    AdwEntryRow *new_user_name;
+    AdwComboRow *new_user_role;
+    AdwPasswordEntryRow *new_user_pass;
+    AdwPasswordEntryRow *new_user_confirm;
+    AdwActionRow *new_user_status_row;
 } AppCtx;
 
 static void spawn_argv(const char *const *argv) {
@@ -1315,6 +1331,297 @@ static GtkScale *make_slider(double min, double max, double step, double val,
     return sc;
 }
 
+/* --- Users & Profile Picture Helpers --- */
+static gboolean is_user_in_wheel(const char *username) {
+    if (!username || !username[0]) return FALSE;
+    g_autofree char *grp = NULL;
+    if (!g_file_get_contents("/etc/group", &grp, NULL, NULL)) return FALSE;
+    g_auto(GStrv) lines = g_strsplit(grp, "\n", -1);
+    for (int i = 0; lines[i]; i++) {
+        if (g_str_has_prefix(lines[i], "wheel:")) {
+            g_auto(GStrv) fields = g_strsplit(lines[i], ":", 4);
+            if (fields[0] && fields[1] && fields[2] && fields[3]) {
+                g_auto(GStrv) members = g_strsplit(fields[3], ",", -1);
+                for (int j = 0; members[j]; j++) {
+                    if (g_strcmp0(g_strstrip(members[j]), username) == 0) return TRUE;
+                }
+            }
+            break;
+        }
+    }
+    return FALSE;
+}
+
+static char *find_avatar_for_user(const char *username) {
+    if (!username || !username[0]) return NULL;
+    g_autofree char *acct = g_strdup_printf("/var/lib/AccountsService/icons/%s", username);
+    if (g_file_test(acct, G_FILE_TEST_IS_REGULAR)) return g_steal_pointer(&acct);
+    if (g_strcmp0(username, g_get_user_name()) == 0) {
+        const char *home = g_get_home_dir();
+        g_autofree char *face = g_build_filename(home, ".face", NULL);
+        if (g_file_test(face, G_FILE_TEST_IS_REGULAR)) return g_steal_pointer(&face);
+        g_autofree char *face_icon = g_build_filename(home, ".face.icon", NULL);
+        if (g_file_test(face_icon, G_FILE_TEST_IS_REGULAR)) return g_steal_pointer(&face_icon);
+    } else {
+        g_autofree char *home_face = g_strdup_printf("/home/%s/.face", username);
+        if (g_file_test(home_face, G_FILE_TEST_IS_REGULAR)) return g_steal_pointer(&home_face);
+    }
+    return NULL;
+}
+
+static void apply_avatar_to_widget(AdwAvatar *avatar, const char *username) {
+    if (!avatar) return;
+    adw_avatar_set_text(avatar, username ? username : "User");
+    g_autofree char *path = find_avatar_for_user(username);
+    if (path) {
+        g_autoptr(GdkTexture) tex = gdk_texture_new_from_filename(path, NULL);
+        adw_avatar_set_custom_image(avatar, tex ? GDK_PAINTABLE(tex) : NULL);
+    } else {
+        adw_avatar_set_custom_image(avatar, NULL);
+    }
+}
+
+static void refresh_users_list(AppCtx *ctx);
+
+static void refresh_current_avatar(AppCtx *ctx) {
+    if (!ctx->user_avatar || !ctx->user_profile_row) return;
+    apply_avatar_to_widget(ctx->user_avatar, ctx->current_user);
+    gboolean is_admin = is_user_in_wheel(ctx->current_user);
+    adw_action_row_set_subtitle(ctx->user_profile_row, is_admin ? "Administrator (sudo)" : "Standard User");
+}
+
+static void on_avatar_dialog_done(GObject *src, GAsyncResult *res, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    g_autoptr(GError) err = NULL;
+    g_autoptr(GFile) file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, &err);
+    if (!file) return;
+
+    g_autofree char *src_path = g_file_get_path(file);
+    if (!src_path) return;
+
+    const char *home = g_get_home_dir();
+    g_autofree char *face_path = g_build_filename(home, ".face", NULL);
+    g_autoptr(GFile) dst_face = g_file_new_for_path(face_path);
+    g_file_copy(file, dst_face, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, NULL);
+    chmod(face_path, 0644);
+
+    /* Also install into AccountsService icons so greeter & lockscreen can read it */
+    g_autofree char *acct_path = g_strdup_printf("/var/lib/AccountsService/icons/%s", ctx->current_user);
+    g_autoptr(GFile) dst_acct = g_file_new_for_path(acct_path);
+    if (!g_file_copy(file, dst_acct, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, NULL)) {
+        const char *argv[] = {"pkexec", "install", "-Dm644", src_path, acct_path, NULL};
+        g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_NONE, NULL);
+        if (proc) g_subprocess_wait(proc, NULL, NULL);
+    } else {
+        chmod(acct_path, 0644);
+    }
+
+    refresh_current_avatar(ctx);
+    refresh_users_list(ctx);
+}
+
+static void on_choose_avatar_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    AppCtx *ctx = user_data;
+    g_autoptr(GtkFileDialog) dlg = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dlg, "Choose Profile Picture");
+    g_autoptr(GtkFileFilter) filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "Images");
+    gtk_file_filter_add_mime_type(filter, "image/png");
+    gtk_file_filter_add_mime_type(filter, "image/jpeg");
+    gtk_file_filter_add_mime_type(filter, "image/webp");
+    g_autoptr(GListStore) filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    g_list_store_append(filters, filter);
+    gtk_file_dialog_set_filters(dlg, G_LIST_MODEL(filters));
+    gtk_file_dialog_open(dlg, GTK_WINDOW(ctx->win), NULL, on_avatar_dialog_done, ctx);
+}
+
+static void on_remove_avatar_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    AppCtx *ctx = user_data;
+    const char *home = g_get_home_dir();
+    g_autofree char *face_path = g_build_filename(home, ".face", NULL);
+    g_autofree char *face_icon = g_build_filename(home, ".face.icon", NULL);
+    unlink(face_path);
+    unlink(face_icon);
+    g_autofree char *acct_path = g_strdup_printf("/var/lib/AccountsService/icons/%s", ctx->current_user);
+    if (g_file_test(acct_path, G_FILE_TEST_EXISTS)) {
+        if (unlink(acct_path) != 0) {
+            const char *argv[] = {"pkexec", "rm", "-f", acct_path, NULL};
+            g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_NONE, NULL);
+            if (proc) g_subprocess_wait(proc, NULL, NULL);
+        }
+    }
+    refresh_current_avatar(ctx);
+    refresh_users_list(ctx);
+}
+
+static void on_user_admin_toggled(GtkSwitch *sw, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    AppCtx *ctx = user_data;
+    if (ctx->syncing) return;
+    const char *uname = g_object_get_data(G_OBJECT(sw), "target-user");
+    if (!uname) return;
+    gboolean want_admin = gtk_switch_get_active(sw);
+    const char *argv_add[] = {"pkexec", "usermod", "-aG", "wheel", uname, NULL};
+    const char *argv_del[] = {"pkexec", "gpasswd", "-d", uname, "wheel", NULL};
+    g_autoptr(GSubprocess) proc = g_subprocess_newv(want_admin ? argv_add : argv_del, G_SUBPROCESS_FLAGS_NONE, NULL);
+    if (proc) g_subprocess_wait(proc, NULL, NULL);
+    refresh_current_avatar(ctx);
+    refresh_users_list(ctx);
+}
+
+static void on_user_delete_clicked(GtkButton *btn, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    const char *uname = g_object_get_data(G_OBJECT(btn), "target-user");
+    if (!uname || g_strcmp0(uname, ctx->current_user) == 0) return;
+    g_autofree char *acct = g_strdup_printf("/var/lib/AccountsService/icons/%s", uname);
+    const char *argv[] = {"pkexec", "sh", "-c", "userdel -r \"$1\" && rm -f \"$2\"", "_", uname, acct, NULL};
+    g_autoptr(GSubprocess) proc = g_subprocess_newv(argv, G_SUBPROCESS_FLAGS_NONE, NULL);
+    if (proc) g_subprocess_wait(proc, NULL, NULL);
+    refresh_users_list(ctx);
+}
+
+static void refresh_users_list(AppCtx *ctx) {
+    if (!ctx->users_list_group || !ctx->user_rows) return;
+    ctx->syncing = TRUE;
+    for (guint i = 0; i < ctx->user_rows->len; i++) {
+        adw_preferences_group_remove(ctx->users_list_group, GTK_WIDGET(g_ptr_array_index(ctx->user_rows, i)));
+    }
+    g_ptr_array_set_size(ctx->user_rows, 0);
+
+    gboolean current_is_admin = is_user_in_wheel(ctx->current_user);
+    g_autofree char *passwd = NULL;
+    if (!g_file_get_contents("/etc/passwd", &passwd, NULL, NULL)) {
+        ctx->syncing = FALSE;
+        return;
+    }
+
+    g_auto(GStrv) lines = g_strsplit(passwd, "\n", -1);
+    for (int i = 0; lines[i]; i++) {
+        if (!lines[i][0]) continue;
+        g_auto(GStrv) f = g_strsplit(lines[i], ":", 7);
+        if (!f[0] || !f[1] || !f[2] || !f[3] || !f[4]) continue;
+        long uid = strtol(f[2], NULL, 10);
+        if (uid < 1000 || uid >= 60000 || g_strcmp0(f[0], "nobody") == 0) continue;
+
+        const char *uname = f[0];
+        const char *gecos = (f[4][0]) ? f[4] : uname;
+        gboolean u_admin = is_user_in_wheel(uname);
+
+        AdwActionRow *row = ADW_ACTION_ROW(adw_action_row_new());
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), gecos);
+        g_autofree char *sub = g_strdup_printf("@%s · %s", uname, u_admin ? "Administrator" : "Standard User");
+        adw_action_row_set_subtitle(row, sub);
+
+        AdwAvatar *av = ADW_AVATAR(adw_avatar_new(34, uname, TRUE));
+        apply_avatar_to_widget(av, uname);
+        adw_action_row_add_prefix(row, GTK_WIDGET(av));
+
+        if (current_is_admin) {
+            GtkWidget *role_lbl = gtk_label_new("Admin");
+            gtk_widget_add_css_class(role_lbl, "dim-label");
+            GtkSwitch *sw = GTK_SWITCH(gtk_switch_new());
+            gtk_widget_set_valign(GTK_WIDGET(sw), GTK_ALIGN_CENTER);
+            gtk_switch_set_active(sw, u_admin);
+            gtk_widget_set_tooltip_text(GTK_WIDGET(sw), "Grant or revoke Administrator (sudo) access");
+            if (g_strcmp0(uname, ctx->current_user) == 0) {
+                gtk_widget_set_sensitive(GTK_WIDGET(sw), FALSE);
+            } else {
+                g_object_set_data_full(G_OBJECT(sw), "target-user", g_strdup(uname), g_free);
+                g_signal_connect(sw, "notify::active", G_CALLBACK(on_user_admin_toggled), ctx);
+            }
+            adw_action_row_add_suffix(row, role_lbl);
+            adw_action_row_add_suffix(row, GTK_WIDGET(sw));
+
+            if (g_strcmp0(uname, ctx->current_user) != 0) {
+                GtkWidget *del_btn = gtk_button_new_from_icon_name("user-trash-symbolic");
+                gtk_widget_add_css_class(del_btn, "flat");
+                gtk_widget_set_valign(del_btn, GTK_ALIGN_CENTER);
+                gtk_widget_set_tooltip_text(del_btn, "Delete User");
+                g_object_set_data_full(G_OBJECT(del_btn), "target-user", g_strdup(uname), g_free);
+                g_signal_connect(del_btn, "clicked", G_CALLBACK(on_user_delete_clicked), ctx);
+                adw_action_row_add_suffix(row, del_btn);
+            }
+        }
+
+        adw_preferences_group_add(ctx->users_list_group, GTK_WIDGET(row));
+        g_ptr_array_add(ctx->user_rows, row);
+    }
+    ctx->syncing = FALSE;
+}
+
+static gboolean is_valid_username(const char *u) {
+    if (!u || !u[0]) return FALSE;
+    if (!(g_ascii_islower(u[0]) || u[0] == '_')) return FALSE;
+    for (int i = 1; u[i]; i++) {
+        if (i >= 32) return FALSE;
+        if (!(g_ascii_islower(u[i]) || g_ascii_isdigit(u[i]) || u[i] == '_' || u[i] == '-')) return FALSE;
+    }
+    return TRUE;
+}
+
+static void on_create_user_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    AppCtx *ctx = user_data;
+    if (!is_user_in_wheel(ctx->current_user)) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row, "Administrator privileges required to create users.");
+        return;
+    }
+
+    const char *fullname = gtk_editable_get_text(GTK_EDITABLE(ctx->new_user_fullname));
+    const char *uname = gtk_editable_get_text(GTK_EDITABLE(ctx->new_user_name));
+    const char *pass = gtk_editable_get_text(GTK_EDITABLE(ctx->new_user_pass));
+    const char *confirm = gtk_editable_get_text(GTK_EDITABLE(ctx->new_user_confirm));
+    guint role_idx = adw_combo_row_get_selected(ctx->new_user_role);
+    const char *groups = (role_idx == 1)
+        ? "wheel,audio,video,network,storage,optical,lp,power,users"
+        : "audio,video,network,storage,optical,users";
+
+    if (!is_valid_username(uname)) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row, "Invalid username (use lowercase letters, digits, _ or -).");
+        return;
+    }
+    if (!pass || !pass[0]) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row, "Password cannot be empty.");
+        return;
+    }
+    if (g_strcmp0(pass, confirm) != 0) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row, "Passwords do not match.");
+        return;
+    }
+
+    const char *gecos = (fullname && fullname[0]) ? fullname : uname;
+    const char *argv[] = {
+        "pkexec", "sh", "-c",
+        "useradd -m -s /bin/zsh -c \"$2\" -G \"$3\" \"$1\" && chpasswd",
+        "_", uname, gecos, groups, NULL
+    };
+    g_autoptr(GError) err = NULL;
+    g_autoptr(GSubprocess) proc = g_subprocess_newv(
+        argv, G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE, &err);
+    if (!proc) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row, err ? err->message : "Failed to launch pkexec.");
+        return;
+    }
+    g_autofree char *pw_input = g_strdup_printf("%s:%s\n", uname, pass);
+    g_autofree char *stderr_buf = NULL;
+    if (!g_subprocess_communicate_utf8(proc, pw_input, NULL, NULL, &stderr_buf, &err) ||
+        !g_subprocess_get_successful(proc)) {
+        adw_action_row_set_subtitle(ctx->new_user_status_row,
+                                    (stderr_buf && stderr_buf[0]) ? stderr_buf : "Could not create user.");
+        return;
+    }
+
+    gtk_editable_set_text(GTK_EDITABLE(ctx->new_user_fullname), "");
+    gtk_editable_set_text(GTK_EDITABLE(ctx->new_user_name), "");
+    gtk_editable_set_text(GTK_EDITABLE(ctx->new_user_pass), "");
+    gtk_editable_set_text(GTK_EDITABLE(ctx->new_user_confirm), "");
+    g_autofree char *ok_msg = g_strdup_printf("Created %s (%s).", uname, role_idx == 1 ? "Administrator" : "Standard");
+    adw_action_row_set_subtitle(ctx->new_user_status_row, ok_msg);
+    refresh_users_list(ctx);
+}
+
 /* --- UI Pages --- */
 static void build_pages(AppCtx *ctx) {
     /* 0. Quick Settings (KDE-style landing page) */
@@ -1761,6 +2068,74 @@ static void build_pages(AppCtx *ctx) {
     adw_preferences_page_add(dt_page, dt_grp);
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(dt_page), "datetime");
 
+    /* 11b. Users & Accounts (Profile Picture + Admin/Standard User Management) */
+    AdwPreferencesPage *users_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+
+    AdwPreferencesGroup *cur_user_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(cur_user_grp, "Your Account");
+    ctx->user_profile_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->user_profile_row), ctx->current_user);
+    ctx->user_avatar = ADW_AVATAR(adw_avatar_new(48, ctx->current_user, TRUE));
+    adw_action_row_add_prefix(ctx->user_profile_row, GTK_WIDGET(ctx->user_avatar));
+
+    GtkWidget *pic_btn = gtk_button_new_with_label("Change Picture");
+    gtk_widget_set_valign(pic_btn, GTK_ALIGN_CENTER);
+    g_signal_connect(pic_btn, "clicked", G_CALLBACK(on_choose_avatar_clicked), ctx);
+    GtkWidget *rm_pic_btn = gtk_button_new_with_label("Remove");
+    gtk_widget_add_css_class(rm_pic_btn, "flat");
+    gtk_widget_set_valign(rm_pic_btn, GTK_ALIGN_CENTER);
+    g_signal_connect(rm_pic_btn, "clicked", G_CALLBACK(on_remove_avatar_clicked), ctx);
+    adw_action_row_add_suffix(ctx->user_profile_row, pic_btn);
+    adw_action_row_add_suffix(ctx->user_profile_row, rm_pic_btn);
+    adw_preferences_group_add(cur_user_grp, GTK_WIDGET(ctx->user_profile_row));
+    adw_preferences_page_add(users_page, cur_user_grp);
+
+    ctx->users_list_group = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(ctx->users_list_group, "Other & System Accounts");
+    adw_preferences_group_set_description(ctx->users_list_group, "Only Administrators (wheel) can use sudo or create accounts.");
+    adw_preferences_page_add(users_page, ctx->users_list_group);
+
+    AdwPreferencesGroup *create_user_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(create_user_grp, "Create New User");
+    gboolean cur_is_admin = is_user_in_wheel(ctx->current_user);
+    gtk_widget_set_sensitive(GTK_WIDGET(create_user_grp), cur_is_admin);
+
+    ctx->new_user_fullname = ADW_ENTRY_ROW(adw_entry_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_fullname), "Full Name");
+    ctx->new_user_name = ADW_ENTRY_ROW(adw_entry_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_name), "Username");
+
+    ctx->new_user_role = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_role), "Account Type");
+    const char *const role_labels[] = {"Standard (No sudo)", "Administrator (sudo)", NULL};
+    adw_combo_row_set_model(ctx->new_user_role, G_LIST_MODEL(gtk_string_list_new(role_labels)));
+
+    ctx->new_user_pass = ADW_PASSWORD_ENTRY_ROW(adw_password_entry_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_pass), "Password");
+    ctx->new_user_confirm = ADW_PASSWORD_ENTRY_ROW(adw_password_entry_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_confirm), "Confirm Password");
+
+    ctx->new_user_status_row = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ctx->new_user_status_row), "Create Account");
+    adw_action_row_set_subtitle(ctx->new_user_status_row, cur_is_admin ? "Ready" : "Administrator access required");
+    GtkWidget *create_btn = gtk_button_new_with_label("Create");
+    gtk_widget_add_css_class(create_btn, "suggested-action");
+    gtk_widget_set_valign(create_btn, GTK_ALIGN_CENTER);
+    g_signal_connect(create_btn, "clicked", G_CALLBACK(on_create_user_clicked), ctx);
+    adw_action_row_add_suffix(ctx->new_user_status_row, create_btn);
+
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_fullname));
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_name));
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_role));
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_pass));
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_confirm));
+    adw_preferences_group_add(create_user_grp, GTK_WIDGET(ctx->new_user_status_row));
+    adw_preferences_page_add(users_page, create_user_grp);
+
+    refresh_current_avatar(ctx);
+    refresh_users_list(ctx);
+    gtk_stack_add_named(ctx->stack, GTK_WIDGET(users_page), "users");
+
     /* 12. About this System (KDE-inspired Software + Hardware + Copy Details) */
     AdwPreferencesPage *about_page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
 
@@ -1936,7 +2311,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     adw_navigation_split_view_set_content(split, ctx->content_page);
     adw_application_window_set_content(ctx->win, GTK_WIDGET(split));
 
-    navigate_to(ctx, "quick");
+    navigate_to(ctx, (ctx->initial_page && ctx->initial_page[0]) ? ctx->initial_page : "quick");
     probe_local_hardware(ctx);
     probe_wayfire_ini(ctx);
     probe_displays(ctx);
@@ -1945,6 +2320,28 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
 
     fetch_state_async(ctx);
     g_timeout_add(1500, on_poll_timer, ctx);
+}
+
+static int on_command_line(GApplication *app, GApplicationCommandLine *cmdline, gpointer user_data) {
+    AppCtx *ctx = user_data;
+    int argc = 0;
+    g_auto(GStrv) argv = g_application_command_line_get_arguments(cmdline, &argc);
+    const char *req_page = NULL;
+    for (int i = 1; i < argc; i++) {
+        if ((g_strcmp0(argv[i], "--page") == 0 || g_strcmp0(argv[i], "-p") == 0) && i + 1 < argc) {
+            req_page = argv[++i];
+        } else if (argv[i][0] != '-') {
+            req_page = argv[i];
+        }
+    }
+    if (req_page && req_page[0]) {
+        set_str(&ctx->initial_page, req_page);
+    }
+    g_application_activate(app);
+    if (ctx->win && req_page && req_page[0]) {
+        navigate_to(ctx, req_page);
+    }
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -1963,7 +2360,7 @@ int main(int argc, char **argv) {
     ctx.dock_translucent = TRUE;
     ctx.dock_magnify = TRUE;
     ctx.dock_icon_size = 48;
-    ctx.anim_scale = 1.0;
+    ctx.anim_scale = 0.25;
     ctx.desktop_icon_size = g_strdup("medium");
     ctx.desktop_sort = g_strdup("name");
     ctx.natural_scroll = TRUE;
@@ -1989,9 +2386,11 @@ int main(int argc, char **argv) {
     ctx.wifi_ssids = g_ptr_array_new_with_free_func(g_free);
     ctx.wifi_active = g_array_new(FALSE, FALSE, sizeof(gboolean));
     ctx.wifi_net_rows = g_ptr_array_new();
+    ctx.user_rows = g_ptr_array_new();
     ctx.display_modes = g_ptr_array_new_with_free_func(g_free);
 
-    g_autoptr(AdwApplication) app = adw_application_new("org.arcadecandy.Settings", G_APPLICATION_DEFAULT_FLAGS);
+    g_autoptr(AdwApplication) app = adw_application_new("org.arcadecandy.Settings", G_APPLICATION_HANDLES_COMMAND_LINE);
     g_signal_connect(app, "activate", G_CALLBACK(on_activate), &ctx);
+    g_signal_connect(app, "command-line", G_CALLBACK(on_command_line), &ctx);
     return g_application_run(G_APPLICATION(app), argc, argv);
 }

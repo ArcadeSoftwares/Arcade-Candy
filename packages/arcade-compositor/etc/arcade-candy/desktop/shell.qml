@@ -596,6 +596,8 @@ ShellRoot {
         root.appMenuOpen = next;
         if (next && !installedAppsProc.running)
             installedAppsProc.running = true;
+        if (next && !userInfoProc.running)
+            userInfoProc.running = true;
     }
 
     function toggleSettings() {

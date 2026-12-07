@@ -89,6 +89,7 @@ ShellRoot {
     readonly property color themeMutedText: isDarkTheme ? "#9CA3AF" : "#64748B"
 
     readonly property bool isGuestUser: username.trim() === "arcade"
+    property string userAvatarPath: ""
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
     readonly property int batteryPercent: hasBattery ? Math.min(100, Math.max(0, Math.round((UPower.displayDevice.percentage || 0) * 100))) : 0
     readonly property bool batteryCharging: UPower.displayDevice.state === UPowerDeviceState.Charging || UPower.displayDevice.state === UPowerDeviceState.FullyCharged
@@ -199,11 +200,22 @@ ShellRoot {
         Component.onCompleted: running = true
     }
 
+    Process {
+        id: syncAvatarProc
+        command: ["sh", "-c", "for p in \"$HOME/.face\" \"$HOME/.face.icon\" \"/var/lib/AccountsService/icons/$USER\"; do [ -f \"$p\" ] && echo \"$p\" && exit 0; done; echo ''"]
+        stdout: StdioCollector {
+            onStreamFinished: root.userAvatarPath = text.trim()
+        }
+        Component.onCompleted: running = true
+    }
+
     function syncLockState() {
         if (!syncWpProc.running)
             syncWpProc.running = true;
         if (!syncThemeProc.running)
             syncThemeProc.running = true;
+        if (!syncAvatarProc.running)
+            syncAvatarProc.running = true;
     }
 
     function formatDuration(seconds) {
@@ -318,6 +330,17 @@ ShellRoot {
         clip: true
 
         Image {
+            id: customAvatarImg
+            visible: !avatarRoot.isGuest && root.userAvatarPath !== "" && status === Image.Ready
+            anchors.fill: parent
+            source: root.userAvatarPath ? ("file://" + root.userAvatarPath) : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 96
+            sourceSize.height: 96
+            smooth: true
+        }
+
+        Image {
             id: arcadeLogoImg
             visible: avatarRoot.isGuest && status === Image.Ready
             anchors.fill: parent
@@ -334,7 +357,7 @@ ShellRoot {
 
         Canvas {
             anchors.fill: parent
-            visible: !avatarRoot.isGuest || arcadeLogoImg.status !== Image.Ready
+            visible: (!avatarRoot.isGuest && !customAvatarImg.visible) || (avatarRoot.isGuest && arcadeLogoImg.status !== Image.Ready)
             property bool guestMode: avatarRoot.isGuest
             onGuestModeChanged: requestPaint()
             onPaint: {

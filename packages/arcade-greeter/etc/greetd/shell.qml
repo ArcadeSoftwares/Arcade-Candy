@@ -42,6 +42,7 @@ ShellRoot {
     }
 
     property var availableUsers: ["arcade"]
+    property var userAvatars: ({})
     property string selectedUser: "arcade"
     property var availableSessions: [{ name: "Arcade Candy", exec: "arcade-session" }]
     property string selectedSessionName: "Arcade Candy"
@@ -116,6 +117,23 @@ ShellRoot {
                 root.availableUsers = found;
                 if (found.indexOf(root.selectedUser) < 0)
                     root.selectedUser = found[0];
+            }
+        }
+    }
+
+    Process {
+        id: avatarsProc
+        running: true
+        command: ["sh", "-c", "for u in $(awk -F: '$3>=1000 && $3<60000 {print $1}' /etc/passwd 2>/dev/null); do for p in \"/var/lib/AccountsService/icons/$u\" \"/home/$u/.face\"; do if [ -f \"$p\" ]; then printf '%s\\t%s\\n' \"$u\" \"$p\"; break; fi; done; done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const map = {};
+                const lines = text.trim().split("\n");
+                for (let i = 0; i < lines.length; i++) {
+                    const p = lines[i].split("\t");
+                    if (p.length >= 2 && p[0] && p[1]) map[p[0]] = p[1];
+                }
+                root.userAvatars = map;
             }
         }
     }
@@ -359,6 +377,8 @@ ShellRoot {
         id: avatarRoot
         property bool isGuest: true
         property real size: 34
+        property string username: root.selectedUser
+        readonly property string avatarPath: (!isGuest && username && root.userAvatars[username]) ? root.userAvatars[username] : ""
 
         width: size
         height: size
@@ -368,6 +388,17 @@ ShellRoot {
         border.color: "#18000000"
         antialiasing: true
         clip: true
+
+        Image {
+            id: customAvatarImg
+            visible: !avatarRoot.isGuest && avatarRoot.avatarPath !== "" && status === Image.Ready
+            anchors.fill: parent
+            source: avatarRoot.avatarPath ? ("file://" + avatarRoot.avatarPath) : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 96
+            sourceSize.height: 96
+            smooth: true
+        }
 
         Image {
             id: arcadeLogoImg
@@ -386,7 +417,7 @@ ShellRoot {
 
         VectorIcon {
             anchors.centerIn: parent
-            visible: !avatarRoot.isGuest
+            visible: !avatarRoot.isGuest && !customAvatarImg.visible
             iconSize: avatarRoot.size * 0.56
             strokeColor: "#334155"
             svgPath: "M20 21 L20 19 A4 4 0 0 0 16 15 L8 15 A4 4 0 0 0 4 19 L4 21 M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11"
@@ -1247,6 +1278,7 @@ ShellRoot {
                                         anchors.centerIn: parent
                                         size: 80
                                         isGuest: pickerUserCol.isGuest
+                                        username: modelData
                                         scale: pickerUserMouse.containsMouse ? 1.05 : 1.0
                                         Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                     }
