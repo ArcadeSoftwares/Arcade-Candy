@@ -748,7 +748,7 @@ PanelWindow {
 
                     // Do Not Disturb Pill
                     Rectangle {
-                        width: (parent.width - 10) / 2
+                        width: shellRoot.hasArcadeConnect ? ((parent.width - 10) / 2) : parent.width
                         height: 46
                         radius: 23
                         color: shellRoot.dndEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
@@ -784,8 +784,9 @@ PanelWindow {
                         }
                     }
 
-                    // Arcade Connect On/Off Pill
+                    // Arcade Connect On/Off Pill (shown when arcade-connect is installed)
                     Rectangle {
+                        visible: shellRoot.hasArcadeConnect
                         width: (parent.width - 10) / 2
                         height: 46
                         radius: 23

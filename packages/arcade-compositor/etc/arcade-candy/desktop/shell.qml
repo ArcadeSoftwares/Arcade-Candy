@@ -291,6 +291,7 @@ ShellRoot {
 
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
+    property bool hasArcadeConnect: false
     property bool arcadeConnectEnabled: false
     property bool dndEnabled: false
     property bool osdOpen: false
@@ -998,7 +999,8 @@ ShellRoot {
             "if [ \"$gpu\" = \"-1\" ] && command -v nvidia-smi >/dev/null 2>&1; then gpu=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' '); fi; " +
             "temp=-1; for h in /sys/class/hwmon/hwmon*; do n=$(cat \"$h/name\" 2>/dev/null); case \"$n\" in coretemp|k10temp|zenpower|cpu_thermal|acpitz) t=$(cat \"$h/temp1_input\" 2>/dev/null); [ -n \"$t\" ] && temp=$((t/1000)) && break ;; esac; done; " +
             "if [ \"$temp\" = \"-1\" ]; then for z in /sys/class/thermal/thermal_zone*/temp; do [ -f \"$z\" ] && t=$(cat \"$z\" 2>/dev/null) && [ \"$t\" -gt 1000 ] 2>/dev/null && temp=$((t/1000)) && break; done; fi; " +
-            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}|${has_wifi}|${gpu}|${temp}\""
+            "has_ac=0; command -v arcade-connect >/dev/null 2>&1 && has_ac=1; " +
+            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}|${has_wifi}|${gpu}|${temp}|${has_ac}\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -1020,6 +1022,7 @@ ShellRoot {
                 root.hasBluetooth = p[7] === "1";
                 root.btPowered = p[8] === "1";
                 root.hasWifi = p.length > 9 ? (p[9] === "1") : root.wifiUp;
+                if (p.length > 12) root.hasArcadeConnect = (p[12] === "1");
                 const gv = p.length > 10 ? parseInt(p[10], 10) : -1;
                 if (!isNaN(gv) && gv >= 0) {
                     root.hasGpu = true;
@@ -1199,7 +1202,7 @@ ShellRoot {
             "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/Connect.png' " +
             "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
-            "  if [ \"$bin\" = \"arcade-settings\" ] || [ \"$bin\" = \"arcade-connect\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
+            "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
             "  fi; " +
             "done"
