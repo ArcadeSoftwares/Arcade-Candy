@@ -145,31 +145,48 @@ Scope {
                 }
             }
 
-            // CENTER: Full Day, Date & Time (click toggles System/Media HUD)
-            Rectangle {
+            // CENTER: Full Day, Date & Time (hover/click opens System/Media HUD)
+            Item {
                 anchors.centerIn: parent
-                height: 26
-                width: centerClockText.implicitWidth + 20
-                radius: 13
-                color: shellRoot.statsHudOpen ? shellRoot.themePillHover : (centerClockMouse.containsMouse ? shellRoot.themePillBg : "transparent")
-                clip: true
-                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 150 } }
+                height: 31
+                width: centerClockPill.width
 
-                Text {
-                    id: centerClockText
+                Rectangle {
+                    id: centerClockPill
                     anchors.centerIn: parent
-                    text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, shellRoot.use24HourClock ? "HH:mm" : "h:mm AP")
-                    color: shellRoot.themeTextPrimary
-                    font.family: shellRoot.uiFont
-                    font.pixelSize: 12
-                    font.weight: Font.SemiBold
+                    height: 26
+                    width: centerClockText.implicitWidth + 20
+                    radius: 13
+                    color: shellRoot.statsHudOpen ? shellRoot.themePillHover : (centerClockHover.hovered ? shellRoot.themePillBg : "transparent")
+                    clip: true
+                    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                    Text {
+                        id: centerClockText
+                        anchors.centerIn: parent
+                        text: Qt.formatDate(clock.date, "ddd MMM d") + "  " + Qt.formatTime(clock.date, shellRoot.use24HourClock ? "HH:mm" : "h:mm AP")
+                        color: shellRoot.themeTextPrimary
+                        font.family: shellRoot.uiFont
+                        font.pixelSize: 12
+                        font.weight: Font.SemiBold
+                    }
+                }
+
+                HoverHandler {
+                    id: centerClockHover
+                    onHoveredChanged: {
+                        shellRoot.statsTriggerHovered = hovered;
+                        if (hovered && !shellRoot.statsHudOpen) {
+                            shellRoot.closeAllPopups();
+                            shellRoot.statsHudOpen = true;
+                        }
+                    }
                 }
 
                 MouseArea {
                     id: centerClockMouse
                     anchors.fill: parent
-                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         const next = !shellRoot.statsHudOpen;
@@ -180,21 +197,26 @@ Scope {
             }
 
             // RIGHT: Notification/Windows + Wi-Fi + Bluetooth + Battery (laptop)
-            Rectangle {
-                id: rightStatusCluster
+            Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                height: 26
-                width: rightStatusRow.implicitWidth + 16
-                radius: 13
-                color: shellRoot.controlMenuOpen ? shellRoot.themePillHover : (rightStatusMouse.containsMouse ? shellRoot.themePillBg : "transparent")
-                Behavior on color { ColorAnimation { duration: 150 } }
+                height: 31
+                width: rightStatusCluster.width
 
-                Row {
-                    id: rightStatusRow
+                Rectangle {
+                    id: rightStatusCluster
                     anchors.centerIn: parent
-                    spacing: 11
+                    height: 26
+                    width: rightStatusRow.implicitWidth + 16
+                    radius: 13
+                    color: shellRoot.controlMenuOpen ? shellRoot.themePillHover : (rightStatusHover.hovered ? shellRoot.themePillBg : "transparent")
+                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                    Row {
+                        id: rightStatusRow
+                        anchors.centerIn: parent
+                        spacing: 11
 
                     // Open windows / bell indicator
                     VectorIcon {
@@ -228,14 +250,7 @@ Scope {
                     Row {
                         visible: shellRoot.hasBattery
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        VectorIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconSize: 14
-                            strokeColor: shellRoot.batteryCharging ? "#4ADE80" : (shellRoot.batteryPct <= 20 ? "#F87171" : shellRoot.themeTextPrimary)
-                            svgPath: "M2 7 L18 7 L18 17 L2 17 Z M22 10 L22 14"
-                        }
+                        spacing: 5
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -245,13 +260,45 @@ Scope {
                             font.pixelSize: 11
                             font.weight: Font.Medium
                         }
+
+                        Item {
+                            width: 24; height: 13
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle {
+                                x: 0; y: 1; width: 20; height: 11; radius: 3
+                                color: "transparent"
+                                border.width: 1.4
+                                border.color: shellRoot.themeTextPrimary
+                                Rectangle {
+                                    x: 2; y: 2; height: 7; radius: 1.2
+                                    width: Math.max(2, 16 * Math.min(100, shellRoot.batteryPct) / 100)
+                                    color: shellRoot.batteryCharging ? "#4ADE80" : (shellRoot.batteryPct <= 20 ? "#EF4444" : shellRoot.themeTextPrimary)
+                                }
+                            }
+                            Rectangle {
+                                x: 21; y: 4; width: 2; height: 5; radius: 1
+                                color: shellRoot.themeTextMuted
+                            }
+                        }
+                    }
+                }
+
+                HoverHandler {
+                    id: rightStatusHover
+                    onHoveredChanged: {
+                        shellRoot.controlTriggerHovered = hovered;
+                        if (hovered && !shellRoot.controlMenuOpen) {
+                            shellRoot.closeAllPopups();
+                            shellRoot.controlMenuOpen = true;
+                            if (!wifiScanProc.running)
+                                wifiScanProc.running = true;
+                        }
                     }
                 }
 
                 MouseArea {
                     id: rightStatusMouse
                     anchors.fill: parent
-                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         const next = !shellRoot.controlMenuOpen;
@@ -265,15 +312,16 @@ Scope {
         }
     }
 
-    // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
+    // 2b. Transparent Click-Catcher when click-opened popups are open (hover-opened HUD/ControlCenter auto-close via hover timers)
     PanelWindow {
-        visible: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
+        visible: isPrimary && (shellRoot.systemMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
         screen: targetScreen
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         exclusionMode: ExclusionMode.Ignore
         anchors { top: true; bottom: true; left: true; right: true }
+        margins.top: 31
 
         MouseArea {
             anchors.fill: parent

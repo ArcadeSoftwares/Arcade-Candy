@@ -32,6 +32,10 @@ PanelWindow {
         }
         Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
 
+        HoverHandler {
+            onHoveredChanged: shellRoot.controlPanelHovered = hovered
+        }
+
         // Concave liquid fillets merging control center into top bar and 8px right border
         CornerFillet {
             fillColor: shellRoot.themeSurfaceSolid
@@ -101,12 +105,32 @@ PanelWindow {
                             spacing: 6
 
                             VectorIcon {
+                                visible: !shellRoot.hasBattery
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 14
                                 strokeColor: shellRoot.themeTextPrimary
-                                svgPath: shellRoot.hasBattery
-                                    ? "M2 7 L18 7 L18 17 L2 17 Z M22 10 L22 14"
-                                    : "M20 21 L20 19 A4 4 0 0 0 16 15 L8 15 A4 4 0 0 0 4 19 L4 21 M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11"
+                                svgPath: "M20 21 L20 19 A4 4 0 0 0 16 15 L8 15 A4 4 0 0 0 4 19 L4 21 M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11"
+                            }
+
+                            Item {
+                                visible: shellRoot.hasBattery
+                                width: 24; height: 13
+                                anchors.verticalCenter: parent.verticalCenter
+                                Rectangle {
+                                    x: 0; y: 1; width: 20; height: 11; radius: 3
+                                    color: "transparent"
+                                    border.width: 1.4
+                                    border.color: shellRoot.themeTextPrimary
+                                    Rectangle {
+                                        x: 2; y: 2; height: 7; radius: 1.2
+                                        width: Math.max(2, 16 * Math.min(100, shellRoot.batteryPct) / 100)
+                                        color: shellRoot.batteryCharging ? "#4ADE80" : (shellRoot.batteryPct <= 20 ? "#EF4444" : shellRoot.themeTextPrimary)
+                                    }
+                                }
+                                Rectangle {
+                                    x: 21; y: 4; width: 2; height: 5; radius: 1
+                                    color: shellRoot.themeTextMuted
+                                }
                             }
 
                             Text {

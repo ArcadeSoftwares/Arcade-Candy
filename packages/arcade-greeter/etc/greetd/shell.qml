@@ -76,7 +76,8 @@ ShellRoot {
 
     readonly property bool passwordless: selectedUser.trim() === passwordlessUser
     readonly property bool hasBattery: UPower.displayDevice.ready && UPower.displayDevice.isPresent
-    readonly property int batteryPercent: hasBattery ? Math.round(UPower.displayDevice.percentage) : 0
+    readonly property int batteryPercent: hasBattery ? Math.min(100, Math.max(0, Math.round((UPower.displayDevice.percentage || 0) * 100))) : 0
+    readonly property bool batteryCharging: UPower.displayDevice.state === UPowerDeviceState.Charging || UPower.displayDevice.state === UPowerDeviceState.FullyCharged
 
     readonly property PwNode audioSink: Pipewire.defaultAudioSink
     readonly property bool hasAudioSink: audioSink !== null && (audioSink?.ready ?? false)
@@ -703,7 +704,7 @@ ShellRoot {
                                 Rectangle {
                                     x: 2; y: 2; height: 7; radius: 1.2
                                     width: Math.max(2, 16 * Math.min(100, root.batteryPercent) / 100)
-                                    color: root.batteryPercent <= 15 ? "#EF4444" : root.themeText
+                                    color: root.batteryCharging ? "#4ADE80" : (root.batteryPercent <= 20 ? "#EF4444" : root.themeText)
                                 }
                             }
                             Rectangle {

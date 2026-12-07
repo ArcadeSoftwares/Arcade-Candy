@@ -13,12 +13,21 @@ export WLR_NO_HARDWARE_CURSORS=1
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 
 # VirtualBox VMSVGA (and other VMs without 3D acceleration) fail EGL/DRI2
-# initialization unless Mesa software rendering is enabled.
+# initialization unless Mesa software rendering is enabled, and vmwgfx
+# atomic modesetting / modifiers + threaded QSG render loop cause severe
+# cursor and full-DE flickering in VirtualBox.
 if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
     virt_type="$(systemd-detect-virt 2>/dev/null || true)"
     if [[ "$virt_type" == "oracle" ]] || grep -qs "vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
         export LIBGL_ALWAYS_SOFTWARE=1
+        export WLR_DRM_NO_ATOMIC=1
+        export WLR_DRM_NO_MODIFIERS=1
+        export QSG_RENDER_LOOP=basic
     fi
+elif [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
+    export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
+    export WLR_DRM_NO_MODIFIERS="${WLR_DRM_NO_MODIFIERS:-1}"
+    export QSG_RENDER_LOOP="${QSG_RENDER_LOOP:-basic}"
 fi
 
 WF_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
@@ -41,6 +50,9 @@ elapsed=$(( $(date +%s) - start_ts ))
 
 if [[ $rc -ne 0 && $elapsed -lt 5 ]]; then
     export LIBGL_ALWAYS_SOFTWARE=1
+    export WLR_DRM_NO_ATOMIC=1
+    export WLR_DRM_NO_MODIFIERS=1
+    export QSG_RENDER_LOOP=basic
     exec /usr/bin/wayfire -c "$WF_CFG" >>/tmp/arcade-wayfire.log 2>&1
 fi
 

@@ -268,6 +268,10 @@ ShellRoot {
     // Live system & connectivity state
     property string cpuText: "0%"
     property string ramText: "0%"
+    property string gpuText: "0%"
+    property bool hasGpu: false
+    property int cpuTemp: 0
+    property bool hasTemp: false
     property int brightnessPct: 100
     property bool hasBrightness: false
     property string netLabel: "Offline"
@@ -294,15 +298,20 @@ ShellRoot {
     property int powerCountdown: 30
     property var notifications: []
     property var notificationHistory: []
+    property var notifRemaining: ({})
     property bool notifHovered: false
     property var activeDownloads: []
     property int nextNotifId: 1
     property string activeHudTab: "performance"
     property bool statsHudOpen: false
+    property bool statsTriggerHovered: false
+    property bool statsPanelHovered: false
+    property bool controlTriggerHovered: false
+    property bool controlPanelHovered: false
     property bool appMenuOpen: false
     property bool spotlightOpen: false
     property bool settingsOpen: false
-    property real animScale: 1.0
+    property real animScale: 0.25
     property bool use24HourClock: false
     property bool naturalScroll: true
     property bool tapToClick: true
@@ -329,7 +338,17 @@ ShellRoot {
 
     readonly property var launcherCommands: {
         const cmds = [
-            { isCommand: true, name: "Candy Settings", desc: "Customize Theme, Wallpaper, Lockscreen, Dock & Animations", action: "settings", svg: "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M19.4 15 A1.65 1.65 0 0 0 19.73 16.82 L19.79 16.88 A2 2 0 1 1 16.96 19.71 L16.9 19.65 A1.65 1.65 0 0 0 15.08 19.32 A1.65 1.65 0 0 0 14.08 20.82 L14.08 21 A2 2 0 1 1 10.08 21 L10.08 20.91 A1.65 1.65 0 0 0 9 19.4 A1.65 1.65 0 0 0 7.18 19.73 L7.12 19.79 A2 2 0 1 1 4.29 16.96 L4.35 16.9 A1.65 1.65 0 0 0 4.68 15.08 A1.65 1.65 0 0 0 3.18 14.08 L3 14.08 A2 2 0 1 1 3 10.08 L3.09 10.08 A1.65 1.65 0 0 0 4.6 9 A1.65 1.65 0 0 0 4.27 7.18 L4.21 7.12 A2 2 0 1 1 7.04 4.29 L7.1 4.35 A1.65 1.65 0 0 0 8.92 4.68 A1.65 1.65 0 0 0 9.92 3.18 L9.92 3 A2 2 0 1 1 13.92 3 L13.92 3.09 A1.65 1.65 0 0 0 15 4.6 A1.65 1.65 0 0 0 16.82 4.27 L16.88 4.21 A2 2 0 1 1 19.71 7.04 L19.65 7.1 A1.65 1.65 0 0 0 19.32 8.92 A1.65 1.65 0 0 0 20.82 9.92 L21 9.92 A2 2 0 1 1 21 13.92 L20.91 13.92 A1.65 1.65 0 0 0 19.4 15 Z" },
+            { isCommand: true, name: "System Settings", desc: "Customize Theme, Wallpaper, Dock, Display, Mouse & System", action: "settings", svg: "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M19.4 15 A1.65 1.65 0 0 0 19.73 16.82 L19.79 16.88 A2 2 0 1 1 16.96 19.71 L16.9 19.65 A1.65 1.65 0 0 0 15.08 19.32 A1.65 1.65 0 0 0 14.08 20.82 L14.08 21 A2 2 0 1 1 10.08 21 L10.08 20.91 A1.65 1.65 0 0 0 9 19.4 A1.65 1.65 0 0 0 7.18 19.73 L7.12 19.79 A2 2 0 1 1 4.29 16.96 L4.35 16.9 A1.65 1.65 0 0 0 4.68 15.08 A1.65 1.65 0 0 0 3.18 14.08 L3 14.08 A2 2 0 1 1 3 10.08 L3.09 10.08 A1.65 1.65 0 0 0 4.6 9 A1.65 1.65 0 0 0 4.27 7.18 L4.21 7.12 A2 2 0 1 1 7.04 4.29 L7.1 4.35 A1.65 1.65 0 0 0 8.92 4.68 A1.65 1.65 0 0 0 9.92 3.18 L9.92 3 A2 2 0 1 1 13.92 3 L13.92 3.09 A1.65 1.65 0 0 0 15 4.6 A1.65 1.65 0 0 0 16.82 4.27 L16.88 4.21 A2 2 0 1 1 19.71 7.04 L19.65 7.1 A1.65 1.65 0 0 0 19.32 8.92 A1.65 1.65 0 0 0 20.82 9.92 L21 9.92 A2 2 0 1 1 21 13.92 L20.91 13.92 A1.65 1.65 0 0 0 19.4 15 Z" },
+            { isCommand: true, name: "Mouse & Touchpad", desc: "Pointer speed, cursor size, natural scrolling, tap to click, keyboard layout", action: "settings:input", svg: "M12 2 A6 6 0 0 0 6 8 L6 16 A6 6 0 0 0 18 16 L18 8 A6 6 0 0 0 12 2 Z M12 6 L12 10" },
+            { isCommand: true, name: "Display & Monitor", desc: "Screen resolution, refresh rate, scale, and brightness settings", action: "settings:displays", svg: "M2 4 L22 4 L22 17 L2 17 Z M8 21 L16 21 M12 17 L12 21" },
+            { isCommand: true, name: "Sound & Volume", desc: "Output audio volume and mute settings", action: "settings:sound", svg: "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.5 8.5 A5 5 0 0 1 15.5 15.5" },
+            { isCommand: true, name: "Wi-Fi & Internet", desc: "Wireless networks and Wi-Fi radio settings", action: "settings:wifi", svg: "M5 12.55 A11 11 0 0 1 19 12.55 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20" },
+            { isCommand: true, name: "Bluetooth", desc: "Bluetooth radio and paired devices", action: "settings:bluetooth", svg: "M6.5 6.5 L17.5 17.5 L12 22 L12 2 L17.5 6.5 L6.5 17.5" },
+            { isCommand: true, name: "Appearance & Style", desc: "Color scheme, light/dark mode, and accent color", action: "settings:appearance", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
+            { isCommand: true, name: "Animations & Wobbly", desc: "Animation speed, magic lamp minimize, and wobbly windows", action: "settings:animations", svg: "M5 3 L19 12 L5 21 Z" },
+            { isCommand: true, name: "Desktop & Dock", desc: "Dock visibility, alignment, magnification, and icon size", action: "settings:dock", svg: "M4 5 L20 5 L20 19 L4 19 Z M4 15 L20 15" },
+            { isCommand: true, name: "Date & Time", desc: "24-hour clock and time format settings", action: "settings:datetime", svg: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 6 L12 12 L16 14" },
+            { isCommand: true, name: "About this System", desc: "OS, kernel, CPU, memory, and hardware information", action: "settings:about", svg: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 16 L12 12 M12 8 L12.01 8" },
             { isCommand: true, name: "Lock Screen", desc: "Lock the current Wayland session", action: "lock", svg: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 7 A 4 4 0 0 1 16 7 L 16 11" },
             { isCommand: true, name: "Change Session", desc: "Return to the greetd login greeter", action: "session", svg: "M9 21 L5 21 A2 2 0 0 1 3 19 L3 5 A2 2 0 0 1 5 3 L9 3 M16 17 L21 12 L16 7 M21 12 L9 12" },
             { isCommand: true, name: "Theme & Colors", desc: "Color picker, dynamic wallpaper palette, Light/Dark mode", action: "theme", svg: "M12 2 A10 10 0 0 0 12 22 A2 2 0 0 0 14 20 L14 19 A2 2 0 0 1 16 17 L18 17 A4 4 0 0 0 22 13 A10 10 0 0 0 12 2 Z" },
@@ -540,6 +559,12 @@ ShellRoot {
         }
         if (item.isCommand && item.action === "settings") {
             root.toggleSettings();
+            return;
+        }
+        if (item.isCommand && item.action && item.action.indexOf("settings:") === 0) {
+            const pageId = item.action.slice(9);
+            root.closeAllPopups();
+            Quickshell.execDetached(["arcade-settings", "--page", pageId]);
             return;
         }
         root.appMenuOpen = false;
@@ -909,7 +934,11 @@ ShellRoot {
             "fi; " +
             "if [ -z \"$ssid\" ] && [ \"$wifi\" = \"1\" ] && command -v iwgetid >/dev/null 2>&1; then ssid=$(iwgetid -r 2>/dev/null); fi; " +
             "has_bt=0; bt_on=0; if [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then has_bt=1; if command -v bluetoothctl >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then bt_on=1; fi; fi; " +
-            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}|${has_wifi}\""
+            "gpu=-1; for g in /sys/class/drm/card*/device/gpu_busy_percent; do [ -f \"$g\" ] && gpu=$(cat \"$g\" 2>/dev/null) && break; done; " +
+            "if [ \"$gpu\" = \"-1\" ] && command -v nvidia-smi >/dev/null 2>&1; then gpu=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' '); fi; " +
+            "temp=-1; for h in /sys/class/hwmon/hwmon*; do n=$(cat \"$h/name\" 2>/dev/null); case \"$n\" in coretemp|k10temp|zenpower|cpu_thermal|acpitz) t=$(cat \"$h/temp1_input\" 2>/dev/null); [ -n \"$t\" ] && temp=$((t/1000)) && break ;; esac; done; " +
+            "if [ \"$temp\" = \"-1\" ]; then for z in /sys/class/thermal/thermal_zone*/temp; do [ -f \"$z\" ] && t=$(cat \"$z\" 2>/dev/null) && [ \"$t\" -gt 1000 ] 2>/dev/null && temp=$((t/1000)) && break; done; fi; " +
+            "echo \"${used_pct}|${mem}|${bri}|${wifi}|${eth}|${ssid}|${wifi_en}|${has_bt}|${bt_on}|${has_wifi}|${gpu}|${temp}\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -931,6 +960,20 @@ ShellRoot {
                 root.hasBluetooth = p[7] === "1";
                 root.btPowered = p[8] === "1";
                 root.hasWifi = p.length > 9 ? (p[9] === "1") : root.wifiUp;
+                const gv = p.length > 10 ? parseInt(p[10], 10) : -1;
+                if (!isNaN(gv) && gv >= 0) {
+                    root.hasGpu = true;
+                    root.gpuText = gv + "%";
+                } else {
+                    root.hasGpu = false;
+                }
+                const tv = p.length > 11 ? parseInt(p[11], 10) : -1;
+                if (!isNaN(tv) && tv > 0) {
+                    root.hasTemp = true;
+                    root.cpuTemp = tv;
+                } else {
+                    root.hasTemp = false;
+                }
                 if (root.wifiUp)
                     root.netLabel = ssid.length > 0 ? ssid : "Wi-Fi";
                 else if (root.ethUp)
@@ -1468,19 +1511,21 @@ ShellRoot {
             iconSvg: iconSvg || "",
             openPath: openPath || "",
             appName: appName || "",
-            urgency: urg,
-            remainingMs: ttl
+            urgency: urg
         };
+        root.notifRemaining[id] = ttl;
         root.notifications = [item].concat(root.notifications).slice(0, 4);
         root.notificationHistory = [item].concat(root.notificationHistory).slice(0, 15);
     }
 
     function dismissNotification(id) {
+        delete root.notifRemaining[id];
         root.notifications = root.notifications.filter(n => n.id !== id);
         root.notificationHistory = root.notificationHistory.filter(n => n.id !== id);
     }
 
     function clearAllNotifications() {
+        root.notifRemaining = ({});
         root.notifications = [];
         root.notificationHistory = [];
     }
@@ -1526,25 +1571,33 @@ ShellRoot {
         repeat: true
         running: root.notifications.length > 0 && !root.notifHovered
         onTriggered: {
-            const next = [];
+            let expiredAny = false;
             for (let i = 0; i < root.notifications.length; i++) {
-                const n = root.notifications[i];
-                const rem = (n.remainingMs !== undefined ? n.remainingMs : 1500) - 100;
-                if (rem > 0) {
-                    next.push({
-                        id: n.id,
-                        title: n.title,
-                        body: n.body,
-                        iconSvg: n.iconSvg,
-                        openPath: n.openPath,
-                        appName: n.appName,
-                        urgency: n.urgency,
-                        remainingMs: rem
-                    });
-                }
+                const id = root.notifications[i].id;
+                const rem = (root.notifRemaining[id] !== undefined ? root.notifRemaining[id] : 1500) - 100;
+                root.notifRemaining[id] = rem;
+                if (rem <= 0) expiredAny = true;
             }
-            root.notifications = next;
+            if (expiredAny) {
+                root.notifications = root.notifications.filter(n => (root.notifRemaining[n.id] || 0) > 0);
+            }
         }
+    }
+
+    Timer {
+        id: closeStatsTimer
+        interval: 260
+        repeat: false
+        running: root.statsHudOpen && !root.statsTriggerHovered && !root.statsPanelHovered
+        onTriggered: root.statsHudOpen = false
+    }
+
+    Timer {
+        id: closeControlTimer
+        interval: 260
+        repeat: false
+        running: root.controlMenuOpen && !root.controlTriggerHovered && !root.controlPanelHovered
+        onTriggered: root.controlMenuOpen = false
     }
 
     function triggerLock() {
