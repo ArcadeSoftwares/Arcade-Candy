@@ -481,6 +481,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 15
                                 strokeColor: shellRoot.btPowered ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "bluetooth"
                                 svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                             }
 
@@ -621,6 +622,7 @@ PanelWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         iconSize: 13
                                         strokeColor: modelData.active ? shellRoot.themeAccent : shellRoot.themeTextMuted
+                                        iconName: "wifi"
                                         svgPath: "M5 12.55 A11 11 0 0 1 19 12.55 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20"
                                     }
                                     Text {
@@ -680,6 +682,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 15
                                 strokeColor: shellRoot.isDarkTheme ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "sleep"
                                 svgPath: "M21 12.79 A9 9 0 1 1 11.21 3 A7 7 0 0 0 21 12.79 Z"
                             }
                             Text {
@@ -717,6 +720,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 15
                                 strokeColor: shellRoot.use24HourClock ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "clock"
                                 svgPath: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M12 6 L12 12 L16 14"
                             }
                             Text {
@@ -733,6 +737,152 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: shellRoot.use24HourClock = !shellRoot.use24HourClock
+                        }
+                    }
+                }
+
+                // 6. Quick Toggle Pill Grid (Row 3: Do Not Disturb + Auto-Hide Dock)
+                Row {
+                    width: parent.width
+                    spacing: 10
+
+                    // Do Not Disturb Pill
+                    Rectangle {
+                        width: (parent.width - 10) / 2
+                        height: 46
+                        radius: 23
+                        color: shellRoot.dndEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            spacing: 9
+
+                            VectorIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 15
+                                strokeColor: shellRoot.dndEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "bell"
+                                svgPath: "M18 8 A6 6 0 0 0 6 8 C6 15 3 17 3 17 L21 17 C21 17 18 15 18 8 M13.73 21 A2 2 0 0 1 10.27 21"
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Do Not Disturb"
+                                color: shellRoot.dndEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                font.family: shellRoot.uiFont
+                                font.pixelSize: 11
+                                font.weight: Font.SemiBold
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.dndEnabled = !shellRoot.dndEnabled
+                        }
+                    }
+
+                    // Auto-Hide Dock Pill
+                    Rectangle {
+                        readonly property bool autoHideOn: shellRoot.dockVisibility !== "always"
+                        width: (parent.width - 10) / 2
+                        height: 46
+                        radius: 23
+                        color: autoHideOn ? shellRoot.themeAccent : shellRoot.themePillBg
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            spacing: 9
+
+                            VectorIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 15
+                                strokeColor: parent.parent.autoHideOn ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: "dock"
+                                svgPath: "M4 5 L20 5 L20 19 L4 19 Z M4 15 L20 15"
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.parent.autoHideOn ? "Dodge Dock" : "Pinned Dock"
+                                color: parent.parent.autoHideOn ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                font.family: shellRoot.uiFont
+                                font.pixelSize: 11
+                                font.weight: Font.SemiBold
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.dockVisibility = (shellRoot.dockVisibility === "always" ? "dodge" : "always")
+                        }
+                    }
+                }
+
+                // 7. Quick Utilities Strip (Wallpaper, Theme, Displays, Performance HUD)
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Repeater {
+                        model: [
+                            { label: "Wallpaper", icon: "wallpaper", act: "wallpaper" },
+                            { label: "Theme", icon: "palette", act: "theme" },
+                            { label: "Displays", icon: "display", act: "displays" },
+                            { label: "Monitor", icon: "performance", act: "hud" }
+                        ]
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: (parent.width - 24) / 4
+                            height: 54
+                            radius: 16
+                            color: utilTileM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
+                            Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                VectorIcon {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    iconSize: 16
+                                    strokeColor: shellRoot.themeTextPrimary
+                                    iconName: modelData.icon
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.label
+                                    color: shellRoot.themeTextMuted
+                                    font.family: shellRoot.uiFont
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                }
+                            }
+
+                            MouseArea {
+                                id: utilTileM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const act = modelData.act;
+                                    shellRoot.closeAllPopups();
+                                    if (act === "wallpaper") shellRoot.openWallpaperPicker();
+                                    else if (act === "theme") shellRoot.openThemePicker();
+                                    else if (act === "displays") Quickshell.execDetached(["arcade-settings", "--page", "displays"]);
+                                    else if (act === "hud") {
+                                        shellRoot.activeHudTab = "stats";
+                                        shellRoot.statsHudOpen = true;
+                                    }
+                                }
+                            }
                         }
                     }
                 }

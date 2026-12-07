@@ -291,6 +291,7 @@ ShellRoot {
 
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
+    property bool dndEnabled: false
     property bool osdOpen: false
     property string osdType: "volume"
     property int osdValue: 0
@@ -2024,7 +2025,7 @@ ShellRoot {
 
             // 5c. Top-Right Liquid Notification Stack (lazy-loaded)
             PopupLoader {
-                isOpen: screenScope.isPrimary && !root.controlMenuOpen && (root.notifications.length > 0 || root.activeDownloads.length > 0)
+                isOpen: screenScope.isPrimary && !root.controlMenuOpen && !root.dndEnabled && (root.notifications.length > 0 || root.activeDownloads.length > 0)
                 popupComponent: Component {
                     Topbar.NotificationCenter {
                         shellRoot: root

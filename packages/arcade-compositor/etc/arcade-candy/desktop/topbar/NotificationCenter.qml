@@ -9,7 +9,7 @@ PanelWindow {
     required property var targetScreen
     required property bool isPrimary
     readonly property bool hasContent: shellRoot.notifications.length > 0 || shellRoot.activeDownloads.length > 0
-    visible: isPrimary && !shellRoot.controlMenuOpen && (notifCard.opacity > 0.01 || notifBody.height > 1)
+    visible: isPrimary && !shellRoot.controlMenuOpen && !shellRoot.dndEnabled && (notifCard.opacity > 0.01 || notifBody.height > 1)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
