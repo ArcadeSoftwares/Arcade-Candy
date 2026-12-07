@@ -282,6 +282,7 @@ Scope {
                         }
                     }
                 }
+                }
 
                 HoverHandler {
                     id: rightStatusHover
