@@ -53,6 +53,7 @@ ShellRoot {
     property bool dockMenuOpen: false
     property var dockMenuItem: null
     property int dockMenuIndex: -1
+    property real dockMenuX: -1
     property bool dockSettingsOpen: false
     property bool dockFloating: false
     property bool dockTranslucent: true

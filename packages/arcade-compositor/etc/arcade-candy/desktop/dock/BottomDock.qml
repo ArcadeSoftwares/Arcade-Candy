@@ -425,6 +425,11 @@ Scope {
                                         return;
                                     }
                                     if (mouse.button === Qt.RightButton) {
+                                        const winLeft = shellRoot.dockAlign === "left" ? 20
+                                            : (shellRoot.dockAlign === "right" ? (targetScreen.width - 20 - bottomDockWindow.width)
+                                                : ((targetScreen.width - bottomDockWindow.width) / 2));
+                                        const pt = appDelegate.mapToItem(bottomDockWindow.contentItem, appDelegate.width / 2, 0);
+                                        shellRoot.dockMenuX = Math.round(winLeft + pt.x);
                                         shellRoot.dockMenuItem = appDelegate.modelData;
                                         shellRoot.dockMenuIndex = appDelegate.modelData.pinnedIndex;
                                         shellRoot.dockMenuOpen = true;

@@ -18,7 +18,10 @@ Scope {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         exclusionMode: ExclusionMode.Ignore
         margins.bottom: shellRoot.dockIconSize + 48
-        anchors { bottom: true }
+        margins.left: shellRoot.dockMenuX >= 0
+            ? Math.max(12, Math.min(targetScreen.width - implicitWidth - 12, Math.round(shellRoot.dockMenuX - implicitWidth / 2)))
+            : Math.round((targetScreen.width - implicitWidth) / 2)
+        anchors { bottom: true; left: true }
         implicitWidth: 220
         implicitHeight: dockCtxCol.implicitHeight + 16
 
