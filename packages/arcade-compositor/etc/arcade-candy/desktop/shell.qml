@@ -594,7 +594,7 @@ ShellRoot {
         root.launcherCategory = "All";
         root.launcherSelectedIndex = 0;
         root.appMenuOpen = next;
-        if (next && root.installedApps.length === 0 && !installedAppsProc.running)
+        if (next && !installedAppsProc.running)
             installedAppsProc.running = true;
     }
 
@@ -618,7 +618,7 @@ ShellRoot {
         root.spotlightQuery = "";
         root.spotlightSelectedIndex = 0;
         root.spotlightOpen = next;
-        if (next && root.installedApps.length === 0 && !installedAppsProc.running)
+        if (next && !installedAppsProc.running)
             installedAppsProc.running = true;
         if (next && root.wallpapers.length === 0 && !wallpapersProc.running)
             wallpapersProc.running = true;
@@ -1185,7 +1185,7 @@ ShellRoot {
         id: installedAppsProc
         command: [
             "sh", "-c",
-            "for f in /usr/share/applications/*.desktop \"$HOME/.local/share/applications\"/*.desktop; do " +
+            "for f in /usr/share/applications/*.desktop /usr/local/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop \"$HOME/.local/share/applications\"/*.desktop \"$HOME/.local/share/flatpak/exports/share/applications\"/*.desktop; do " +
             "  [ -f \"$f\" ] || continue; " +
             "  grep -q '^NoDisplay=true' \"$f\" && continue; " +
             "  name=$(awk -F= '/^Name=/{print $2; exit}' \"$f\"); " +
@@ -1197,7 +1197,7 @@ ShellRoot {
             "  if [ -n \"$iconName\" ]; then " +
             "    if [ -f \"$iconName\" ]; then iconPath=\"$iconName\"; " +
             "    else " +
-            "      for dir in /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps; do " +
+            "      for dir in /usr/share/icons/hicolor/256x256/apps /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/64x64/apps /usr/share/icons/hicolor/48x48/apps /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Adwaita/scalable/apps /usr/share/icons/Adwaita/48x48/apps /usr/share/pixmaps \"$HOME/.local/share/icons/hicolor/128x128/apps\" \"$HOME/.local/share/icons/hicolor/scalable/apps\"; do " +
             "        for ext in png svg; do " +
             "          if [ -f \"$dir/$iconName.$ext\" ]; then iconPath=\"$dir/$iconName.$ext\"; break 2; fi; " +
             "        done; " +
@@ -1205,7 +1205,7 @@ ShellRoot {
             "    fi; " +
             "  fi; " +
             "  [ -n \"$name\" ] && [ -n \"$execCmd\" ] && printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$name\" \"$desc\" \"$execCmd\" \"$(basename \"$f\")\" \"$iconPath\" \"$cats\"; " +
-            "done | sort -u -f | head -n 60"
+            "done | sort -u -f"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
