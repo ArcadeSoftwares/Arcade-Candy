@@ -26,10 +26,10 @@ static GtkWidget *arcade_system_icon(const char *name, int size) {
         gboolean is_dark = adw_style_manager_get_dark(adw_style_manager_get_default());
         const char *target_hex = is_dark ? "#ffffff" : "#181416";
         g_autoptr(GString) buf = g_string_new(svg_data);
-        const char *tokens[] = {"currentColor", "#ffffff", "#FFFFFF", "#fff", "#FFF"};
+        const char *tokens[] = {"currentColor", "currentcolor", "#ffffff", "#FFFFFF", "#fff", "#FFF", "rgb(255, 255, 255)", "rgb(255,255,255)"};
         if (is_dark) {
-            /* Only replace currentColor in dark mode */
             g_string_replace(buf, "currentColor", target_hex, 0);
+            g_string_replace(buf, "currentcolor", target_hex, 0);
         } else {
             for (guint t = 0; t < G_N_ELEMENTS(tokens); t++)
                 g_string_replace(buf, tokens[t], target_hex, 0);
@@ -2260,12 +2260,36 @@ static void build_pages(AppCtx *ctx) {
     gtk_stack_add_named(ctx->stack, GTK_WIDGET(power_page), "power");
 }
 
+static void init_theme_before_ui(AppCtx *ctx) {
+    gboolean dark = FALSE;
+    g_autofree char *theme_file = g_build_filename(g_get_user_config_dir(), "arcade-candy", "theme", NULL);
+    g_autofree char *contents = NULL;
+    if (g_file_get_contents(theme_file, &contents, NULL, NULL) && contents) {
+        g_auto(GStrv) parts = g_strsplit(g_strstrip(contents), "|", -1);
+        if (parts && parts[0] && parts[1]) {
+            if (g_str_has_prefix(parts[1], "1")) dark = TRUE;
+        }
+    } else {
+        g_autoptr(GSettings) iface = g_settings_new("org.gnome.desktop.interface");
+        if (iface) {
+            g_autofree char *scheme = g_settings_get_string(iface, "color-scheme");
+            if (scheme && g_str_has_suffix(scheme, "dark")) dark = TRUE;
+        }
+    }
+    ctx->is_dark = dark;
+    adw_style_manager_set_color_scheme(
+        adw_style_manager_get_default(),
+        dark ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_FORCE_LIGHT);
+}
+
 static void on_activate(GtkApplication *app, gpointer user_data) {
     AppCtx *ctx = user_data;
     if (ctx->win) {
         gtk_window_present(GTK_WINDOW(ctx->win));
         return;
     }
+
+    init_theme_before_ui(ctx);
 
     g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(
