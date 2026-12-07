@@ -8,6 +8,7 @@ if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
     if [[ "$virt_type" == "oracle" ]] || grep -qs "vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
         export LIBGL_ALWAYS_SOFTWARE=1
         export WLR_DRM_NO_ATOMIC=1
+        export AQ_NO_ATOMIC=1
         export WLR_DRM_NO_MODIFIERS=1
         export QSG_RENDER_LOOP=basic
     else
@@ -15,6 +16,7 @@ if [[ -z "${LIBGL_ALWAYS_SOFTWARE:-}" ]]; then
     fi
 elif [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
     export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
+    export AQ_NO_ATOMIC="${AQ_NO_ATOMIC:-1}"
     export WLR_DRM_NO_MODIFIERS="${WLR_DRM_NO_MODIFIERS:-1}"
     export QSG_RENDER_LOOP="${QSG_RENDER_LOOP:-basic}"
 fi
@@ -33,6 +35,7 @@ elapsed=$(( $(date +%s) - start_ts ))
 if [[ $rc -ne 0 && $elapsed -lt 5 ]]; then
     export LIBGL_ALWAYS_SOFTWARE=1
     export WLR_DRM_NO_ATOMIC=1
+    export AQ_NO_ATOMIC=1
     export WLR_DRM_NO_MODIFIERS=1
     export QSG_RENDER_LOOP=basic
     exec /usr/bin/start-hyprland -- --config /etc/arcade-candy/greetd/hypr-greeter.lua >>/tmp/arcade-greeter.log 2>&1
