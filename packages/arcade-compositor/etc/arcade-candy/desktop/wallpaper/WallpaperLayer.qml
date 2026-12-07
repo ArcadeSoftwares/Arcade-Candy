@@ -70,6 +70,7 @@ PanelWindow {
             sourceSize.height: bgSwitcher.height > 0 ? bgSwitcher.height : 1080
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            cache: false
             onStatusChanged: {
                 if (status === Image.Ready) {
                     bgSwitcher.initialized = true;
@@ -87,6 +88,7 @@ PanelWindow {
             sourceSize.height: bgSwitcher.height > 0 ? bgSwitcher.height : 1080
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            cache: false
             visible: false
             onStatusChanged: {
                 if (status === Image.Ready && bgSwitcher.initialized && source !== bgBase.source)

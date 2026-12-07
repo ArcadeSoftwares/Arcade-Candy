@@ -8,7 +8,7 @@ PanelWindow {
     required property var shellRoot
     required property var targetScreen
     required property bool isPrimary
-    visible: isPrimary && controlCard.opacity > 0.01
+    visible: isPrimary && (controlCard.opacity > 0.01 || controlBody.height > 1)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -18,19 +18,20 @@ PanelWindow {
     margins.top: 31
     margins.right: 8
     implicitWidth: 364
-    implicitHeight: controlCol.implicitHeight + 44
+    implicitHeight: controlCard.targetHeight + 44
 
     property bool wifiExpanded: false
 
     Item {
         id: controlCard
         anchors.fill: parent
-        opacity: shellRoot.controlMenuOpen ? 1 : 0
-        transform: Translate {
-            y: shellRoot.controlMenuOpen ? 0 : -20
-            Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
-        }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+        property bool _entered: false
+        Component.onCompleted: Qt.callLater(function() { _entered = true; })
+        readonly property bool isOpen: shellRoot.controlMenuOpen && _entered
+        readonly property int targetHeight: controlCol.implicitHeight + 28
+        readonly property real edgeFactor: Math.max(0.0, Math.min(1.0, controlBody.height / 24.0))
+        opacity: isOpen ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         HoverHandler {
             onHoveredChanged: shellRoot.controlPanelHovered = hovered
@@ -43,6 +44,7 @@ PanelWindow {
             anchors.right: controlBody.left
             filletSize: 18
             rotation: 90
+            opacity: controlCard.edgeFactor
         }
         CornerFillet {
             fillColor: shellRoot.themeSurfaceSolid
@@ -50,6 +52,7 @@ PanelWindow {
             anchors.right: controlBody.right
             filletSize: 18
             rotation: 90
+            opacity: controlCard.edgeFactor
         }
 
         Rectangle {
@@ -57,10 +60,11 @@ PanelWindow {
             anchors.top: parent.top
             anchors.right: parent.right
             width: 340
-            height: controlCol.implicitHeight + 28
+            height: controlCard.isOpen ? controlCard.targetHeight : 0
             radius: 22
             color: shellRoot.themeSurfaceSolid
-            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            clip: true
+            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
 
             Rectangle {
                 anchors.top: parent.top

@@ -13,7 +13,7 @@ PanelWindow {
     required property var wallpapersProc
     required property var addWallpaperProc
 
-    visible: isPrimary && spotlightCard.opacity > 0.01
+    visible: isPrimary && (spotlightCard.opacity > 0.01 || spotlightCard.height > 1)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -36,6 +36,9 @@ PanelWindow {
         id: spotlightCard
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
+        property bool _entered: false
+        Component.onCompleted: Qt.callLater(function() { _entered = true; })
+        readonly property bool isOpen: shellRoot.spotlightOpen && _entered
         readonly property int visibleRows: Math.min(6, shellRoot.spotlightResults.length)
         readonly property int visibleSectionHeight: {
             if (visibleRows === 0) return 0;
@@ -58,14 +61,15 @@ PanelWindow {
             ? 276
             : (shellRoot.isThemeMode ? 242 : (68 + (visibleRows > 0 ? (visibleRows * 52 + visibleSectionHeight + 16) : 44)))
         readonly property int bodyWidth: shellRoot.isWallpaperMode ? 916 : (shellRoot.isThemeMode ? 560 : 516)
+        readonly property real edgeFactor: Math.max(0.0, Math.min(1.0, height / 24.0))
         width: bodyWidth + 36
-        height: shellRoot.spotlightOpen ? targetHeight : 0
-        opacity: shellRoot.spotlightOpen ? 1 : 0
+        height: isOpen ? targetHeight : 0
+        opacity: isOpen ? 1 : 0
         clip: true
 
-        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
-        Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+        Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
         // Liquid fillets curving smoothly into the 8px bottom border on both sides
         CornerFillet {
@@ -74,6 +78,7 @@ PanelWindow {
             filletSize: 18
             fillColor: shellRoot.themeSurfaceSolid
             rotation: 180
+            opacity: spotlightCard.edgeFactor
         }
         CornerFillet {
             anchors.bottom: parent.bottom
@@ -81,6 +86,7 @@ PanelWindow {
             filletSize: 18
             fillColor: shellRoot.themeSurfaceSolid
             rotation: 270
+            opacity: spotlightCard.edgeFactor
         }
 
         Rectangle {
@@ -89,7 +95,7 @@ PanelWindow {
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             width: spotlightCard.bodyWidth
-            Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+            Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
             radius: 22
             color: shellRoot.themeSurfaceSolid
 

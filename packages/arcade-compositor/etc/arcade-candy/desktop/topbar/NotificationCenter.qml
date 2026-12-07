@@ -9,7 +9,7 @@ PanelWindow {
     required property var targetScreen
     required property bool isPrimary
     readonly property bool hasContent: shellRoot.notifications.length > 0 || shellRoot.activeDownloads.length > 0
-    visible: isPrimary && !shellRoot.controlMenuOpen && notifCard.opacity > 0.01
+    visible: isPrimary && !shellRoot.controlMenuOpen && (notifCard.opacity > 0.01 || notifBody.height > 1)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -19,17 +19,15 @@ PanelWindow {
     margins.top: 31
     margins.right: 8
     implicitWidth: 364
-    implicitHeight: notifBody.height + 28
+    implicitHeight: notifCard.targetHeight + 28
 
     Item {
         id: notifCard
         anchors.fill: parent
+        readonly property int targetHeight: notifCol.implicitHeight + 20
+        readonly property real edgeFactor: Math.max(0.0, Math.min(1.0, notifBody.height / 24.0))
         opacity: hasContent ? 1.0 : 0.0
-        transform: Translate {
-            y: hasContent ? 0 : -18
-            Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         HoverHandler {
             onHoveredChanged: shellRoot.notifHovered = hovered
@@ -42,6 +40,7 @@ PanelWindow {
             anchors.right: notifBody.left
             filletSize: 18
             rotation: 90
+            opacity: notifCard.edgeFactor
         }
         CornerFillet {
             fillColor: shellRoot.themeSurfaceSolid
@@ -49,6 +48,7 @@ PanelWindow {
             anchors.right: notifBody.right
             filletSize: 18
             rotation: 90
+            opacity: notifCard.edgeFactor
         }
 
         Rectangle {
@@ -56,10 +56,11 @@ PanelWindow {
             anchors.top: parent.top
             anchors.right: parent.right
             width: 340
-            height: notifCol.implicitHeight + 20
+            height: hasContent ? notifCard.targetHeight : 0
             radius: 20
             color: shellRoot.themeSurfaceSolid
-            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            clip: true
+            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
 
             // Flatten top & right edges so it merges flush into top bar & right frame
             Rectangle {

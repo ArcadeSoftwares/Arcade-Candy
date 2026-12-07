@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Services.SystemTray
 import Quickshell.Wayland
+import Quickshell.Widgets
 import "../components"
 
 // 2. Top Bar (32px bar + 3px transparent bottom gap = 35px exclusive zone)
@@ -97,7 +99,7 @@ Scope {
                 }
             }
 
-            // LEFT: White Arch/Arcade Logo (like macOS Apple menu) + Active App Name
+            // LEFT: Theme-aware Arch/Arcade Logo (like macOS Apple menu) + Active App Name
             Row {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
@@ -107,10 +109,25 @@ Scope {
                 Rectangle {
                     id: brandBtn
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 24
-                    width: 30
-                    radius: 12
-                    color: "transparent"
+                    height: 26
+                    width: 32
+                    radius: 13
+                    color: shellRoot.systemMenuOpen ? shellRoot.themePillHover : (brandHover.hovered ? shellRoot.themePillBg : "transparent")
+                    Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    Image {
+                        id: brandLogoImg
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        source: Qt.resolvedUrl(shellRoot.isDarkTheme ? "../assets/arcade-logo-dark.png" : "../assets/arcade-logo-light.png")
+                        sourceSize.width: 32
+                        sourceSize.height: 32
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        visible: status === Image.Ready
+                    }
 
                     Image {
                         anchors.centerIn: parent
@@ -119,17 +136,22 @@ Scope {
                         source: "file:///usr/share/plymouth/themes/arcade/logo.png"
                         fillMode: Image.PreserveAspectFit
                         smooth: true
-                        visible: status === Image.Ready
+                        visible: status === Image.Ready && brandLogoImg.status !== Image.Ready
                     }
 
-                    Image {
-                        anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        source: "file:///usr/share/calamares/branding/arcade/arcade-logo.png"
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        visible: status === Image.Ready && parent.children[0].status !== Image.Ready
+                    HoverHandler {
+                        id: brandHover
+                    }
+
+                    MouseArea {
+                        id: brandMouse
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const next = !shellRoot.systemMenuOpen;
+                            shellRoot.closeAllPopups();
+                            shellRoot.systemMenuOpen = next;
+                        }
                     }
                 }
 
@@ -189,8 +211,61 @@ Scope {
                 }
             }
 
+            // RIGHT-TRAY: StatusNotifierItem System Tray (only visible when tray apps exist)
+            Row {
+                id: sysTrayRow
+                visible: SystemTray.items.values.length > 0
+                anchors.right: rightStatusWrap.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                Repeater {
+                    model: SystemTray.items
+
+                    delegate: Rectangle {
+                        id: trayBtn
+                        required property SystemTrayItem modelData
+                        width: 24
+                        height: 24
+                        radius: 12
+                        color: trayMouse.containsMouse ? shellRoot.themePillBg : "transparent"
+                        Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                        IconImage {
+                            anchors.centerIn: parent
+                            implicitSize: 15
+                            source: modelData.icon
+                        }
+
+                        MouseArea {
+                            id: trayMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.MiddleButton) {
+                                    modelData.secondaryActivate();
+                                } else if (mouse.button === Qt.RightButton || (modelData.onlyMenu && modelData.hasMenu)) {
+                                    if (modelData.hasMenu) {
+                                        const pt = trayBtn.mapToItem(topBarWindow.contentItem, 0, trayBtn.height + 4);
+                                        modelData.display(topBarWindow, Math.round(pt.x), Math.round(pt.y));
+                                    } else {
+                                        modelData.secondaryActivate();
+                                    }
+                                } else {
+                                    modelData.activate();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // RIGHT: Notification/Windows + Wi-Fi + Bluetooth + Battery (laptop)
             Item {
+                id: rightStatusWrap
                 anchors.right: parent.right
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
@@ -216,6 +291,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         iconSize: 14
                         strokeColor: shellRoot.liveToplevels.length > 0 ? shellRoot.themeTextPrimary : shellRoot.themeTextMuted
+                        iconName: "bell"
                         svgPath: "M18 8 A6 6 0 0 0 6 8 C6 15 3 17 3 17 L21 17 C21 17 18 15 18 8 M13.73 21 A2 2 0 0 1 10.27 21"
                     }
 
@@ -225,6 +301,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         iconSize: 14
                         strokeColor: shellRoot.wifiUp ? shellRoot.themeTextPrimary : shellRoot.themeTextMuted
+                        iconName: shellRoot.wifiEnabled ? "wifi" : "wifi-off"
                         svgPath: shellRoot.wifiEnabled
                             ? "M5 12.55 A11 11 0 0 1 19 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20"
                             : "M1 1 L23 23 M16.72 11.06 A10.94 10.94 0 0 1 19 12.55 M5 12.55 A10.94 10.94 0 0 1 10.17 10.7 M10.71 5.05 A16 16 0 0 1 22.58 9 M1.42 9 A15.91 15.91 0 0 1 6.17 6.3 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20"
@@ -236,6 +313,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         iconSize: 13
                         strokeColor: shellRoot.btPowered ? shellRoot.themeAccent : shellRoot.themeTextMuted
+                        iconName: "bluetooth"
                         svgPath: "M6.5 6.5 L17.5 17.5 L12 23 L12 1 L17.5 6.5 L6.5 17.5"
                     }
 
@@ -297,20 +375,25 @@ Scope {
         }
     }
 
-    // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
-    PanelWindow {
-        visible: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
-        screen: targetScreen
-        color: "transparent"
-        WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        exclusionMode: ExclusionMode.Ignore
-        anchors { top: true; bottom: true; left: true; right: true }
-        margins.top: 31
+    // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (lazy-loaded)
+    LazyLoader {
+        active: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
+        component: Component {
+            PanelWindow {
+                visible: true
+                screen: targetScreen
+                color: "transparent"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                exclusionMode: ExclusionMode.Ignore
+                anchors { top: true; bottom: true; left: true; right: true }
+                margins.top: 31
 
-        MouseArea {
-            anchors.fill: parent
-            onPressed: shellRoot.closeAllPopups()
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: shellRoot.closeAllPopups()
+                }
+            }
         }
     }
 

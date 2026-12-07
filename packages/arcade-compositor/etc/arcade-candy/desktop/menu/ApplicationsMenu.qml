@@ -47,15 +47,18 @@ PanelWindow {
     Item {
         id: appMenuCard
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: shellRoot.appMenuOpen ? -16 : 18
+        property bool _entered: false
+        Component.onCompleted: Qt.callLater(function() { _entered = true; })
+        readonly property bool isOpen: shellRoot.appMenuOpen && _entered
+        anchors.verticalCenterOffset: isOpen ? -16 : 18
         width: 820
         height: 560
-        scale: shellRoot.appMenuOpen ? 1.0 : 0.90
-        opacity: shellRoot.appMenuOpen ? 1.0 : 0.0
+        scale: isOpen ? 1.0 : 0.90
+        opacity: isOpen ? 1.0 : 0.0
 
-        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
-        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         // Subtle macOS-style outer shadow halo
         Rectangle {

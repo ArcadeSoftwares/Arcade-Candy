@@ -405,6 +405,10 @@ ShellRoot {
     WlSessionLock {
         id: lock
         locked: Quickshell.env("ARCADE_LOCK_NOW") === "1"
+        onLockedChanged: {
+            if (!locked && Quickshell.env("ARCADE_LOCK_NOW") === "1")
+                Qt.quit();
+        }
 
         surface: Component {
             WlSessionLockSurface {

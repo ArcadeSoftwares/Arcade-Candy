@@ -291,6 +291,58 @@ ShellRoot {
 
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
+    property bool osdOpen: false
+    property string osdType: "volume"
+    property int osdValue: 0
+    property bool osdMuted: false
+    property bool _osdReady: false
+
+    function showOsd(kind, val, muted) {
+        root.osdType = kind || "volume";
+        root.osdValue = Math.max(0, Math.min(100, Math.round(val || 0)));
+        root.osdMuted = Boolean(muted);
+        root.osdOpen = true;
+        osdHideTimer.restart();
+    }
+
+    Timer {
+        id: osdHideTimer
+        interval: 1500
+        repeat: false
+        onTriggered: root.osdOpen = false
+    }
+
+    Timer {
+        interval: 1800
+        running: true
+        repeat: false
+        onTriggered: root._osdReady = true
+    }
+
+    onVolPctChanged: if (root._osdReady) root.showOsd("volume", root.volPct, root.volMuted)
+    onVolMutedChanged: if (root._osdReady) root.showOsd("volume", root.volPct, root.volMuted)
+    onBrightnessPctChanged: if (root._osdReady) root.showOsd("brightness", root.brightnessPct, false)
+
+    IpcHandler {
+        target: "arcade-osd"
+        function show(kind: string, val: int, muted: bool): void {
+            root.showOsd(kind, val, muted);
+        }
+        function showCapslock(): void {
+            capslockProbeProc.running = true;
+        }
+    }
+
+    Process {
+        id: capslockProbeProc
+        command: ["sh", "-c", "cat /sys/class/leds/*capslock*/brightness 2>/dev/null | head -n1"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const state = parseInt(text.trim(), 10) > 0 ? 1 : 0;
+                root.showOsd("capslock", state, false);
+            }
+        }
+    }
     property bool controlMenuOpen: false
     property bool powerMenuOpen: false
     property bool powerConfirmOpen: false
@@ -574,6 +626,7 @@ ShellRoot {
         root.spotlightQuery = "";
         if (item.isCommand) {
             if (item.action === "lock") root.triggerLock();
+            else if (item.action === "sleep") Quickshell.execDetached(["systemctl", "suspend"]);
             else if (item.action === "session" || item.action === "reboot" || item.action === "poweroff") root.requestPowerAction(item.action);
             else if (item.action === "install") root.launchCalamaresInstaller("Install Arcade OS");
             else if (item.action === "light") root.setLightDarkMode(false);
@@ -1867,6 +1920,32 @@ ShellRoot {
         }
     }
 
+    // Lazy-loads popup PanelWindows on demand and unloads them after close animation completes
+    component PopupLoader: Scope {
+        id: selfScope
+        property bool isOpen: false
+        property bool keepAlive: false
+        property Component popupComponent: null
+        onIsOpenChanged: {
+            if (isOpen) {
+                unloadTimer.stop();
+                keepAlive = true;
+            } else {
+                unloadTimer.restart();
+            }
+        }
+        Timer {
+            id: unloadTimer
+            interval: 420
+            repeat: false
+            onTriggered: selfScope.keepAlive = false
+        }
+        LazyLoader {
+            active: selfScope.isOpen || selfScope.keepAlive
+            component: selfScope.popupComponent
+        }
+    }
+
     Variants {
         model: Quickshell.screens
 
@@ -1895,46 +1974,88 @@ ShellRoot {
                 isPrimary: screenScope.isPrimary
             }
 
-            // 3. System Menu
-            Topbar.SystemMenu {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 3. System Menu (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.systemMenuOpen
+                popupComponent: Component {
+                    Topbar.SystemMenu {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 4. Stats & Media HUD
-            Topbar.StatsMediaHud {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 4. Stats & Media HUD (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.statsHudOpen
+                popupComponent: Component {
+                    Topbar.StatsMediaHud {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 5. Control Center
-            Topbar.ControlCenter {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 5. Control Center (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.controlMenuOpen
+                popupComponent: Component {
+                    Topbar.ControlCenter {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 5b. Right-Edge Liquid Power Bar
-            Topbar.PowerEdgeBar {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 5b. Right-Edge Liquid Power Bar (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.powerMenuOpen
+                popupComponent: Component {
+                    Topbar.PowerEdgeBar {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 5c. Top-Right Liquid Notification Stack
-            Topbar.NotificationCenter {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 5c. Top-Right Liquid Notification Stack (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && !root.controlMenuOpen && (root.notifications.length > 0 || root.activeDownloads.length > 0)
+                popupComponent: Component {
+                    Topbar.NotificationCenter {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 5d. Screenshot & Screen Recorder Overlay
-            Modals.PowerConfirmModal {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 5d. Power Confirmation Modal (lazy-loaded)
+            LazyLoader {
+                active: screenScope.isPrimary && root.powerConfirmOpen
+                component: Component {
+                    Modals.PowerConfirmModal {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
+            }
+
+            // 5e. Floating Volume / Brightness / Caps Lock OSD (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.osdOpen
+                popupComponent: Component {
+                    Topbar.OsdOverlay {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
             // 6. Desktop Icons Canvas
@@ -1944,20 +2065,30 @@ ShellRoot {
                 isPrimary: screenScope.isPrimary
             }
 
-            // 7a. macOS-Style Centered Applications Menu Popup
-            Menu.ApplicationsMenu {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 7a. macOS-Style Centered Applications Menu Popup (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.appMenuOpen
+                popupComponent: Component {
+                    Menu.ApplicationsMenu {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 7b. Bottom-Edge Liquid Spotlight
-            Spotlight.SpotlightLauncher {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
-                wallpapersProc: wallpapersProc
-                addWallpaperProc: addWallpaperProc
+            // 7b. Bottom-Edge Liquid Spotlight (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.spotlightOpen
+                popupComponent: Component {
+                    Spotlight.SpotlightLauncher {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                        wallpapersProc: wallpapersProc
+                        addWallpaperProc: addWallpaperProc
+                    }
+                }
             }
 
             // 8. Floating Bottom Dock
@@ -1967,36 +2098,61 @@ ShellRoot {
                 isPrimary: screenScope.isPrimary
             }
 
-            // 9. Dock Context Menu, Window Previews & Dock Settings
-            Dock.DockPopups {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 9. Dock Context Menu, Window Previews & Dock Settings (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && (root.dockMenuOpen || root.dockSettingsOpen || root.dockPreviewOpen)
+                popupComponent: Component {
+                    Dock.DockPopups {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            // 10-13. Centered Modals
-            Modals.ErrorModal {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            // 10-13. Centered Modals (lazy-loaded when opened)
+            LazyLoader {
+                active: screenScope.isPrimary && root.errorModalOpen
+                component: Component {
+                    Modals.ErrorModal {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            Modals.InputPromptModal {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            LazyLoader {
+                active: screenScope.isPrimary && root.promptModalOpen
+                component: Component {
+                    Modals.InputPromptModal {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            Modals.TrashConfirmModal {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            LazyLoader {
+                active: screenScope.isPrimary && root.confirmModalOpen
+                component: Component {
+                    Modals.TrashConfirmModal {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
 
-            Modals.PropertiesModal {
-                shellRoot: root
-                targetScreen: screenScope.modelData
-                isPrimary: screenScope.isPrimary
+            LazyLoader {
+                active: screenScope.isPrimary && root.propertiesModalOpen
+                component: Component {
+                    Modals.PropertiesModal {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
             }
         }
     }

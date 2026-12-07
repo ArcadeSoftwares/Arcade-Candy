@@ -31,8 +31,8 @@ Scope {
             antialiasing: true
             scale: shellRoot.dockMenuOpen ? 1.0 : 0.92
             opacity: shellRoot.dockMenuOpen ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
 
             Column {
                 id: dockCtxCol
@@ -164,8 +164,8 @@ Scope {
             antialiasing: true
             scale: shellRoot.dockSettingsOpen ? 1.0 : 0.92
             opacity: shellRoot.dockSettingsOpen ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
 
             MouseArea {
                 anchors.fill: parent

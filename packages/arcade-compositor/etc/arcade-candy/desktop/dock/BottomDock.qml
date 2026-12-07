@@ -89,13 +89,14 @@ Scope {
             width: shellRoot.dockWidthMode === "fill" ? (parent.width - 36) : (dockContentRow.implicitWidth + 28)
             height: shellRoot.dockIconSize + 24
             opacity: shellRoot.spotlightOpen ? 0 : (bottomDockWindow.dockSubmerged ? 0.0 : shellRoot.uiEnter)
-            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             transform: Translate {
                 y: bottomDockWindow.dockSubmerged ? (bottomActionDock.height + 24) : ((1.0 - shellRoot.uiEnter) * 48)
-                Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
             }
 
-            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
 
             HoverHandler {
                 onHoveredChanged: {
@@ -197,6 +198,8 @@ Scope {
                             }
                             width: shellRoot.dockIconSize + 10
                             height: shellRoot.dockIconSize + 12
+                            Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
 
                             SequentialAnimation {
                                 id: launchBounceAnim
@@ -291,8 +294,8 @@ Scope {
                                 property real lampY: 0
                                 property real dragX: 0
                                 property real hoverY: appMouse.dragging ? -8 : (appMouse.containsMouse ? (shellRoot.dockMagnify ? -7 : -3) : 0)
-                                Behavior on hoverY { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
-                                Behavior on dragX { enabled: !appMouse.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                Behavior on hoverY { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                Behavior on dragX { enabled: !appMouse.dragging; NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
                                 property real lampScale: 1.0
                                 z: appMouse.dragging ? 40 : 1
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -303,7 +306,7 @@ Scope {
                                 opacity: appMouse.dragging ? 0.92 : (appDelegate.isMinimized ? 0.62 : 1.0)
                                 scale: lampScale * (appMouse.dragging ? 1.26 : (appMouse.pressed ? 0.90 : (appMouse.containsMouse ? (shellRoot.dockMagnify ? 1.22 : 1.08) : 1.0)))
                                 transform: Translate { x: iconTile.dragX; y: iconTile.lampY + iconTile.hoverY }
-                                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
 
                                 // macOS-style dark/light squircle for fallback/system icons; transparent for pre-styled ArcadeCandy icons
                                 Rectangle {

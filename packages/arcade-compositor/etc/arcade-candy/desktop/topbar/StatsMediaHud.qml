@@ -10,7 +10,7 @@ PanelWindow {
     required property var shellRoot
     required property var targetScreen
     required property bool isPrimary
-    visible: isPrimary && statsHudCard.opacity > 0.01
+    visible: isPrimary && (statsHudCard.opacity > 0.01 || statsBody.height > 1)
     screen: targetScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -19,7 +19,7 @@ PanelWindow {
     anchors { top: true }
     margins.top: 31
     implicitWidth: 520
-    implicitHeight: statsBody.height + 24
+    implicitHeight: statsHudCard.targetHeight + 24
 
     readonly property int tabIndex: shellRoot.activeHudTab === "media" ? 1 : (shellRoot.activeHudTab === "notifications" ? 2 : (shellRoot.activeHudTab === "calendar" ? 3 : 0))
     property int calYear: (new Date()).getFullYear()
@@ -28,29 +28,31 @@ PanelWindow {
     Item {
         id: statsHudCard
         anchors.fill: parent
-        opacity: shellRoot.statsHudOpen ? 1 : 0
-        transform: Translate {
-            y: shellRoot.statsHudOpen ? 0 : -20
-            Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
-        }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+        property bool _entered: false
+        Component.onCompleted: Qt.callLater(function() { _entered = true; })
+        readonly property bool isOpen: shellRoot.statsHudOpen && _entered
+        readonly property int targetHeight: hudMainCol.implicitHeight + 28
+        readonly property real edgeFactor: Math.max(0.0, Math.min(1.0, statsBody.height / 24.0))
+        opacity: isOpen ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         HoverHandler {
             onHoveredChanged: shellRoot.statsPanelHovered = hovered
         }
 
-        CornerFillet { fillColor: shellRoot.themeSurfaceSolid; anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90 }
-        CornerFillet { fillColor: shellRoot.themeSurfaceSolid; anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0 }
+        CornerFillet { fillColor: shellRoot.themeSurfaceSolid; anchors.top: parent.top; anchors.right: statsBody.left; filletSize: 16; rotation: 90; opacity: statsHudCard.edgeFactor }
+        CornerFillet { fillColor: shellRoot.themeSurfaceSolid; anchors.top: parent.top; anchors.left: statsBody.right; filletSize: 16; rotation: 0; opacity: statsHudCard.edgeFactor }
 
         Rectangle {
             id: statsBody
             anchors.top: parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             width: 480
-            height: hudMainCol.implicitHeight + 28
+            height: statsHudCard.isOpen ? statsHudCard.targetHeight : 0
             radius: 22
             color: shellRoot.themeSurfaceSolid
-            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            clip: true
+            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
 
             Rectangle {
                 anchors.top: parent.top
