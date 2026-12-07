@@ -14,6 +14,9 @@ Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — 
 ![Hyprland](https://img.shields.io/badge/Greeter-Hyprland_%2B_greetd-1D1114?style=flat-square&colorA=1D1114&colorB=8B5CF6)
 ![License](https://img.shields.io/badge/License-GPL--3.0--or--later-1D1114?style=flat-square)
 
+<br /><br />
+<img src="docs/assets/arcade-candy-showcase.png" alt="Arcade Candy Dark & Light Theme Showcase" width="880" />
+
 </div>
 
 ---
