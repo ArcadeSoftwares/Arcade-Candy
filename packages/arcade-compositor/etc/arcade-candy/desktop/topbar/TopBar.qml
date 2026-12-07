@@ -175,13 +175,6 @@ Scope {
 
                 HoverHandler {
                     id: centerClockHover
-                    onHoveredChanged: {
-                        shellRoot.statsTriggerHovered = hovered;
-                        if (hovered && !shellRoot.statsHudOpen) {
-                            shellRoot.closeAllPopups();
-                            shellRoot.statsHudOpen = true;
-                        }
-                    }
                 }
 
                 MouseArea {
@@ -286,15 +279,6 @@ Scope {
 
                 HoverHandler {
                     id: rightStatusHover
-                    onHoveredChanged: {
-                        shellRoot.controlTriggerHovered = hovered;
-                        if (hovered && !shellRoot.controlMenuOpen) {
-                            shellRoot.closeAllPopups();
-                            shellRoot.controlMenuOpen = true;
-                            if (!wifiScanProc.running)
-                                wifiScanProc.running = true;
-                        }
-                    }
                 }
 
                 MouseArea {
@@ -313,9 +297,9 @@ Scope {
         }
     }
 
-    // 2b. Transparent Click-Catcher when click-opened popups are open (hover-opened HUD/ControlCenter auto-close via hover timers)
+    // 2b. Transparent Click-Catcher when any top-bar/dock popup is open (closes popups on outside click)
     PanelWindow {
-        visible: isPrimary && (shellRoot.systemMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
+        visible: isPrimary && (shellRoot.systemMenuOpen || shellRoot.statsHudOpen || shellRoot.controlMenuOpen || shellRoot.appMenuOpen || shellRoot.spotlightOpen || shellRoot.dockMenuOpen || shellRoot.dockSettingsOpen)
         screen: targetScreen
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Top

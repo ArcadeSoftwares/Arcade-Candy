@@ -1588,7 +1588,7 @@ ShellRoot {
         id: closeStatsTimer
         interval: 260
         repeat: false
-        running: root.statsHudOpen && !root.statsTriggerHovered && !root.statsPanelHovered
+        running: false
         onTriggered: root.statsHudOpen = false
     }
 
@@ -1596,7 +1596,7 @@ ShellRoot {
         id: closeControlTimer
         interval: 260
         repeat: false
-        running: root.controlMenuOpen && !root.controlTriggerHovered && !root.controlPanelHovered
+        running: false
         onTriggered: root.controlMenuOpen = false
     }
 
