@@ -43,7 +43,12 @@ if [ ! -f "$WF_CFG" ]; then
 fi
 
 if [[ "${LIBGL_ALWAYS_SOFTWARE:-}" == "1" ]]; then
-    exec /usr/bin/wayfire -c "$WF_CFG" >/tmp/arcade-wayfire.log 2>&1
+    # In software-rendered VMs, disable heavy wobbly mesh deformation and shorten
+    # animations in a temporary config so window movement/resizing stays smooth
+    # without altering ~/.config/wayfire.ini for real hardware.
+    VM_WF_CFG="/tmp/arcade-wayfire-vm.ini"
+    sed -E 's/\bwobbly\b//g; s/^duration = .*/duration = 60/; s/^startup_duration = .*/startup_duration = 60/' "$WF_CFG" > "$VM_WF_CFG"
+    exec /usr/bin/wayfire -c "$VM_WF_CFG" >/tmp/arcade-wayfire.log 2>&1
 fi
 
 # On unknown GPUs/VMs where hardware EGL fails at startup, fall back to software GL.
