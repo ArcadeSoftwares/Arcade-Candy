@@ -2145,7 +2145,7 @@ ShellRoot {
             }
 
             LazyLoader {
-                active: screenScope.isPrimary && root.propertiesModalOpen
+                active: screenScope.isPrimary && root.propsModalOpen
                 component: Component {
                     Modals.PropertiesModal {
                         shellRoot: root

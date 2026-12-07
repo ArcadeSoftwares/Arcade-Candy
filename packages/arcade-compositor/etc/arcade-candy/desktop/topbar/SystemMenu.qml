@@ -157,7 +157,7 @@ PanelWindow {
                                     text: modelData.label || ""
                                     color: modelData.danger && sysItemM.containsMouse ? "#FCA5A5" : shellRoot.themeTextPrimary
                                     font.family: shellRoot.uiFont
-                                    font.pixelSize: 12.5
+                                    font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
                             }
