@@ -291,7 +291,7 @@ ShellRoot {
 
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
-    property bool connectMenuOpen: false
+    property bool arcadeConnectEnabled: false
     property bool dndEnabled: false
     property bool osdOpen: false
     property string osdType: "volume"
@@ -1193,7 +1193,6 @@ ShellRoot {
             "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
             "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
             "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
-            "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/Connect.png' " +
             "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
             "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
@@ -1453,7 +1452,6 @@ ShellRoot {
         root.settingsOpen = false;
         root.dockMenuOpen = false;
         root.dockSettingsOpen = false;
-        root.connectMenuOpen = false;
         root.dockPreviewOpen = false;
         root.desktopMenuOpen = false;
         root.folderPreviewOpen = false;
@@ -1841,12 +1839,6 @@ ShellRoot {
 
     function handleDockClick(item) {
         if (!item) return;
-        if (item.appClass === "arcade-connect" || item.execCmd === "arcade-connect") {
-            const next = !root.connectMenuOpen;
-            root.closeAllPopups();
-            root.connectMenuOpen = next;
-            return;
-        }
         if (item.appClass === "arcade-settings" || item.execCmd === "arcade-settings") {
             root.toggleSettings();
             return;
@@ -2114,18 +2106,6 @@ ShellRoot {
                 isOpen: screenScope.isPrimary && (root.dockMenuOpen || root.dockSettingsOpen || root.dockPreviewOpen)
                 popupComponent: Component {
                     Dock.DockPopups {
-                        shellRoot: root
-                        targetScreen: screenScope.modelData
-                        isPrimary: screenScope.isPrimary
-                    }
-                }
-            }
-
-            // 9b. Arcade Connect Dock Popover (lazy-loaded)
-            PopupLoader {
-                isOpen: screenScope.isPrimary && root.connectMenuOpen
-                popupComponent: Component {
-                    Dock.ConnectPopover {
                         shellRoot: root
                         targetScreen: screenScope.modelData
                         isPrimary: screenScope.isPrimary

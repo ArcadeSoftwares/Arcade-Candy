@@ -824,6 +824,70 @@ PanelWindow {
                     }
                 }
 
+                // 6b. Arcade Connect On / Off Pill
+                Rectangle {
+                    width: parent.width
+                    height: 46
+                    radius: 23
+                    color: shellRoot.arcadeConnectEnabled ? shellRoot.themeAccent : shellRoot.themePillBg
+                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 14
+                        spacing: 10
+
+                        VectorIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconSize: 16
+                            strokeColor: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                            iconName: "pair"
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                text: "Arcade Connect"
+                                color: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                font.family: shellRoot.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.SemiBold
+                            }
+                            Text {
+                                text: shellRoot.arcadeConnectEnabled ? "On · Ready to pair" : "Off"
+                                color: shellRoot.arcadeConnectEnabled ? "#D9FFFFFF" : shellRoot.themeTextMuted
+                                font.family: shellRoot.uiFont
+                                font.pixelSize: 10
+                            }
+                        }
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right
+                        anchors.rightMargin: 16
+                        text: shellRoot.arcadeConnectEnabled ? "ON" : "OFF"
+                        color: shellRoot.arcadeConnectEnabled ? "#FFFFFF" : shellRoot.themeTextMuted
+                        font.family: shellRoot.uiFont
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const next = !shellRoot.arcadeConnectEnabled;
+                            shellRoot.arcadeConnectEnabled = next;
+                            if (next)
+                                Quickshell.execDetached(["sh", "-c", "pgrep -x arcade-connect >/dev/null || nohup arcade-connect >/dev/null 2>&1 &"]);
+                            else
+                                Quickshell.execDetached(["pkill", "-x", "arcade-connect"]);
+                        }
+                    }
+                }
+
                 // 7. Quick Utilities Strip (Wallpaper, Theme, Displays, Performance HUD)
                 Row {
                     width: parent.width
