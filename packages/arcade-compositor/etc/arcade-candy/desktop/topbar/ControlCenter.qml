@@ -880,10 +880,12 @@ PanelWindow {
                         onClicked: {
                             const next = !shellRoot.arcadeConnectEnabled;
                             shellRoot.arcadeConnectEnabled = next;
-                            if (next)
-                                Quickshell.execDetached(["sh", "-c", "pgrep -x arcade-connect >/dev/null || nohup arcade-connect >/dev/null 2>&1 &"]);
-                            else
-                                Quickshell.execDetached(["pkill", "-x", "arcade-connect"]);
+                            if (next) {
+                                shellRoot.closeAllPopups();
+                                shellRoot.arcadeConnectScreenOpen = true;
+                            } else {
+                                shellRoot.arcadeConnectScreenOpen = false;
+                            }
                         }
                     }
                 }

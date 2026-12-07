@@ -292,6 +292,7 @@ ShellRoot {
     // Fluid popup states & startup appear animation
     property bool systemMenuOpen: false
     property bool arcadeConnectEnabled: false
+    property bool arcadeConnectScreenOpen: false
     property bool dndEnabled: false
     property bool osdOpen: false
     property string osdType: "volume"
@@ -392,6 +393,7 @@ ShellRoot {
 
     readonly property var launcherCommands: {
         const cmds = [
+            { isCommand: true, name: "Arcade Connect", desc: "Pair devices, transfer files, and sync notifications", action: "connect", iconName: "pair", svg: "M10 13 A5 5 0 0 0 17.54 13.54 L20.54 10.54 A5 5 0 0 0 13.47 3.47 L11.75 5.18 M14 11 A5 5 0 0 0 6.46 10.46 L3.46 13.46 A5 5 0 0 0 10.53 20.53 L12.24 18.82" },
             { isCommand: true, name: "System Settings", desc: "Customize Theme, Wallpaper, Dock, Display, Mouse & System", action: "settings", svg: "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M19.4 15 A1.65 1.65 0 0 0 19.73 16.82 L19.79 16.88 A2 2 0 1 1 16.96 19.71 L16.9 19.65 A1.65 1.65 0 0 0 15.08 19.32 A1.65 1.65 0 0 0 14.08 20.82 L14.08 21 A2 2 0 1 1 10.08 21 L10.08 20.91 A1.65 1.65 0 0 0 9 19.4 A1.65 1.65 0 0 0 7.18 19.73 L7.12 19.79 A2 2 0 1 1 4.29 16.96 L4.35 16.9 A1.65 1.65 0 0 0 4.68 15.08 A1.65 1.65 0 0 0 3.18 14.08 L3 14.08 A2 2 0 1 1 3 10.08 L3.09 10.08 A1.65 1.65 0 0 0 4.6 9 A1.65 1.65 0 0 0 4.27 7.18 L4.21 7.12 A2 2 0 1 1 7.04 4.29 L7.1 4.35 A1.65 1.65 0 0 0 8.92 4.68 A1.65 1.65 0 0 0 9.92 3.18 L9.92 3 A2 2 0 1 1 13.92 3 L13.92 3.09 A1.65 1.65 0 0 0 15 4.6 A1.65 1.65 0 0 0 16.82 4.27 L16.88 4.21 A2 2 0 1 1 19.71 7.04 L19.65 7.1 A1.65 1.65 0 0 0 19.32 8.92 A1.65 1.65 0 0 0 20.82 9.92 L21 9.92 A2 2 0 1 1 21 13.92 L20.91 13.92 A1.65 1.65 0 0 0 19.4 15 Z" },
             { isCommand: true, name: "Mouse & Touchpad", desc: "Pointer speed, cursor size, natural scrolling, tap to click, keyboard layout", action: "settings:input", svg: "M12 2 A6 6 0 0 0 6 8 L6 16 A6 6 0 0 0 18 16 L18 8 A6 6 0 0 0 12 2 Z M12 6 L12 10" },
             { isCommand: true, name: "Display & Monitor", desc: "Screen resolution, refresh rate, scale, and brightness settings", action: "settings:displays", svg: "M2 4 L22 4 L22 17 L2 17 Z M8 21 L16 21 M12 17 L12 21" },
@@ -628,6 +630,7 @@ ShellRoot {
         root.spotlightQuery = "";
         if (item.isCommand) {
             if (item.action === "lock") root.triggerLock();
+            else if (item.action === "connect") { root.arcadeConnectEnabled = true; root.arcadeConnectScreenOpen = true; }
             else if (item.action === "sleep") Quickshell.execDetached(["systemctl", "suspend"]);
             else if (item.action === "session" || item.action === "reboot" || item.action === "poweroff") root.requestPowerAction(item.action);
             else if (item.action === "install") root.launchCalamaresInstaller("Install Arcade OS");
@@ -920,6 +923,7 @@ ShellRoot {
         { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" },
         { appClass: "org.gnome.Console", execCmd: "kgx", title: "Console", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
         { appClass: "firefox", execCmd: "firefox", title: "Firefox", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
+        { appClass: "arcade-connect", execCmd: "arcade-connect", title: "Connect", iconPath: "/usr/share/icons/ArcadeCandy/dark/Connect.png" },
         { appClass: "arcade-settings", execCmd: "arcade-settings", title: "Settings", iconPath: "/usr/share/icons/ArcadeCandy/dark/settings.png" }
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
@@ -1193,9 +1197,10 @@ ShellRoot {
             "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
             "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
             "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
+            "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/Connect.png' " +
             "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
-            "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
+            "  if [ \"$bin\" = \"arcade-settings\" ] || [ \"$bin\" = \"arcade-connect\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
             "  fi; " +
             "done"
@@ -1839,6 +1844,12 @@ ShellRoot {
 
     function handleDockClick(item) {
         if (!item) return;
+        if (item.appClass === "arcade-connect" || item.execCmd === "arcade-connect") {
+            root.closeAllPopups();
+            root.arcadeConnectEnabled = true;
+            root.arcadeConnectScreenOpen = !root.arcadeConnectScreenOpen;
+            return;
+        }
         if (item.appClass === "arcade-settings" || item.execCmd === "arcade-settings") {
             root.toggleSettings();
             return;
@@ -2106,6 +2117,18 @@ ShellRoot {
                 isOpen: screenScope.isPrimary && (root.dockMenuOpen || root.dockSettingsOpen || root.dockPreviewOpen)
                 popupComponent: Component {
                     Dock.DockPopups {
+                        shellRoot: root
+                        targetScreen: screenScope.modelData
+                        isPrimary: screenScope.isPrimary
+                    }
+                }
+            }
+
+            // 9b. Dummy Arcade Connect Screen (lazy-loaded)
+            PopupLoader {
+                isOpen: screenScope.isPrimary && root.arcadeConnectScreenOpen
+                popupComponent: Component {
+                    Dock.ArcadeConnectWindow {
                         shellRoot: root
                         targetScreen: screenScope.modelData
                         isPrimary: screenScope.isPrimary

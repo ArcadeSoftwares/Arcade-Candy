@@ -64,7 +64,8 @@ Item {
         "M9 18 L15 12 L9 6": "chevron-right",
         "M6 14 L12 8 L18 14": "chevron-up",
         "M6 15 L12 9 L18 15": "chevron-up",
-        "M6 9 L12 15 L18 9": "chevron-down"
+        "M6 9 L12 15 L18 9": "chevron-down",
+        "M10 13 A5 5 0 0 0 17.54 13.54 L20.54 10.54 A5 5 0 0 0 13.47 3.47 L11.75 5.18 M14 11 A5 5 0 0 0 6.46 10.46 L3.46 13.46 A5 5 0 0 0 10.53 20.53 L12.24 18.82": "pair"
     })
     readonly property string resolvedName: iconName !== "" ? iconName : (_pathMap[svgPath.trim()] || "")
 
