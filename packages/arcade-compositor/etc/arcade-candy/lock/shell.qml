@@ -325,7 +325,9 @@ ShellRoot {
         width: size
         height: size
         radius: size / 2
-        color: isGuest ? "#E8FFFFFF" : "#D8FFFFFF"
+        color: root.isDarkTheme ? (isGuest ? "#1E2430" : "#252B38") : (isGuest ? "#FFFFFF" : "#EAECEF")
+        border.width: 1
+        border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
         antialiasing: true
         clip: true
 
@@ -344,13 +346,15 @@ ShellRoot {
             id: arcadeLogoImg
             visible: avatarRoot.isGuest && status === Image.Ready
             anchors.fill: parent
-            anchors.margins: Math.max(3, avatarRoot.size * 0.10)
-            source: root.arcadeLogoPrimary
+            anchors.margins: Math.max(4, avatarRoot.size * 0.16)
+            source: Qt.resolvedUrl(root.isDarkTheme ? "../desktop/assets/arcade-logo-dark.png" : "../desktop/assets/arcade-logo-light.png")
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
             onStatusChanged: {
-                if (status === Image.Error && source === root.arcadeLogoPrimary)
+                if (status === Image.Error && source !== root.arcadeLogoPrimary && source !== root.arcadeLogoSecondary)
+                    source = root.arcadeLogoPrimary;
+                else if (status === Image.Error && source === root.arcadeLogoPrimary)
                     source = root.arcadeLogoSecondary;
             }
         }

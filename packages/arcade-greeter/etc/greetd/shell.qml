@@ -383,9 +383,9 @@ ShellRoot {
         width: size
         height: size
         radius: size / 2
-        color: isGuest ? "#FFFFFF" : "#EAECEF"
+        color: root.isDarkTheme ? (isGuest ? "#1E2430" : "#252B38") : (isGuest ? "#FFFFFF" : "#EAECEF")
         border.width: 1
-        border.color: "#18000000"
+        border.color: root.isDarkTheme ? "#28FFFFFF" : "#18000000"
         antialiasing: true
         clip: true
 
@@ -404,13 +404,15 @@ ShellRoot {
             id: arcadeLogoImg
             visible: avatarRoot.isGuest && status === Image.Ready
             anchors.fill: parent
-            anchors.margins: Math.max(3, avatarRoot.size * 0.10)
-            source: root.arcadeLogoPrimary
+            anchors.margins: Math.max(4, avatarRoot.size * 0.16)
+            source: Qt.resolvedUrl(root.isDarkTheme ? "assets/arcade-logo-dark.png" : "assets/arcade-logo-light.png")
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
             onStatusChanged: {
-                if (status === Image.Error && source === root.arcadeLogoPrimary)
+                if (status === Image.Error && source !== root.arcadeLogoPrimary && source !== root.arcadeLogoSecondary)
+                    source = root.arcadeLogoPrimary;
+                else if (status === Image.Error && source === root.arcadeLogoPrimary)
                     source = root.arcadeLogoSecondary;
             }
         }
@@ -419,7 +421,7 @@ ShellRoot {
             anchors.centerIn: parent
             visible: !avatarRoot.isGuest && !customAvatarImg.visible
             iconSize: avatarRoot.size * 0.56
-            strokeColor: "#334155"
+            strokeColor: root.isDarkTheme ? "#E2E8F0" : "#334155"
             svgPath: "M20 21 L20 19 A4 4 0 0 0 16 15 L8 15 A4 4 0 0 0 4 19 L4 21 M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11"
         }
 
@@ -427,7 +429,7 @@ ShellRoot {
             anchors.centerIn: parent
             visible: avatarRoot.isGuest && arcadeLogoImg.status !== Image.Ready
             text: "A"
-            color: "#1E293B"
+            color: root.isDarkTheme ? "#F8FAFC" : "#1E293B"
             font.family: root.uiFont
             font.pixelSize: avatarRoot.size * 0.52
             font.weight: Font.Bold

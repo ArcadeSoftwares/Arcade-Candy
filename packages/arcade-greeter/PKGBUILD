@@ -27,5 +27,7 @@ package() {
     install -Dm644 "${startdir}/etc/greetd/config.toml" "${pkgdir}/etc/arcade-candy/greetd/config.toml"
     install -Dm644 "${startdir}/etc/greetd/hypr-greeter.lua" "${pkgdir}/etc/arcade-candy/greetd/hypr-greeter.lua"
     install -Dm644 "${startdir}/etc/greetd/shell.qml" "${pkgdir}/etc/arcade-candy/greetd/shell.qml"
+    install -Dm644 "${startdir}/etc/greetd/assets/arcade-logo-dark.png" "${pkgdir}/etc/arcade-candy/greetd/assets/arcade-logo-dark.png"
+    install -Dm644 "${startdir}/etc/greetd/assets/arcade-logo-light.png" "${pkgdir}/etc/arcade-candy/greetd/assets/arcade-logo-light.png"
     install -Dm644 "${srcdir}/arcade-candy.conf" "${pkgdir}/usr/lib/systemd/system/greetd.service.d/arcade-candy.conf"
 }
