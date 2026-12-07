@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Arcade Connect
+GenericName=Device Sync & Share
+Comment=Pair devices, share files, and sync notifications
+Exec=arcade-connect
+Icon=network-wireless
+Categories=Utility;Network;
+Terminal=false

@@ -39,10 +39,14 @@ build() {
     gcc -O2 -Wall -Wextra $(pkg-config --cflags gtk4 libadwaita-1 json-glib-1.0) \
         "${startdir}/arcade-settings.c" -o "${srcdir}/arcade-settings" \
         $(pkg-config --libs gtk4 libadwaita-1 json-glib-1.0) -lm
+    gcc -O2 -Wall -Wextra $(pkg-config --cflags gtk4 libadwaita-1) \
+        "${startdir}/arcade-connect.c" -o "${srcdir}/arcade-connect" \
+        $(pkg-config --libs gtk4 libadwaita-1)
 }
 
 package() {
     install -Dm755 "${srcdir}/arcade-settings" "${pkgdir}/usr/bin/arcade-settings"
+    install -Dm755 "${srcdir}/arcade-connect" "${pkgdir}/usr/bin/arcade-connect"
     install -Dm755 "${srcdir}/arcade-session" "${pkgdir}/usr/bin/arcade-session"
     install -Dm644 "${srcdir}/arcade.desktop" "${pkgdir}/usr/share/wayland-sessions/arcade.desktop"
     install -Dm644 "${startdir}/etc/xdg/wayfire/wayfire.ini" "${pkgdir}/etc/xdg/wayfire/wayfire.ini"
@@ -61,6 +65,7 @@ package() {
     install -Dm644 "${startdir}/etc/xdg/xdg-desktop-portal-wlr/config" "${pkgdir}/etc/xdg/xdg-desktop-portal-wlr/config"
     install -Dm644 "${startdir}/etc/polkit-1/rules.d/49-arcade-calamares.rules" "${pkgdir}/etc/polkit-1/rules.d/49-arcade-calamares.rules"
     install -Dm644 "${startdir}/usr/share/applications/arcade-settings.desktop" "${pkgdir}/usr/share/applications/arcade-settings.desktop"
+    install -Dm644 "${startdir}/usr/share/applications/arcade-connect.desktop" "${pkgdir}/usr/share/applications/arcade-connect.desktop"
     for wp in "${startdir}/usr/share/wallpapers/ArcadeCandy/"*; do
         [ -f "$wp" ] && install -Dm644 "$wp" "${pkgdir}/usr/share/wallpapers/ArcadeCandy/$(basename "$wp")"
     done

@@ -311,7 +311,7 @@ PanelWindow {
                                 Rectangle {
                                     width: 36; height: 36; radius: 18
                                     color: prevM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
-                                    VectorIcon { anchors.centerIn: parent; iconSize: 14; strokeColor: shellRoot.themeTextPrimary; svgPath: "M19 20 L9 12 L19 4 Z M5 19 L5 5" }
+                                    VectorIcon { anchors.centerIn: parent; iconSize: 14; strokeColor: shellRoot.themeTextPrimary; iconName: "media-prev"; svgPath: "M19 20 L9 12 L19 4 Z M5 19 L5 5" }
                                     MouseArea { id: prevM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (shellRoot.activePlayer && shellRoot.activePlayer.canGoPrevious) shellRoot.activePlayer.previous() }
                                 }
                                 Rectangle {
@@ -319,6 +319,7 @@ PanelWindow {
                                     color: shellRoot.themeAccent
                                     VectorIcon {
                                         anchors.centerIn: parent; iconSize: 16; strokeColor: "#FFFFFF"
+                                        iconName: (shellRoot.activePlayer && shellRoot.activePlayer.playbackState === MprisPlaybackState.Playing) ? "" : "play"
                                         svgPath: (shellRoot.activePlayer && shellRoot.activePlayer.playbackState === MprisPlaybackState.Playing)
                                             ? "M6 4 L10 4 L10 20 L6 20 Z M14 4 L18 4 L18 20 L14 20 Z"
                                             : "M6 4 L20 12 L6 20 Z"
@@ -328,7 +329,7 @@ PanelWindow {
                                 Rectangle {
                                     width: 36; height: 36; radius: 18
                                     color: nextM.containsMouse ? shellRoot.themePillHover : shellRoot.themePillBg
-                                    VectorIcon { anchors.centerIn: parent; iconSize: 14; strokeColor: shellRoot.themeTextPrimary; svgPath: "M5 4 L15 12 L5 20 Z M19 5 L19 19" }
+                                    VectorIcon { anchors.centerIn: parent; iconSize: 14; strokeColor: shellRoot.themeTextPrimary; iconName: "media-next"; svgPath: "M5 4 L15 12 L5 20 Z M19 5 L19 19" }
                                     MouseArea { id: nextM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (shellRoot.activePlayer && shellRoot.activePlayer.canGoNext) shellRoot.activePlayer.next() }
                                 }
                             }

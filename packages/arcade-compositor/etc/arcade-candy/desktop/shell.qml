@@ -919,6 +919,7 @@ ShellRoot {
         { appClass: "org.gnome.Nautilus", execCmd: "nautilus", title: "Files", iconPath: "/usr/share/icons/ArcadeCandy/dark/files.png" },
         { appClass: "org.gnome.Console", execCmd: "kgx", title: "Console", iconPath: "/usr/share/icons/ArcadeCandy/dark/terminal.png" },
         { appClass: "firefox", execCmd: "firefox", title: "Firefox", iconPath: "/usr/share/icons/ArcadeCandy/dark/firefox.png" },
+        { appClass: "arcade-connect", execCmd: "arcade-connect", title: "Connect", iconPath: "/usr/share/icons/ArcadeCandy/dark/windows.png" },
         { appClass: "arcade-settings", execCmd: "arcade-settings", title: "Settings", iconPath: "/usr/share/icons/ArcadeCandy/dark/settings.png" }
     ]
     readonly property var liveToplevels: ToplevelManager.toplevels.values
@@ -1192,9 +1193,10 @@ ShellRoot {
             "'firefox|firefox|Firefox|/usr/share/icons/ArcadeCandy/dark/firefox.png' " +
             "'chromium|chromium|Chromium|/usr/share/icons/ArcadeCandy/dark/chromium.png' " +
             "'brave-browser|brave|Brave|/usr/share/icons/ArcadeCandy/dark/brave.png' " +
+            "'arcade-connect|arcade-connect|Connect|/usr/share/icons/ArcadeCandy/dark/windows.png' " +
             "'arcade-settings|arcade-settings|Settings|/usr/share/icons/ArcadeCandy/dark/settings.png'; do " +
             "  IFS='|' read -r cls bin name iconPath <<EOF\n$entry\nEOF\n" +
-            "  if [ \"$bin\" = \"arcade-settings\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
+            "  if [ \"$bin\" = \"arcade-settings\" ] || [ \"$bin\" = \"arcade-connect\" ] || command -v \"$bin\" >/dev/null 2>&1; then " +
             "    echo \"$cls|$bin|$name|$iconPath\"; " +
             "  fi; " +
             "done"

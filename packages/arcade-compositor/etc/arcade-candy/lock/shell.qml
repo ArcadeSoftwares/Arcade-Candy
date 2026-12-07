@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Shapes
@@ -1308,19 +1309,22 @@ ShellRoot {
                                     Item {
                                         width: 28; height: 28
                                         opacity: (root.activePlayer?.canGoPrevious ?? false) ? 1.0 : 0.4
-                                        Canvas {
+                                        Image {
+                                            id: lockPrevImg
                                             anchors.centerIn: parent
                                             width: 14; height: 14
-                                            onPaint: {
-                                                var ctx = getContext("2d");
-                                                ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = root.themeText;
-                                                ctx.fillRect(2, 2.5, 2, 9);
-                                                ctx.beginPath();
-                                                ctx.moveTo(12, 2.5); ctx.lineTo(5, 7); ctx.lineTo(12, 11.5);
-                                                ctx.closePath();
-                                                ctx.fill();
-                                            }
+                                            source: "file:///etc/arcade-candy/desktop/system_icons/media-prev.svg"
+                                            sourceSize.width: 28; sourceSize.height: 28
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            visible: false
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: lockPrevImg
+                                            source: lockPrevImg
+                                            colorization: 1.0
+                                            colorizationColor: root.themeText
+                                            visible: lockPrevImg.status === Image.Ready
                                         }
                                         MouseArea {
                                             anchors.fill: parent
@@ -1337,26 +1341,30 @@ ShellRoot {
                                             ? (playMouse.containsMouse ? "#45FFFFFF" : "#28FFFFFF")
                                             : (playMouse.containsMouse ? "#301E242E" : "#1C1E242E")
 
-                                        Canvas {
-                                            id: playPauseCanvas
+                                        Image {
+                                            id: lockPlayImg
                                             anchors.centerIn: parent
                                             width: 14; height: 14
-                                            property bool playing: root.activePlayer?.isPlaying ?? false
-                                            onPlayingChanged: requestPaint()
-                                            onPaint: {
-                                                var ctx = getContext("2d");
-                                                ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = root.themeText;
-                                                if (playing) {
-                                                    ctx.fillRect(3, 2, 2.8, 10);
-                                                    ctx.fillRect(8.2, 2, 2.8, 10);
-                                                } else {
-                                                    ctx.beginPath();
-                                                    ctx.moveTo(4, 2); ctx.lineTo(12, 7); ctx.lineTo(4, 12);
-                                                    ctx.closePath();
-                                                    ctx.fill();
-                                                }
-                                            }
+                                            source: "file:///etc/arcade-candy/desktop/system_icons/play.svg"
+                                            sourceSize.width: 28; sourceSize.height: 28
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            visible: false
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: lockPlayImg
+                                            source: lockPlayImg
+                                            colorization: 1.0
+                                            colorizationColor: root.themeText
+                                            visible: !(root.activePlayer?.isPlaying ?? false) && lockPlayImg.status === Image.Ready
+                                        }
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 3
+                                            visible: (root.activePlayer?.isPlaying ?? false)
+                                            Rectangle { width: 3; height: 11; radius: 1; color: root.themeText }
+                                            Rectangle { width: 3; height: 11; radius: 1; color: root.themeText }
                                         }
 
                                         MouseArea {
@@ -1373,19 +1381,22 @@ ShellRoot {
                                     Item {
                                         width: 28; height: 28
                                         opacity: (root.activePlayer?.canGoNext ?? false) ? 1.0 : 0.4
-                                        Canvas {
+                                        Image {
+                                            id: lockNextImg
                                             anchors.centerIn: parent
                                             width: 14; height: 14
-                                            onPaint: {
-                                                var ctx = getContext("2d");
-                                                ctx.clearRect(0, 0, width, height);
-                                                ctx.fillStyle = root.themeText;
-                                                ctx.fillRect(10, 2.5, 2, 9);
-                                                ctx.beginPath();
-                                                ctx.moveTo(2, 2.5); ctx.lineTo(9, 7); ctx.lineTo(2, 11.5);
-                                                ctx.closePath();
-                                                ctx.fill();
-                                            }
+                                            source: "file:///etc/arcade-candy/desktop/system_icons/media-next.svg"
+                                            sourceSize.width: 28; sourceSize.height: 28
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            visible: false
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: lockNextImg
+                                            source: lockNextImg
+                                            colorization: 1.0
+                                            colorizationColor: root.themeText
+                                            visible: lockNextImg.status === Image.Ready
                                         }
                                         MouseArea {
                                             anchors.fill: parent
