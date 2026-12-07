@@ -17,6 +17,19 @@ Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — 
 <br /><br />
 <img src="docs/assets/arcade-candy-showcase.png" alt="Arcade Candy Dark & Light Theme Showcase" width="880" />
 
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/assets/arcade-candy-dark.jpg" alt="Arcade Candy Dark Theme" width="430" /><br />
+      <sub><b>Dark Theme</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/assets/arcade-candy-light.jpg" alt="Arcade Candy Light Theme" width="430" /><br />
+      <sub><b>Light Theme</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
