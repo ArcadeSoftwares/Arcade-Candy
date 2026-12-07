@@ -8,35 +8,33 @@
 
 Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — engineered for smooth animations and low memory usage down to 2 GB RAM.
 
-![Wayland](https://img.shields.io/badge/Wayland-Compositor-1D1114?style=flat-square&logo=wayland&logoColor=F59E0B)
-![Wayfire](https://img.shields.io/badge/Desktop-Wayfire-1D1114?style=flat-square&colorA=1D1114&colorB=F59E0B)
-![Quickshell](https://img.shields.io/badge/Shell-Quickshell_QML-1D1114?style=flat-square&colorA=1D1114&colorB=EC4899)
-![Hyprland](https://img.shields.io/badge/Greeter-Hyprland_%2B_greetd-1D1114?style=flat-square&colorA=1D1114&colorB=8B5CF6)
-![License](https://img.shields.io/badge/License-GPL--3.0--or--later-1D1114?style=flat-square)
+![Wayland](https://img.shields.io/badge/Wayland-Compositor-0B0D12?style=for-the-badge&logo=wayland&logoColor=00E5FF&labelColor=14171F&color=00E5FF)
+![Wayfire](https://img.shields.io/badge/Desktop-Wayfire-0B0D12?style=for-the-badge&labelColor=14171F&color=C77DFF)
+![Quickshell](https://img.shields.io/badge/Shell-Quickshell_QML-0B0D12?style=for-the-badge&labelColor=14171F&color=FF2D55)
+![Hyprland](https://img.shields.io/badge/Greeter-Hyprland_%2B_greetd-0B0D12?style=for-the-badge&labelColor=14171F&color=39FF14)
+![License](https://img.shields.io/badge/License-GPL--3.0--or--later-0B0D12?style=for-the-badge&labelColor=14171F&color=FF9AA2)
 
 <br /><br />
 <img src="docs/assets/arcade-candy-showcase.png" alt="Arcade Candy Dark & Light Theme Showcase" width="880" />
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/assets/arcade-candy-dark.jpg" alt="Arcade Candy Dark Theme" width="430" /><br />
-      <sub><b>Dark Theme</b></sub>
-    </td>
-    <td align="center">
-      <img src="docs/assets/arcade-candy-light.jpg" alt="Arcade Candy Light Theme" width="430" /><br />
-      <sub><b>Light Theme</b></sub>
-    </td>
-  </tr>
-</table>
+<br /><br />
+<a href="docs/assets/arcade-candy-dark.jpg" target="_blank" rel="noopener noreferrer">
+  <img src="https://img.shields.io/badge/Dark_Theme-Open_Full_Preview-C77DFF?style=for-the-badge&labelColor=0B0D12" alt="Open Dark Theme Preview" />
+</a>
+&nbsp;&nbsp;
+<a href="docs/assets/arcade-candy-light.jpg" target="_blank" rel="noopener noreferrer">
+  <img src="https://img.shields.io/badge/Light_Theme-Open_Full_Preview-00E5FF?style=for-the-badge&labelColor=14171F" alt="Open Light Theme Preview" />
+</a>
 
 </div>
 
 ---
 
-> **Starting a new session or AI handoff?** Read [`PROGRESS.md`](PROGRESS.md) first for solved technical rules, package versions, and milestone tracking.
+> [!TIP]
+> **Built for Speed & Low RAM:** Runs smoothly down to **1–2 GB RAM** with automatic Intel/AMD/NVIDIA/VM GPU detection, `earlyoom` + `zram` protection, and Liquid Glass Dark/Light theming.
+> Starting a new session or AI handoff? Read [`PROGRESS.md`](PROGRESS.md) first.
 
-## Overview
+## ✨ Overview
 
 **Arcade Candy** delivers a cohesive Wayland experience across boot, login, desktop, and lockscreen:
 
@@ -49,7 +47,7 @@ Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — 
 
 ---
 
-## Key Capabilities
+## ⚡ Key Capabilities
 
 ### Desktop Shell & Liquid-Edge UI
 - **8 px Frame & 3 px Maximized Gap:** Lightweight thin edge strips and `18px` `Shape`-based concave corner fillets frame the screen while reserving a crisp `3px` wallpaper gap around maximized apps.
@@ -71,7 +69,7 @@ Built with **Wayfire**, **Quickshell**, and a **Hyprland + greetd** greeter — 
 
 ---
 
-## Repository Structure
+## 📁 Repository Structure
 
 ```text
 Arcade-Candy/
@@ -118,7 +116,7 @@ Arcade-Candy/
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
 ```bash
 # Build packages into ../Arcade-OS/local-repo and hot-reload the ISO (~60s)
@@ -139,7 +137,7 @@ Arcade-Candy/
 
 ---
 
-## Essential Shortcuts
+## ⌨️ Essential Shortcuts
 
 | Shortcut | Action |
 |---|---|
@@ -154,7 +152,7 @@ See [`docs/keybinds.md`](docs/keybinds.md) for the complete reference.
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 - [**Architecture**](docs/architecture.md) — Compositor, shell modules, IPC targets, and Wayland protocols
 - [**Design System**](docs/design-system.md) — Color palette, spacing, typography, motion curves, and 2 GB RAM budget
@@ -163,6 +161,6 @@ See [`docs/keybinds.md`](docs/keybinds.md) for the complete reference.
 
 ---
 
-## License
+## 📄 License
 
 Licensed under the **GNU General Public License v3.0 or later** — see [`LICENSE`](LICENSE) for details.
