@@ -9,6 +9,50 @@
 #include <unistd.h>
 
 #define IPC_TARGET "/etc/arcade-candy/desktop/shell.qml"
+#define SYSTEM_ICONS_DIR "/etc/arcade-candy/desktop/system_icons"
+
+static GtkWidget *arcade_system_icon(const char *name, int size) {
+    if (!name || !*name) return gtk_image_new();
+    g_autofree char *png_path = g_strdup_printf("%s/%s.png", SYSTEM_ICONS_DIR, name);
+    if (g_file_test(png_path, G_FILE_TEST_EXISTS)) {
+        GtkWidget *img = gtk_image_new_from_file(png_path);
+        gtk_image_set_pixel_size(GTK_IMAGE(img), size);
+        return img;
+    }
+    g_autofree char *svg_path = g_strdup_printf("%s/%s.svg", SYSTEM_ICONS_DIR, name);
+    g_autofree char *svg_data = NULL;
+    gsize svg_len = 0;
+    if (g_file_test(svg_path, G_FILE_TEST_EXISTS) && g_file_get_contents(svg_path, &svg_data, &svg_len, NULL)) {
+        gboolean is_dark = adw_style_manager_get_dark(adw_style_manager_get_default());
+        const char *target_hex = is_dark ? "#ffffff" : "#181416";
+        g_autoptr(GString) buf = g_string_new(svg_data);
+        const char *tokens[] = {"currentColor", "#ffffff", "#FFFFFF", "#fff", "#FFF"};
+        if (is_dark) {
+            /* Only replace currentColor in dark mode */
+            g_string_replace(buf, "currentColor", target_hex, 0);
+        } else {
+            for (guint t = 0; t < G_N_ELEMENTS(tokens); t++)
+                g_string_replace(buf, tokens[t], target_hex, 0);
+        }
+        g_autoptr(GdkPixbufLoader) loader = gdk_pixbuf_loader_new_with_type("svg", NULL);
+        if (loader) {
+            gdk_pixbuf_loader_set_size(loader, size * 2, size * 2);
+            if (gdk_pixbuf_loader_write(loader, (const guchar *)buf->str, buf->len, NULL) &&
+                gdk_pixbuf_loader_close(loader, NULL)) {
+                GdkPixbuf *pb = gdk_pixbuf_loader_get_pixbuf(loader);
+                if (pb) {
+                    g_autoptr(GdkTexture) tex = gdk_texture_new_for_pixbuf(pb);
+                    GtkWidget *img = gtk_image_new_from_paintable(GDK_PAINTABLE(tex));
+                    gtk_image_set_pixel_size(GTK_IMAGE(img), size);
+                    return img;
+                }
+            }
+        }
+    }
+    GtkWidget *fallback = gtk_image_new_from_icon_name(name);
+    gtk_image_set_pixel_size(GTK_IMAGE(fallback), size);
+    return fallback;
+}
 
 typedef struct {
     const char *id;
@@ -18,21 +62,21 @@ typedef struct {
 } PageDef;
 
 static const PageDef PAGES[] = {
-    {"quick", "Quick Settings", "preferences-other-symbolic", NULL},
-    {"input", "Mouse & Touchpad", "input-mouse-symbolic", "Input & Output"},
-    {"sound", "Sound", "audio-volume-high-symbolic", "Input & Output"},
-    {"displays", "Display & Monitor", "video-display-symbolic", "Input & Output"},
-    {"bluetooth", "Bluetooth", "bluetooth-active-symbolic", "Connected Devices"},
-    {"wifi", "Wi-Fi & Internet", "network-wireless-symbolic", "Networking"},
-    {"appearance", "Appearance & Style", "preferences-desktop-appearance-symbolic", "Appearance & Style"},
-    {"wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", "Appearance & Style"},
-    {"animations", "Animations", "media-playback-start-symbolic", "Appearance & Style"},
-    {"dock", "Desktop & Dock", "view-grid-symbolic", "Workspace"},
-    {"lockscreen", "Screen Locking", "system-lock-screen-symbolic", "Security & Privacy"},
-    {"datetime", "Date & Time", "preferences-system-time-symbolic", "Language & Time"},
-    {"users", "Users & Accounts", "system-users-symbolic", "System"},
-    {"about", "About this System", "help-about-symbolic", "System"},
-    {"power", "Session & Power", "system-shutdown-symbolic", "System"},
+    {"quick", "Quick Settings", "settings", NULL},
+    {"input", "Mouse & Touchpad", "mouse", "Input & Output"},
+    {"sound", "Sound", "volume", "Input & Output"},
+    {"displays", "Display & Monitor", "display", "Input & Output"},
+    {"bluetooth", "Bluetooth", "bluetooth", "Connected Devices"},
+    {"wifi", "Wi-Fi & Internet", "wifi", "Networking"},
+    {"appearance", "Appearance & Style", "palette", "Appearance & Style"},
+    {"wallpaper", "Wallpaper", "wallpaper", "Appearance & Style"},
+    {"animations", "Animations", "play", "Appearance & Style"},
+    {"dock", "Desktop & Dock", "dock", "Workspace"},
+    {"lockscreen", "Screen Locking", "lock", "Security & Privacy"},
+    {"datetime", "Date & Time", "clock", "Language & Time"},
+    {"users", "Users & Accounts", "user", "System"},
+    {"about", "About this System", "about", "System"},
+    {"power", "Session & Power", "power", "System"},
 };
 
 typedef struct {
@@ -1007,7 +1051,7 @@ static void refresh_wifi_networks(AppCtx *ctx) {
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), ssid);
         if (act) adw_action_row_set_subtitle(row, "Connected");
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        adw_action_row_add_prefix(row, gtk_image_new_from_icon_name("network-wireless-signal-excellent-symbolic"));
+        adw_action_row_add_prefix(row, arcade_system_icon("wifi", 16));
         g_object_set_data_full(G_OBJECT(row), "ssid", g_strdup(ssid), g_free);
         g_signal_connect(row, "activated", G_CALLBACK(on_wifi_row_activated), ctx);
         adw_preferences_group_add(ctx->wifi_net_group, GTK_WIDGET(row));
@@ -1535,7 +1579,8 @@ static void refresh_users_list(AppCtx *ctx) {
             adw_action_row_add_suffix(row, GTK_WIDGET(sw));
 
             if (g_strcmp0(uname, ctx->current_user) != 0) {
-                GtkWidget *del_btn = gtk_button_new_from_icon_name("user-trash-symbolic");
+                GtkWidget *del_btn = gtk_button_new();
+                gtk_button_set_child(GTK_BUTTON(del_btn), arcade_system_icon("trash", 16));
                 gtk_widget_add_css_class(del_btn, "flat");
                 gtk_widget_set_valign(del_btn, GTK_ALIGN_CENTER);
                 gtk_widget_set_tooltip_text(del_btn, "Delete User");
@@ -1667,11 +1712,11 @@ static void build_pages(AppCtx *ctx) {
         const char *icon;
         const char *target;
     } quick_links[] = {
-        {"Wallpaper", "Desktop and lock screen backgrounds", "preferences-desktop-wallpaper-symbolic", "wallpaper"},
-        {"Display & Monitor", "Resolution, refresh rate, scale, and brightness", "video-display-symbolic", "displays"},
-        {"Mouse & Touchpad", "Cursor size, pointer speed, and scrolling", "input-mouse-symbolic", "input"},
-        {"Desktop & Dock", "Dock visibility, alignment, and icon size", "view-grid-symbolic", "dock"},
-        {"About this System", "OS, kernel, CPU, memory, and hardware details", "help-about-symbolic", "about"},
+        {"Wallpaper", "Desktop and lock screen backgrounds", "wallpaper", "wallpaper"},
+        {"Display & Monitor", "Resolution, refresh rate, scale, and brightness", "display", "displays"},
+        {"Mouse & Touchpad", "Cursor size, pointer speed, and scrolling", "mouse", "input"},
+        {"Desktop & Dock", "Dock visibility, alignment, and icon size", "dock", "dock"},
+        {"About this System", "OS, kernel, CPU, memory, and hardware details", "about", "about"},
     };
     for (guint i = 0; i < G_N_ELEMENTS(quick_links); i++) {
         AdwActionRow *r = ADW_ACTION_ROW(adw_action_row_new());
@@ -1679,8 +1724,8 @@ static void build_pages(AppCtx *ctx) {
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(r), quick_links[i].label);
         adw_action_row_set_subtitle(r, quick_links[i].sub);
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
-        adw_action_row_add_prefix(r, gtk_image_new_from_icon_name(quick_links[i].icon));
-        adw_action_row_add_suffix(r, gtk_image_new_from_icon_name("go-next-symbolic"));
+        adw_action_row_add_prefix(r, arcade_system_icon(quick_links[i].icon, 18));
+        adw_action_row_add_suffix(r, arcade_system_icon("chevron-right", 14));
         g_object_set_data(G_OBJECT(r), "target-page", (gpointer)quick_links[i].target);
         g_signal_connect(r, "activated", G_CALLBACK(on_quick_row_activated), ctx);
         adw_preferences_group_add(q_links_grp, GTK_WIDGET(r));
@@ -1744,7 +1789,7 @@ static void build_pages(AppCtx *ctx) {
     ctx->vol_slider = make_slider(0, 100, 2, 50, &ctx->vol_lbl, "50%", &vol_box);
     g_signal_connect(ctx->vol_slider, "value-changed", G_CALLBACK(on_vol_slider_changed), ctx);
     ctx->mute_btn = GTK_TOGGLE_BUTTON(gtk_toggle_button_new());
-    gtk_button_set_icon_name(GTK_BUTTON(ctx->mute_btn), "audio-volume-muted-symbolic");
+    gtk_button_set_child(GTK_BUTTON(ctx->mute_btn), arcade_system_icon("volume-mute", 16));
     gtk_widget_set_tooltip_text(GTK_WIDGET(ctx->mute_btn), "Mute");
     gtk_widget_set_valign(GTK_WIDGET(ctx->mute_btn), GTK_ALIGN_CENTER);
     g_signal_connect(ctx->mute_btn, "toggled", G_CALLBACK(on_mute_toggled), ctx);
@@ -2200,7 +2245,7 @@ static void build_pages(AppCtx *ctx) {
         AdwActionRow *row = ADW_ACTION_ROW(adw_action_row_new());
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), power_items[i].label);
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        adw_action_row_add_suffix(row, gtk_image_new_from_icon_name("go-next-symbolic"));
+        adw_action_row_add_suffix(row, arcade_system_icon("chevron-right", 14));
         if (power_items[i].destructive) gtk_widget_add_css_class(GTK_WIDGET(row), "error");
         g_object_set_data(G_OBJECT(row), "power-action", (gpointer)power_items[i].action);
         g_signal_connect(row, "activated", G_CALLBACK(on_power_row_activated), ctx);
@@ -2242,7 +2287,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     AdwHeaderBar *sb_header = ADW_HEADER_BAR(adw_header_bar_new());
     adw_header_bar_set_show_end_title_buttons(sb_header, FALSE);
     GtkToggleButton *search_btn = GTK_TOGGLE_BUTTON(gtk_toggle_button_new());
-    gtk_button_set_icon_name(GTK_BUTTON(search_btn), "system-search-symbolic");
+    gtk_button_set_child(GTK_BUTTON(search_btn), arcade_system_icon("search", 16));
     gtk_widget_set_tooltip_text(GTK_WIDGET(search_btn), "Search");
     adw_header_bar_pack_start(sb_header, GTK_WIDGET(search_btn));
     adw_toolbar_view_add_top_bar(sb_toolbar, GTK_WIDGET(sb_header));
@@ -2279,7 +2324,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
         gtk_widget_set_margin_bottom(box, 6);
         gtk_widget_set_margin_start(box, 8);
         gtk_widget_set_margin_end(box, 8);
-        gtk_box_append(GTK_BOX(box), gtk_image_new_from_icon_name(PAGES[i].icon));
+        gtk_box_append(GTK_BOX(box), arcade_system_icon(PAGES[i].icon, 16));
         GtkWidget *lbl = gtk_label_new(PAGES[i].label);
         gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
         gtk_box_append(GTK_BOX(box), lbl);

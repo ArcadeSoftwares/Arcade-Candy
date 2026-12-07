@@ -113,6 +113,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 14
                                 strokeColor: shellRoot.themeTextPrimary
+                                iconName: "user"
                                 svgPath: "M20 21 L20 19 A4 4 0 0 0 16 15 L8 15 A4 4 0 0 0 4 19 L4 21 M12 11 A4 4 0 1 0 12 3 A4 4 0 1 0 12 11"
                             }
 
@@ -170,6 +171,7 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     iconSize: 15
                                     strokeColor: shellRoot.themeTextPrimary
+                                    iconName: modelData.id
                                     svgPath: modelData.svg
                                 }
 
@@ -234,6 +236,7 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     iconSize: 14
                                     strokeColor: "#FFFFFF"
+                                    iconName: shellRoot.volMuted ? "volume-mute" : "volume"
                                     svgPath: shellRoot.volMuted
                                         ? "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M23 9 L17 15 M17 9 L23 15"
                                         : "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 Z M15.54 8.46 A5 5 0 0 1 15.54 15.54"
@@ -325,6 +328,7 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     iconSize: 14
                                     strokeColor: "#FFFFFF"
+                                    iconName: "brightness"
                                     svgPath: "M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7 M12 2 L12 4 M12 20 L12 22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 L4 12 M20 12 L22 12 M4.93 19.07 L6.34 17.66 M17.66 6.34 L19.07 4.93"
                                 }
                             }
@@ -389,6 +393,7 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 15
                                 strokeColor: shellRoot.wifiEnabled ? "#FFFFFF" : shellRoot.themeTextPrimary
+                                iconName: shellRoot.wifiEnabled ? "wifi" : "wifi-off"
                                 svgPath: "M5 12.55 A11 11 0 0 1 19 12.55 M1.42 9 A16 16 0 0 1 22.58 9 M8.53 16.11 A6 6 0 0 1 15.47 16.11 M12 20 L12.01 20"
                             }
 
